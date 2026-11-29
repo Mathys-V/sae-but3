@@ -163,7 +163,7 @@ export function setupPlayer(k, startX, startY) {
     facingLeft = false;
 
     // Notification HUD centrale
-    triggerNotification("( X ) Vous avez sombre ! Sac perdu...", [248, 113, 113], 3.5);
+    triggerNotification("Vous avez sombré ! Sac perdu...", [248, 113, 113], 3.5);
 
     // Régénération complète du Boss Requin en cas de mort du joueur (anti-suicide exploit)
     if (!stats.bossDefeated) {
@@ -400,7 +400,7 @@ export function setupPlayer(k, startX, startY) {
   const depositBagIntoBarrel = (barrel) => {
     const personalItems = stats.inventory || [];
     if (personalItems.length === 0) {
-      triggerNotification("( ! ) Sac vide : plongez pour recolter du butin !", [251, 191, 36], 3.0);
+      triggerNotification("Sac vide : plonge pour récolter !", [251, 191, 36], 2.8);
       return;
     }
 
@@ -429,7 +429,7 @@ export function setupPlayer(k, startX, startY) {
       /* Audio error ignored */
     }
 
-    triggerNotification(`( + ) ${count} butin(s) depose(s) dans le Tonneau !`, [56, 189, 248], 3.0);
+    triggerNotification(`+${count} butin(s) déposé(s) au Tonneau !`, [56, 189, 248], 2.8);
     window.dispatchEvent(new CustomEvent("plongee-inventory-updated"));
     broadcastBarrelSync(stats.barrelInventory);
   };

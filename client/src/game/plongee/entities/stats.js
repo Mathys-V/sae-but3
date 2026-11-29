@@ -63,6 +63,7 @@ export const stats = {
   bossHp: 600,
   bossMaxHp: 600,
   bossActive: false,
+  bossPos: { x: 0, y: 10500 },
 };
 
 /**

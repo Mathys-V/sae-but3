@@ -122,6 +122,7 @@ export function spawnBossRequin(k, startX, startY, player) {
 
   boss.onUpdate(() => {
     stats.bossHp = boss.hp();
+    stats.bossPos = { x: boss.pos.x, y: boss.pos.y };
 
     // Régénération complète et reset du Boss si le joueur quitte la Zone 3 ou meurt (anti-suicide exploit)
     const isPlayerInZone3 =

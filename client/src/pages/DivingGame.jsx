@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { initDivingGame } from "../game/plongee/core/init.js";
 import DivingShopModal from "../components/DivingShopModal.jsx";
 import DivingIntroModal from "../components/DivingIntroModal.jsx";
@@ -72,13 +72,37 @@ function DivingGame({
   }, []);
 
   /**
+   * Replace proprement le focus clavier sur le canvas Kaplay après fermeture d'une modale ou d'un bouton.
+   */
+  const refocusCanvas = useCallback(() => {
+    requestAnimationFrame(() => {
+      canvasRef.current?.focus();
+    });
+  }, []);
+
+  /**
    * Ferme le tutoriel d'introduction, mémorise la lecture et replace le focus sur le canvas.
    */
-  const handleCloseIntro = () => {
+  const handleCloseIntro = useCallback(() => {
     localStorage.setItem("plongee_intro_seen", "true");
     setIsIntroOpen(false);
-    canvasRef.current?.focus();
-  };
+    refocusCanvas();
+  }, [refocusCanvas]);
+
+  /**
+   * Ferme la boutique du marchand et rend immédiatement le contrôle clavier au jeu.
+   */
+  const handleCloseShop = useCallback(() => {
+    setIsShopOpen(false);
+    refocusCanvas();
+  }, [refocusCanvas]);
+
+  // Garde de sécurité : dès que toutes les modales sont fermées, le canvas reprend le focus
+  useEffect(() => {
+    if (!isShopOpen && !isIntroOpen && !victoryData) {
+      refocusCanvas();
+    }
+  }, [isShopOpen, isIntroOpen, victoryData, refocusCanvas]);
 
   const optionsRef = useRef({
     socket,
@@ -135,13 +159,19 @@ function DivingGame({
    */
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
-      containerRef.current?.requestFullscreen().catch((err) => {
-        console.error(`Erreur plein écran : ${err.message}`);
-      });
+      containerRef.current
+        ?.requestFullscreen()
+        .then(() => refocusCanvas())
+        .catch((err) => {
+          console.error(`Erreur plein écran : ${err.message}`);
+        });
     } else {
-      document.exitFullscreen().catch((err) => {
-        console.error(err);
-      });
+      document
+        .exitFullscreen()
+        .then(() => refocusCanvas())
+        .catch((err) => {
+          console.error(err);
+        });
     }
   };
 
@@ -153,6 +183,7 @@ function DivingGame({
       behavior: "smooth",
       block: "center",
     });
+    refocusCanvas();
   };
 
   // Synchronisation de l'état React avec l'événement standard fullscreenchange
@@ -216,7 +247,7 @@ function DivingGame({
       window.removeEventListener("plongee-victory", handleVictory);
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isIntroOpen, token]);
+  }, [isIntroOpen, token, handleCloseIntro]);
 
   // Statistiques en temps réel pour l'étagère de butin du meuble d'arcade
   const bagCount = (stats.inventory || []).reduce(
@@ -377,9 +408,9 @@ function DivingGame({
               <span>Palmes Niv.{speedLvl}</span>
             </div>
 
-            <div className="hotbar-slot hidden md:flex" title="Bouteilles d'Oxygène">
+            <div className="hotbar-slot hidden md:flex" title="Bouteilles d'Air">
               <span aria-hidden="true">🫧</span>
-              <span>O2 Niv.{o2Lvl}</span>
+              <span>Air Niv.{o2Lvl}</span>
             </div>
 
             <div className="hotbar-slot hidden md:flex" title="Combinaison de Plongée (PV)">
@@ -394,7 +425,7 @@ function DivingGame({
       <DivingIntroModal isOpen={isIntroOpen} onClose={handleCloseIntro} />
 
       {/* Modal Boutique PNJ */}
-      <DivingShopModal isOpen={isShopOpen} onClose={() => setIsShopOpen(false)} />
+      <DivingShopModal isOpen={isShopOpen} onClose={handleCloseShop} />
 
       {/* Modal Victoire Boss Final - Pixel Art 16-Bit */}
       {victoryData && (
