@@ -72,42 +72,23 @@ export function triggerScreenShake(k, intensity = 4) {
 }
 
 /**
- * Construit le voile de lampe frontale (halo lumineux en Zone 3) composé de 4 bandes périphériques.
+ * Construit le masque radial circulaire pur de lampe frontale (Zone 3) à partir d'un sprite PNG
+ * transparent au centre et fondu progressivement vers le noir abyssal sur les bords (zéro carré).
  */
 function createAbyssHeadlampOverlay(k) {
-  const w = k.width();
-  const h = k.height();
-  const holeW = 460;
-  const holeH = 380;
-  const sideW = Math.max(0, (w - holeW) / 2);
-  const sideH = Math.max(0, (h - holeH) / 2);
-
-  const bands = [
-    k.add([k.rect(w, sideH), k.pos(0, 0), k.color(2, 6, 18), k.opacity(0), k.fixed(), k.z(84)]),
-    k.add([k.rect(w, sideH), k.pos(0, h - sideH), k.color(2, 6, 18), k.opacity(0), k.fixed(), k.z(84)]),
-    k.add([k.rect(sideW, holeH), k.pos(0, sideH), k.color(2, 6, 18), k.opacity(0), k.fixed(), k.z(84)]),
-    k.add([k.rect(sideW, holeH), k.pos(w - sideW, sideH), k.color(2, 6, 18), k.opacity(0), k.fixed(), k.z(84)]),
-  ];
-
-  // Halo doux cyan autour du plongeur en Zone 3
-  const glow = k.add([
-    k.circle(230),
-    k.pos(w / 2, h / 2),
-    k.anchor("center"),
-    k.color(56, 189, 248),
+  const mask = k.add([
+    k.sprite("abyss-light-mask"),
+    k.pos(0, 0),
+    k.scale(2),
     k.opacity(0),
     k.fixed(),
-    k.z(83),
+    k.z(84),
   ]);
 
   return {
     update(playerY) {
       const ratio = k.clamp((playerY - 6800) / 1400, 0, 1);
-      const darkAlpha = ratio * 0.52;
-      for (const b of bands) {
-        b.opacity = darkAlpha;
-      }
-      glow.opacity = ratio * 0.09;
+      mask.opacity = ratio * 0.92;
     },
   };
 }

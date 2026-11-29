@@ -54,7 +54,7 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
   // 1. CHARGEMENT CONFIGURÉ DES ASSETS (Anti-Duplication SonarQube)
   // ==========================================
 
-  // Environnements (3 zones distinctes + assets legacy de secours)
+  // Environnements (3 zones distinctes + transitions fluides + assets legacy de secours)
   k.loadSprite("bg-surface", "/assets/plongee/env/backgrounds/surface_ocean_jour.png");
   k.loadSprite("bg-zone1-far", "/assets/plongee/env/backgrounds/zone1_far.png");
   k.loadSprite("bg-zone1-sand", "/assets/plongee/env/backgrounds/zone1_sand.png");
@@ -63,6 +63,11 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
   k.loadSprite("midground-zone2", "/assets/plongee/env/backgrounds/midground_profondeur2.png");
   k.loadSprite("bg-zone3", "/assets/plongee/env/backgrounds/orig_profondeur3.png");
   k.loadSprite("bg-zone3-cave", "/assets/plongee/env/backgrounds/zone3_bluecave_cc0.png");
+  k.loadSprite("trans-surface-z1", "/assets/plongee/env/transitions/trans_surface_z1.png");
+  k.loadSprite("trans-z1-z2", "/assets/plongee/env/transitions/trans_z1_z2.png");
+  k.loadSprite("trans-z2-z3", "/assets/plongee/env/transitions/trans_z2_z3.png");
+  k.loadSprite("trans-z3-wreck", "/assets/plongee/env/transitions/trans_z3_wreck.png");
+  k.loadSprite("abyss-light-mask", "/assets/plongee/ui/abyss_light_mask.png");
 
   // Musiques adaptatives & Effets sonores (100 % libres de droit CC0)
   const SOUND_EFFECTS = [
@@ -107,9 +112,18 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
     ["rock-fond3", "/assets/plongee/items/rocher-fond3.png"],
     ["rock-under1", "/assets/plongee/items/rocher-fond-sous-map1.png"],
     ["rock-under2", "/assets/plongee/items/rocher-fond-sous-map2.png"],
-    ["obs-rock-z1", "/assets/plongee/env/rocks/canyon_rocks/canyon_rock2.png"],
-    ["obs-rock-z2", "/assets/plongee/env/rocks/cave_rocks/cave_rock3.png"],
-    ["obs-rock-z3", "/assets/plongee/env/rocks/ice_rock/ice_rock4.png"],
+    ["obs-debris-planks", "/assets/plongee/obstacles/debris_planks.png"],
+    ["obs-debris-pillar", "/assets/plongee/obstacles/debris_pillar.png"],
+    ["obs-debris-anchor", "/assets/plongee/obstacles/debris_anchor.png"],
+    ["obs-debris-wheel", "/assets/plongee/obstacles/debris_wheel.png"],
+    ["obs-crate-wood", "/assets/plongee/obstacles/crate_wood.png"],
+    ["obs-amphora", "/assets/plongee/obstacles/amphora.png"],
+    ["obs-treasure-chest", "/assets/plongee/obstacles/treasure_chest.png"],
+    ["obs-air-vent", "/assets/plongee/obstacles/air_vent.png"],
+    ["obs-hazard-urchin", "/assets/plongee/obstacles/hazard_urchin.png"],
+    ["obs-hazard-coral", "/assets/plongee/obstacles/hazard_coral.png"],
+    ["obs-hazard-crystal", "/assets/plongee/obstacles/hazard_crystal.png"],
+    ["obs-hazard-spikes", "/assets/plongee/obstacles/hazard_spikes.png"],
     ["depth-cursor", "/assets/plongee/ui/UI_Flat_IconArrow01a.png"],
     ["sirene-mage-projectile", "/assets/plongee/enemies/monsters/sirene-baton-magique/Projectile.png"],
   ];
@@ -127,9 +141,14 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
     k.loadSprite(`loot-${itemKey}`, `/assets/plongee/items/loots/loot_${itemKey.replaceAll("-", "_")}.png`);
   }
 
-  // Barres d'interface multi-états
+  // Barres d'interface multi-états & FX bulles animées (CC0 Ansimuz)
   k.loadSprite("hp-bar", "/assets/plongee/ui/bar_fill_health.png", { sliceX: 17, sliceY: 1 });
   k.loadSprite("o2-bar", "/assets/plongee/ui/bar_fill_mana.png", { sliceX: 17, sliceY: 1 });
+  k.loadSprite("obs-bubbles", "/assets/plongee/obstacles/bubbles.png", {
+    sliceX: 4,
+    sliceY: 1,
+    anims: { rise: { from: 0, to: 3, loop: true, speed: 6 } },
+  });
 
   // Table déclarative des spritesheets animées pour éviter la duplication de code
   const ANIMATED_SPRITES = [

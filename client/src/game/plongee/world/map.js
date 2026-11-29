@@ -62,7 +62,7 @@ function buildDistinctZoneBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2
   k.add([
     k.rect(oceanWidth, zone1End),
     k.pos(halfW, waterLevel),
-    k.color(24, 128, 196),
+    k.color(58, 126, 190),
     k.z(-100),
   ]);
 
@@ -70,7 +70,7 @@ function buildDistinctZoneBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2
     k.sprite("bg-zone1-far", { width: oceanWidth / 3, height: zone1End / 3, tiled: true }),
     k.scale(3),
     k.pos(halfW, waterLevel),
-    k.opacity(0.85),
+    k.opacity(0.78),
     k.z(-99),
   ]);
 
@@ -78,7 +78,7 @@ function buildDistinctZoneBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2
     k.sprite("bg-zone1-sand", { width: oceanWidth / 3, height: 192, tiled: true }),
     k.scale(3),
     k.pos(halfW, zone1End - 576),
-    k.opacity(0.88),
+    k.opacity(0.85),
     k.z(-98),
   ]);
 
@@ -86,17 +86,15 @@ function buildDistinctZoneBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2
     k.sprite("bg-zone1-reef", { width: oceanWidth / 3, height: 192, tiled: true }),
     k.scale(3),
     k.pos(halfW, zone1End - 576),
-    k.opacity(0.92),
+    k.opacity(0.9),
     k.z(-97),
   ]);
 
-  // Rayons de soleil subtils proches de la surface
+  // Dégradé fluide Surface -> Zone 1 (raccord exact avec la teinte d'eau de surface_ocean_jour.png)
   k.add([
-    k.rect(oceanWidth, 720),
+    k.sprite("trans-surface-z1", { width: oceanWidth, height: 520, tiled: true }),
     k.pos(halfW, waterLevel),
-    k.color(125, 225, 255),
-    k.opacity(0.14),
-    k.z(-94),
+    k.z(-92),
   ]);
 
   // --- ZONE 2 (3 000 -> 7 000 m) : CAVERNES & CITÉS CORALLIENNES ---
@@ -166,18 +164,17 @@ function buildDistinctZoneBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2
     k.z(-94),
   ]);
 
-  // --- BANDEAUX DE TRANSITION DOUCE ENTRE ZONES ---
-  const transitions = [
-    { y: zone1End - 180, color: [12, 46, 86] },
-    { y: zone2End - 180, color: [4, 12, 32] },
+  // --- DÉGRADÉS ALPHA LISSES ENTRE ZONES (zéro coupure visible) ---
+  const fadeBands = [
+    { sprite: "trans-z1-z2", y: zone1End - 380, h: 760 },
+    { sprite: "trans-z2-z3", y: zone2End - 420, h: 840 },
+    { sprite: "trans-z3-wreck", y: zone2End + 2280, h: 640 },
   ];
-  for (const tr of transitions) {
+  for (const band of fadeBands) {
     k.add([
-      k.rect(oceanWidth, 360),
-      k.pos(halfW, tr.y),
-      k.color(...tr.color),
-      k.opacity(0.45),
-      k.z(-93),
+      k.sprite(band.sprite, { width: oceanWidth, height: band.h, tiled: true }),
+      k.pos(halfW, band.y),
+      k.z(-92),
     ]);
   }
 }
