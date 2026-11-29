@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { useEconomyStore } from "../game/casino/economyStore";
+import { useAudioSettingsStore } from "../store/audioSettingsStore";
 
 const AVATAR_COST = 50;
 
@@ -47,8 +48,16 @@ function EvilSettings() {
   }, []);
 
   const [activeTab, setActiveTab] = useState("profil");
-  const [volumeMaster, setVolumeMaster] = useState(80);
-  const [volumeSFX, setVolumeSFX] = useState(100);
+  const {
+    volumeMaster,
+    volumeSFX,
+    setVolumeMaster,
+    setVolumeSFX,
+    musicEnabled,
+    sfxEnabled,
+    toggleMusic,
+    toggleSfx,
+  } = useAudioSettingsStore();
 
   const [keys, setKeys] = useState({
     left: "ArrowLeft",
@@ -381,6 +390,23 @@ function EvilSettings() {
                   onChange={(e) => setVolumeSFX(Number(e.target.value))}
                   className="w-full accent-red-600 cursor-pointer h-3 bg-gray-800 border border-black"
                 />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={toggleMusic}
+                  className={`pixel-btn text-xs font-bold ${musicEnabled ? "!border-emerald-600 !text-emerald-300" : "!border-gray-700 !text-gray-400"}`}
+                >
+                  {musicEnabled ? "MUSIQUES : ACTIVÉES" : "MUSIQUES : COUPÉES"}
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleSfx}
+                  className={`pixel-btn text-xs font-bold ${sfxEnabled ? "!border-emerald-600 !text-emerald-300" : "!border-gray-700 !text-gray-400"}`}
+                >
+                  {sfxEnabled ? "EFFETS SONORES : ACTIVÉS" : "EFFETS SONORES : COUPÉS"}
+                </button>
               </div>
             </div>
           </div>

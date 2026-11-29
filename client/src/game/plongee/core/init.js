@@ -12,6 +12,11 @@ import {
   saveActiveRun,
   loadActiveRun,
 } from "./statsStorage.js";
+import {
+  useAudioSettingsStore,
+  getEffectiveMusicVolume,
+  getEffectiveSfxVolume,
+} from "../../../store/audioSettingsStore.js";
 
 /**
  * Initialise l'instance du moteur Kaplay, charge l'ensemble des spritesheets, sons et polices,
@@ -186,9 +191,21 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
 
   let bgmMusic = null;
   let localPlayerRef = null;
+  const unsubscribeAudio = useAudioSettingsStore.subscribe(() => {
+    try {
+      if (bgmMusic) {
+        bgmMusic.volume = getEffectiveMusicVolume(0.55);
+      }
+    } catch {
+      /* ignore audio error */
+    }
+  });
   k.scene("dive", () => {
     try {
-      bgmMusic = k.play("bgm-dive", { loop: true, volume: 0.5 });
+      bgmMusic = k.play("bgm-dive", {
+        loop: true,
+        volume: getEffectiveMusicVolume(0.55),
+      });
     } catch {
       /* ignore audio error */
     }
@@ -265,7 +282,8 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
   // Écouteur global pour déclencher des effets sonores depuis l'UI React (ex: boutique)
   const handleGlobalSound = (e) => {
     try {
-      if (e.detail) k.play(e.detail, { volume: 0.75 });
+      const vol = getEffectiveSfxVolume(0.85);
+      if (e.detail && vol > 0) k.play(e.detail, { volume: vol });
     } catch {
       /* Audio playback error ignored */
     }
@@ -295,6 +313,7 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
       /* ignore */
     }
     try {
+      unsubscribeAudio();
       bgmMusic?.stop?.();
     } catch {
       /* ignore audio error */

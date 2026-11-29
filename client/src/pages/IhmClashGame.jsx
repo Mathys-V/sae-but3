@@ -9,6 +9,9 @@ import {
   IhmCardViewer,
   IhmMultiLobby,
   IhmRankingModal,
+  IhmAudioToggle,
+  playIhmSfx,
+  useIhmAudioEffects,
 } from "../game/ihm";
 import { recordGameSession } from "../services/api";
 
@@ -136,6 +139,16 @@ export default function IhmClashGame() {
     document.title = "EvilJV | L'Oeil Critique - Développement Web";
   }, []);
 
+  // Synchronisation musique & SFX (100 % libres de droit CC0)
+  useIhmAudioEffects({
+    gameState,
+    roundFeedback,
+    streak,
+    timeRemainingMs,
+    selectedOption,
+    isGameOver,
+  });
+
   // Gestion du chronomètre par manche (actif uniquement quand gameState === "playing")
   useEffect(() => {
     if (
@@ -191,6 +204,7 @@ export default function IhmClashGame() {
 
   // Démarrage de la partie Solo depuis l'écran de briefing
   const handleStartSolo = () => {
+    playIhmSfx("click");
     hasRecordedRef.current = false;
     startSoloGame();
     sessionStartTimeRef.current = Date.now();
@@ -259,13 +273,16 @@ export default function IhmClashGame() {
             <span>← {gameState === "playing" ? "QUITTER L'AUDIT" : "RETOUR AUX JEUX"}</span>
           </button>
 
-          <div className="pixel-pill !font-sans font-bold" title="Pièces démoniaques récoltées">
-            <img
-              src="/assets/ui/Barre-de-Navigation/sprites/coin-32.png"
-              alt="Coins"
-              className="w-5 h-5 pixelated animate-pulse"
-            />
-            <span className="font-mono">{coins} COINS</span>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <IhmAudioToggle />
+            <div className="pixel-pill !font-sans font-bold" title="Pièces démoniaques récoltées">
+              <img
+                src="/assets/ui/Barre-de-Navigation/sprites/coin-32.png"
+                alt="Coins"
+                className="w-5 h-5 pixelated animate-pulse"
+              />
+              <span className="font-mono">{coins} COINS</span>
+            </div>
           </div>
         </div>
 
