@@ -1,6 +1,9 @@
 // client/src/game/ihm/store/ihmStore.js
 import { create } from "zustand";
-import { generateSessionQuestions } from "../data/questionGenerator";
+import {
+  generateSessionQuestions,
+  generateReviewQuestions,
+} from "../data/questionGenerator";
 
 const ROUND_TIME_LIMIT_MS = 15000; // 15 secondes par round en solo
 const BASE_POINTS = 100;
@@ -17,6 +20,7 @@ export const useIhmStore = create((set, get) => ({
   selectedOption: null, // "A" | "B" | null
   roundFeedback: null,
   isGameOver: false,
+  isReviewMode: false,
   coinsEarned: 0,
   viewportMode: "desktop",
 
@@ -35,6 +39,26 @@ export const useIhmStore = create((set, get) => ({
       selectedOption: null,
       roundFeedback: null,
       isGameOver: false,
+      isReviewMode: false,
+      coinsEarned: 0,
+      viewportMode: "desktop",
+    });
+  },
+
+  startReviewMistakes: (sourceIds) => {
+    const reviewQuestions = generateReviewQuestions(sourceIds);
+    if (reviewQuestions.length === 0) return;
+    set({
+      questions: reviewQuestions,
+      currentRoundIndex: 0,
+      score: 0,
+      streak: 0,
+      maxStreak: 0,
+      history: [],
+      selectedOption: null,
+      roundFeedback: null,
+      isGameOver: false,
+      isReviewMode: true,
       coinsEarned: 0,
       viewportMode: "desktop",
     });
@@ -77,6 +101,7 @@ export const useIhmStore = create((set, get) => ({
       {
         round: state.currentRoundIndex + 1,
         questionId: currentQuestion.id,
+        sourceId: currentQuestion.sourceId,
         difficulty: currentQuestion.difficulty || "medium",
         title: currentQuestion.title,
         categoryLabel: currentQuestion.categoryLabel,

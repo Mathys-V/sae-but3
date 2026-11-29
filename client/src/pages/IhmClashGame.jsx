@@ -10,8 +10,11 @@ import {
   IhmMultiLobby,
   IhmRankingModal,
   IhmAudioToggle,
+  IhmRoundDots,
+  IhmSkillsReport,
   playIhmSfx,
   useIhmAudioEffects,
+  useIhmKeyboardShortcuts,
 } from "../game/ihm";
 import { recordGameSession } from "../services/api";
 
@@ -107,8 +110,10 @@ export default function IhmClashGame() {
     selectedOption,
     roundFeedback,
     isGameOver,
+    isReviewMode,
     coinsEarned,
     startSoloGame,
+    startReviewMistakes,
     submitAnswer,
     nextRound,
     resetGame,
@@ -120,6 +125,7 @@ export default function IhmClashGame() {
   const [inMultiBattle, setInMultiBattle] = useState(false);
   const [multiPlayers, setMultiPlayers] = useState([]);
   const [multiRankings, setMultiRankings] = useState(null);
+  const [showXRay, setShowXRay] = useState(true);
 
   // Filtre d'analyse pour la revue finale des 20 cas d'audit
   const [reviewFilter, setReviewFilter] = useState("all"); // "all" | "correct" | "incorrect"
@@ -216,6 +222,36 @@ export default function IhmClashGame() {
     if (selectedOption !== null) return;
     submitAnswer(opt, timeRemainingMs);
   };
+
+  // Passage à la manche suivante (ou fin de battle multi)
+  const handleAdvanceRound = () => {
+    playIhmSfx("click");
+    if (gameMode === "multi" && currentRoundIndex >= 9) {
+      handleFinishMultiBattle();
+    } else {
+      nextRound();
+    }
+  };
+
+  // Relance une mini-session ciblée uniquement sur les erreurs de la partie
+  const handleReviewMistakes = (failedSourceIds) => {
+    playIhmSfx("click");
+    hasRecordedRef.current = true; // Ne pas re-créditer de coins sur une session de révision
+    startReviewMistakes(failedSourceIds);
+    sessionStartTimeRef.current = Date.now();
+    setReviewFilter("all");
+    setGameState("playing");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  // Raccourcis clavier fluides (A/←, B/→, Entrée/Espace)
+  useIhmKeyboardShortcuts({
+    enabled: gameState === "playing" && !isGameOver && (gameMode !== "multi" || inMultiBattle),
+    hasVoted: selectedOption !== null,
+    onSelectA: () => handleSelectOption("A"),
+    onSelectB: () => handleSelectOption("B"),
+    onNext: handleAdvanceRound,
+  });
 
   // Démarrage de la battle multijoueur (2 à 4 joueurs max)
   const handleStartMultiBattle = (players) => {
@@ -453,6 +489,13 @@ export default function IhmClashGame() {
                   Identifiez l'interface conforme aux standards ergonomiques
                 </span>
               </div>
+
+              {/* Ligne 3 : Pastilles de progression des manches */}
+              <IhmRoundDots
+                totalRounds={totalRounds}
+                currentRoundIndex={currentRoundIndex}
+                history={history}
+              />
             </div>
 
             {/* Simulateur avec les 2 Maquettes A et B (Directement visibles sans bloc intermédiaire) */}
@@ -467,6 +510,7 @@ export default function IhmClashGame() {
                     isSelected={selectedOption === "A"}
                     showResult={selectedOption !== null}
                     isCorrect={currentQ.correctOption === "A"}
+                    showXRay={showXRay}
                   />
 
                   <IhmCardViewer
@@ -477,6 +521,7 @@ export default function IhmClashGame() {
                     isSelected={selectedOption === "B"}
                     showResult={selectedOption !== null}
                     isCorrect={currentQ.correctOption === "B"}
+                    showXRay={showXRay}
                   />
                 </div>
               </IhmViewportSimulator>
@@ -506,20 +551,26 @@ export default function IhmClashGame() {
                     </div>
                   </div>
 
-                  {/* Bouton de progression */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (gameMode === "multi" && currentRoundIndex >= 9) {
-                        handleFinishMultiBattle();
-                      } else {
-                        nextRound();
-                      }
-                    }}
-                    className="pixel-btn !bg-red-700 hover:!bg-red-600 !text-white text-sm font-bold !font-sans whitespace-nowrap"
-                  >
-                    {isLastRound ? "VOIR LES RÉSULTATS →" : "MANCHE SUIVANTE →"}
-                  </button>
+                  {/* Contrôle Inspecteur X-Ray & Bouton de progression */}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowXRay((prev) => !prev)}
+                      className={`pixel-btn !px-3 !py-2 text-xs !font-sans font-bold whitespace-nowrap ${
+                        showXRay ? "!border-cyan-500 !text-cyan-300" : "!border-gray-700 !text-gray-400"
+                      }`}
+                      title="Afficher ou masquer les diagnostics Rayon X sur les maquettes"
+                    >
+                      🔬 X-Ray {showXRay ? "ON" : "OFF"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAdvanceRound}
+                      className="pixel-btn !bg-red-700 hover:!bg-red-600 !text-white text-sm font-bold !font-sans whitespace-nowrap"
+                    >
+                      {isLastRound ? "VOIR LES RÉSULTATS →" : "MANCHE SUIVANTE [ENTRÉE] →"}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="text-xs sm:text-sm text-gray-200 leading-relaxed font-sans bg-gray-950/90 p-3.5 border border-gray-800 rounded">
@@ -567,17 +618,25 @@ export default function IhmClashGame() {
                 </div>
               </div>
 
-              <div className="p-3 bg-amber-950/70 border border-amber-700 rounded flex items-center justify-center gap-2">
-                <span className="text-sm font-bold text-amber-300">RÉCOMPENSE EARNED :</span>
-                <span className="text-base font-bold text-white flex items-center gap-1 font-mono">
-                  +{coinsEarned}
-                  <img
-                    src="/assets/ui/Barre-de-Navigation/sprites/coin-32.png"
-                    alt="Coins"
-                    className="w-4 h-4 pixelated inline"
-                  />
-                </span>
-              </div>
+              {!isReviewMode && (
+                <div className="p-3 bg-amber-950/70 border border-amber-700 rounded flex items-center justify-center gap-2">
+                  <span className="text-sm font-bold text-amber-300">RÉCOMPENSE GAGNÉE :</span>
+                  <span className="text-base font-bold text-white flex items-center gap-1 font-mono">
+                    +{coinsEarned}
+                    <img
+                      src="/assets/ui/Barre-de-Navigation/sprites/coin-32.png"
+                      alt="Coins"
+                      className="w-4 h-4 pixelated inline"
+                    />
+                  </span>
+                </div>
+              )}
+
+              <IhmSkillsReport
+                history={history}
+                isReviewMode={isReviewMode}
+                onReviewMistakes={handleReviewMistakes}
+              />
 
               <EndNavButtons
                 onRestart={() => {
@@ -656,7 +715,7 @@ export default function IhmClashGame() {
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-800/60 pb-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-gray-900 border border-gray-700 text-amber-300">
-                          Manche {item.round} / 20
+                          Manche {item.round} / {questions.length}
                         </span>
                         <span className="text-xs font-mono px-2 py-0.5 rounded bg-purple-950/70 border border-purple-800 text-purple-300">
                           {item.viewportLabel || "Standard"}

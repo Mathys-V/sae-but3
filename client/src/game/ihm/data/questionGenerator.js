@@ -75,3 +75,18 @@ export const ALL_QUESTIONS_POOL = [
   ...QUESTIONS_MEDIUM,
   ...QUESTIONS_HARD,
 ];
+
+/**
+ * Génère une session ciblée de révision à partir des identifiants sources des questions ratées,
+ * en re-randomisant la position A / B pour éviter la mémorisation mécanique.
+ * @param {string[]} sourceIds - Identifiants sources (ex: ["E03", "M12", "H04"]).
+ * @returns {Array<object>} Questions préparées pour la session de révision.
+ */
+export function generateReviewQuestions(sourceIds = []) {
+  const uniqueIds = Array.from(new Set(sourceIds));
+  const selected = uniqueIds
+    .map((id) => ALL_QUESTIONS_POOL.find((q) => q.id === id))
+    .filter(Boolean);
+
+  return selected.map((q, idx) => prepareQuestion(q, idx));
+}

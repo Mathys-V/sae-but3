@@ -7,7 +7,10 @@ import { readFileSync } from "node:fs";
 import { QUESTIONS_EASY } from "./questionsEasy.js";
 import { QUESTIONS_MEDIUM } from "./questionsMedium.js";
 import { QUESTIONS_HARD } from "./questionsHard.js";
-import { generateSessionQuestions } from "./questionGenerator.js";
+import {
+  generateSessionQuestions,
+  generateReviewQuestions,
+} from "./questionGenerator.js";
 
 const ALL = [...QUESTIONS_EASY, ...QUESTIONS_MEDIUM, ...QUESTIONS_HARD];
 
@@ -152,5 +155,17 @@ test("prepareQuestion randomise le camp de la bonne réponse", () => {
     assert.equal(second.correctOption, "B");
   } finally {
     Math.random = original;
+  }
+});
+
+test("generateReviewQuestions reconstruit une session dédoublonnée pour réviser ses erreurs", () => {
+  const review = generateReviewQuestions(["E01", "M02", "E01", "INEXISTANT", "H03"]);
+  assert.equal(review.length, 3);
+  assert.deepEqual(
+    review.map((q) => q.sourceId),
+    ["E01", "M02", "H03"],
+  );
+  for (const q of review) {
+    assert.ok(["A", "B"].includes(q.correctOption));
   }
 });
