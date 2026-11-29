@@ -1,6 +1,8 @@
 import { stats, triggerNotification } from "./stats.js";
 import { broadcastLocalAction, broadcastBarrelSync } from "../core/multiplayer.js";
 import { clearActiveRun, saveProgression } from "../core/statsStorage.js";
+import { spawnFloatingText, triggerScreenShake } from "../core/effects.js";
+import { getEffectiveSfxVolume } from "../../../store/audioSettingsStore.js";
 
 /**
  * Instancie et configure l'entité du joueur (plongeur) avec son modèle physique,
@@ -39,6 +41,72 @@ export function setupPlayer(k, startX, startY) {
   let invulnerableTimer = 0;
   let isDying = false;
   let currentAnim = initialIsUnderwater ? "idle" : "idle-boat";
+
+  // Dash sous-marin (cooldown strict de 5 secondes)
+  const DASH_COOLDOWN = 5;
+  const DASH_DURATION = 0.22;
+  const DASH_SPEED_MULT = 2.6;
+  let dashTimer = 0;
+  let dashCooldown = 0;
+  let dashDir = k.vec2(1, 0);
+  stats.dashCooldownRemaining = 0;
+
+  const spawnDashBubble = (pos) => {
+    const bubble = k.add([
+      k.circle(k.rand(3, 6)),
+      k.pos(pos.add(k.rand(-8, 8), k.rand(-8, 8))),
+      k.color(165, 243, 252),
+      k.opacity(0.85),
+      k.z(35),
+    ]);
+    bubble.onUpdate(() => {
+      bubble.pos.y -= 35 * k.dt();
+      bubble.opacity -= 2.4 * k.dt();
+      if (bubble.opacity <= 0) k.destroy(bubble);
+    });
+  };
+
+  const getCurrentInputVector = () => {
+    let dx = 0;
+    let dy = 0;
+    if (k.isKeyDown("left") || k.isKeyDown("q") || k.isKeyDown("a")) dx -= 1;
+    if (k.isKeyDown("right") || k.isKeyDown("d")) dx += 1;
+    if (k.isKeyDown("up") || k.isKeyDown("z") || k.isKeyDown("w")) dy -= 1;
+    if (k.isKeyDown("down") || k.isKeyDown("s")) dy += 1;
+    if (dx === 0 && dy === 0) return k.vec2(facingLeft ? -1 : 1, 0);
+    return k.vec2(dx, dy).unit();
+  };
+
+  const triggerDash = () => {
+    if (isDying || dashCooldown > 0 || player.pos.y <= WATER_LEVEL) return;
+    dashDir = getCurrentInputVector();
+    dashTimer = DASH_DURATION;
+    dashCooldown = DASH_COOLDOWN;
+    stats.dashCooldownRemaining = DASH_COOLDOWN;
+    isInvincible = true;
+    invulnerableTimer = Math.max(invulnerableTimer, DASH_DURATION + 0.05);
+
+    try {
+      const vol = getEffectiveSfxVolume(0.7);
+      if (vol > 0) k.play("sfx-dash", { volume: vol });
+    } catch {
+      /* ignore */
+    }
+    for (let i = 0; i < 6; i++) spawnDashBubble(player.pos);
+  };
+
+  const updateDash = (dt) => {
+    if (dashCooldown > 0) {
+      dashCooldown = Math.max(0, dashCooldown - dt);
+      stats.dashCooldownRemaining = dashCooldown;
+    }
+    if (dashTimer > 0) {
+      dashTimer = Math.max(0, dashTimer - dt);
+      const speed = (stats.speed || 250) * DASH_SPEED_MULT;
+      player.move(dashDir.scale(speed));
+      if (Math.random() < 0.55) spawnDashBubble(player.pos);
+    }
+  };
 
   const setFacing = (left) => {
     facingLeft = left;
@@ -254,6 +322,7 @@ export function setupPlayer(k, startX, startY) {
     const dt = k.dt();
 
     updateInvulnerability(dt);
+    updateDash(dt);
 
     const isOnBoat = player.pos.y <= WATER_LEVEL + 40 && Math.abs(player.pos.x) < 250;
     stats.isPlayerOnBoat = isOnBoat;
@@ -284,9 +353,16 @@ export function setupPlayer(k, startX, startY) {
 
   // Fonctions d'assistance pour le combat de mêlée (réduction de la complexité cognitive Sonar S3776)
   const applyDamageToTarget = (target) => {
+    const dmg = stats.damage || 15;
+    if (typeof target.hitByHarpoon === "function") {
+      target.hitByHarpoon(dmg);
+      return;
+    }
     if (!target.hurt) return;
     if (target.is("enemy")) {
-      target.hurt(stats.damage || 15);
+      target.hurt(dmg);
+      spawnFloatingText(k, target.pos, `-${dmg}`, [255, 224, 102]);
+      if (target.is("boss")) triggerScreenShake(k, 3);
     } else if (target.is("npc")) {
       target.hurt(0);
     }
@@ -366,9 +442,11 @@ export function setupPlayer(k, startX, startY) {
 
     harpoonHitbox.onCollide("enemy", hitTarget);
     harpoonHitbox.onCollide("npc", hitTarget);
+    harpoonHitbox.onCollide("breakable", hitTarget);
+    harpoonHitbox.onCollide("treasure-chest", hitTarget);
     harpoonHitbox.onCollide("enemy-projectile", destroyEnemyProjectile);
 
-    hitNearbyTargets(["enemy", "npc"], hitCenter, 35, hitTarget);
+    hitNearbyTargets(["enemy", "npc", "breakable", "treasure-chest"], hitCenter, 38, hitTarget);
 
     k.wait(0.2, () => {
       if (harpoonHitbox.exists()) {
@@ -452,6 +530,8 @@ export function setupPlayer(k, startX, startY) {
     if (!enemy?.exists() || isInvincible || isDying) return;
     const enemyDmg = enemy.damage || 15;
     player.takeDamage(enemyDmg);
+    spawnFloatingText(k, player.pos, `-${enemyDmg}`, [248, 113, 113]);
+    triggerScreenShake(k, enemy.is?.("boss") ? 7 : 4);
 
     if (enemy.pos && player.pos) {
       let pushDir = player.pos.sub(enemy.pos);
@@ -466,11 +546,13 @@ export function setupPlayer(k, startX, startY) {
     }
   };
 
-  // Détection du premier contact
+  // Détection du premier contact (ennemis + dangers environnementaux)
   player.onCollide("enemy", handleEnemyHit);
+  player.onCollide("hazard", handleEnemyHit);
 
-  // Détection du contact continu (si le mob colle au joueur après la fin de la frame d'invincibilité)
+  // Détection du contact continu
   player.onCollideUpdate("enemy", handleEnemyHit);
+  player.onCollideUpdate("hazard", handleEnemyHit);
 
   // COLLISIONS : Ramassage des loots
   player.onCollide("loot", (lootObj) => {
@@ -478,6 +560,9 @@ export function setupPlayer(k, startX, startY) {
       lootObj.collect();
     }
   });
+
+  // Dash sous-marin (Espace ou Shift — cooldown 5s)
+  k.onKeyPress(["space", "shift"], triggerDash);
 
   // COMMANDES DE DÉPLACEMENT
   k.onKeyDown(["left", "q", "a"], () => handleMovement(-stats.speed, 0));

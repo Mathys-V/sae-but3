@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { initDivingGame } from "../game/plongee/core/init.js";
 import DivingShopModal from "../components/DivingShopModal.jsx";
 import DivingIntroModal from "../components/DivingIntroModal.jsx";
+import DivingBestiaryModal from "../components/DivingBestiaryModal.jsx";
 import { stats } from "../game/plongee/entities/stats.js";
 import { recordGameSession } from "../services/api.js";
 import { useAuthStore } from "../store/authStore.js";
@@ -60,6 +61,7 @@ function DivingGame({
   const [canvasSessionKey] = useState(() => Date.now());
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isShopOpen, setIsShopOpen] = useState(false);
+  const [isBestiaryOpen, setIsBestiaryOpen] = useState(false);
   const [inventoryTick, setInventoryTick] = useState(0);
   const [isIntroOpen, setIsIntroOpen] = useState(() => {
     // Affiche le tutoriel des règles lors de la première session du joueur
@@ -97,12 +99,17 @@ function DivingGame({
     refocusCanvas();
   }, [refocusCanvas]);
 
+  const handleCloseBestiary = useCallback(() => {
+    setIsBestiaryOpen(false);
+    refocusCanvas();
+  }, [refocusCanvas]);
+
   // Garde de sécurité : dès que toutes les modales sont fermées, le canvas reprend le focus
   useEffect(() => {
-    if (!isShopOpen && !isIntroOpen && !victoryData) {
+    if (!isShopOpen && !isIntroOpen && !isBestiaryOpen && !victoryData) {
       refocusCanvas();
     }
-  }, [isShopOpen, isIntroOpen, victoryData, refocusCanvas]);
+  }, [isShopOpen, isIntroOpen, isBestiaryOpen, victoryData, refocusCanvas]);
 
   const optionsRef = useRef({
     socket,
@@ -231,6 +238,7 @@ function DivingGame({
           handleCloseIntro();
         } else {
           setIsShopOpen(false);
+          setIsBestiaryOpen(false);
           setVictoryData(null);
         }
       }
@@ -315,6 +323,16 @@ function DivingGame({
             <div className="stone-plaque-btn !bg-slate-950 !border-amber-600/80 !text-amber-300 font-bold tracking-widest text-xs uppercase shadow select-none">
               ⚓ L'ODYSSÉE ⚓
             </div>
+
+            <button
+              onClick={() => setIsBestiaryOpen(true)}
+              className="stone-plaque-btn"
+              title="Ouvrir le Carnet du Plongeur (Bestiaire)"
+              aria-label="Ouvrir le bestiaire des créatures découvertes"
+            >
+              <span aria-hidden="true">📖</span>
+              <span>Bestiaire</span>
+            </button>
 
             <button
               onClick={() => setIsIntroOpen(true)}
@@ -426,6 +444,9 @@ function DivingGame({
 
       {/* Modal Boutique PNJ */}
       <DivingShopModal isOpen={isShopOpen} onClose={handleCloseShop} />
+
+      {/* Modal Bestiaire / Carnet du Plongeur */}
+      <DivingBestiaryModal isOpen={isBestiaryOpen} onClose={handleCloseBestiary} />
 
       {/* Modal Victoire Boss Final - Pixel Art 16-Bit */}
       {victoryData && (

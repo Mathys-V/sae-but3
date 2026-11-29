@@ -345,6 +345,28 @@ export function setupUI(k, player) {
   // --- 7. SONAR / FLÈCHE VERS LE BOSS EN ZONE 3 ---
   const bossRadar = createBossRadarHUD(k);
 
+  // --- 8. INDICATEUR DE DASH SOUS-MARIN (Cooldown 5s) ---
+  const dashPanel = addHudPanel(k, 14, k.height() - 48, 250, 34);
+  const dashText = k.add([
+    k.text("DASH [ESPACE] PRÊT", { size: 14, font: "Silkscreen" }),
+    k.pos(24, k.height() - 38),
+    k.color(103, 232, 249),
+    k.fixed(),
+    k.z(100),
+  ]);
+
+  let cachedDashLabel = "";
+  const updateDashHUD = () => {
+    const cd = stats.dashCooldownRemaining || 0;
+    const nextLabel = cd > 0.05 ? `DASH : ${cd.toFixed(1)}s` : "DASH [ESPACE] PRÊT";
+    if (nextLabel !== cachedDashLabel) {
+      cachedDashLabel = nextLabel;
+      dashText.text = nextLabel;
+      dashText.color = cd > 0.05 ? k.rgb(148, 163, 184) : k.rgb(103, 232, 249);
+      dashPanel.outline.color = cd > 0.05 ? k.rgb(71, 85, 105) : k.rgb(34, 211, 238);
+    }
+  };
+
   // Variables de cache pour éviter les recréations de textures texte inutiles
   let cachedTimerSec = -1;
   let cachedDepth = -1;
@@ -464,5 +486,6 @@ export function setupUI(k, player) {
     updateNotificationBanner();
     updateBossBar();
     bossRadar.update(player);
+    updateDashHUD();
   });
 }

@@ -2,7 +2,9 @@ import kaplay from "kaplay";
 import { setupPlayer } from "../entities/player.js";
 import { setupOceanBoundaries } from "../world/map.js";
 import { setupUI } from "./ui.js";
+import { setupAtmosphereFX } from "./effects.js";
 import { setupSolids } from "../obstacles/solids.js";
+import { setupInteractiveObstacles } from "../obstacles/interactiveObstacles.js";
 import { populateOcean } from "../world/levelManager.js";
 import { stats } from "../entities/stats.js";
 import { setupMultiplayer } from "./multiplayer.js";
@@ -56,11 +58,15 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
   // 1. CHARGEMENT CONFIGURÉ DES ASSETS (Anti-Duplication SonarQube)
   // ==========================================
 
-  // Environnements
+  // Environnements (3 zones distinctes + assets legacy de secours)
   k.loadSprite("bg-surface", "/assets/plongee/env/backgrounds/surface_ocean_jour.png");
+  k.loadSprite("bg-zone1-far", "/assets/plongee/env/backgrounds/zone1_far.png");
+  k.loadSprite("bg-zone1-sand", "/assets/plongee/env/backgrounds/zone1_sand.png");
+  k.loadSprite("bg-zone1-reef", "/assets/plongee/env/backgrounds/zone1_reef.png");
   k.loadSprite("bg-zone2", "/assets/plongee/env/backgrounds/background_profondeur2.png");
   k.loadSprite("midground-zone2", "/assets/plongee/env/backgrounds/midground_profondeur2.png");
   k.loadSprite("bg-zone3", "/assets/plongee/env/backgrounds/orig_profondeur3.png");
+  k.loadSprite("bg-zone3-cave", "/assets/plongee/env/backgrounds/zone3_bluecave_cc0.png");
 
   // Sons
   const SOUND_EFFECTS = [
@@ -72,6 +78,8 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
     ["sfx-loot", "/assets/plongee/sounds/sfx_loot.wav"],
     ["sfx-deposit", "/assets/plongee/sounds/sfx_deposit.wav"],
     ["sfx-gold", "/assets/plongee/sounds/sfx_gold.wav"],
+    ["sfx-dash", "/assets/plongee/sounds/sfx_dash.wav"],
+    ["sfx-chest", "/assets/plongee/sounds/sfx_chest.wav"],
   ];
   for (const [name, path] of SOUND_EFFECTS) {
     k.loadSound(name, path);
@@ -93,6 +101,9 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
     ["rock-fond3", "/assets/plongee/items/rocher-fond3.png"],
     ["rock-under1", "/assets/plongee/items/rocher-fond-sous-map1.png"],
     ["rock-under2", "/assets/plongee/items/rocher-fond-sous-map2.png"],
+    ["obs-rock-z1", "/assets/plongee/env/rocks/canyon_rocks/canyon_rock2.png"],
+    ["obs-rock-z2", "/assets/plongee/env/rocks/cave_rocks/cave_rock3.png"],
+    ["obs-rock-z3", "/assets/plongee/env/rocks/ice_rock/ice_rock4.png"],
     ["depth-cursor", "/assets/plongee/ui/UI_Flat_IconArrow01a.png"],
     ["sirene-mage-projectile", "/assets/plongee/enemies/monsters/sirene-baton-magique/Projectile.png"],
   ];
@@ -229,10 +240,12 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
     const localPlayer = setupPlayer(k, startX, startY);
     localPlayerRef = localPlayer;
 
-    // Fait apparaître toute la faune de l'océan (Zones 1, 2, 3)
+    // Fait apparaître les obstacles interactifs & toute la faune de l'océan (Zones 1, 2, 3)
+    setupInteractiveObstacles(k, localPlayer);
     populateOcean(k, localPlayer);
     setupUI(k, localPlayer);
-    setupSolids(k, localPlayer); // doit être appelé AVANT la caméra et le filet
+    setupAtmosphereFX(k, localPlayer);
+    setupSolids(k, localPlayer); // doit être appelé APRÈS les obstacles solides et AVANT la caméra
     multiController = setupMultiplayer(k, localPlayer, multiplayerOptions);
 
     // Filet de sécurité : le joueur ne peut jamais sortir de la zone

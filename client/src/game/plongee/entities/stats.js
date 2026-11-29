@@ -64,6 +64,7 @@ export const stats = {
   bossMaxHp: 600,
   bossActive: false,
   bossPos: { x: 0, y: 10500 },
+  dashCooldownRemaining: 0,
 };
 
 /**

@@ -20,6 +20,5 @@ Tous les fichiers audio et visuels listés ci-dessous proviennent de créateurs 
 | :--- | :--- | :--- | :--- | :--- |
 | `sounds/sfx_dash.wav` | *512 Sound Effects 8-bit (`sfx_movement_portal1.wav`)* | **Juhani Junkala** (SubspaceAudio) | CC0 1.0 | https://opengameart.org/content/512-sound-effects-8-bit-style |
 | `sounds/sfx_chest.wav` | *512 Sound Effects 8-bit (`sfx_coin_cluster3.wav`)* | **Juhani Junkala** (SubspaceAudio) | CC0 1.0 | https://opengameart.org/content/512-sound-effects-8-bit-style |
-| `env/backgrounds/zone1_reef_cc0.png` | *Underwater Scene Loopable* | **OpenGameArt Contributor** | CC0 1.0 | https://opengameart.org/content/underwater-scene-loopable |
-| `env/backgrounds/zone2_pillars_cc0.png` | *The Cave of Pillars* | **OpenGameArt Contributor** | CC0 1.0 | https://opengameart.org/content/the-cave-of-pillars |
+| `env/backgrounds/zone1_far.png`, `zone1_sand.png`, `zone1_reef.png` | *Underwater Fantasy Pixel Art Environment* | **Ansimuz (Luis Zuno)** | CC-BY 3.0 | https://opengameart.org/content/underwater-fantasy |
 | `env/backgrounds/zone3_bluecave_cc0.png` | *Blue Cave Background* | **OpenGameArt Contributor** | CC0 1.0 | https://opengameart.org/content/blue-cave-background |

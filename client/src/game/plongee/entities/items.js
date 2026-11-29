@@ -1,4 +1,5 @@
 import { stats, triggerNotification } from "./stats.js";
+import { recordBestiaryDiscovery } from "../core/bestiary.js";
 
 /**
  * Dictionnaire descriptif de l'ensemble des butins et loots pouvant être obtenus
@@ -96,6 +97,7 @@ export const ITEMS_INFO = {
  * @returns {import("kaplay").GameObj} L'entité de loot instanciée.
  */
 export function spawnLootItem(k, pos, lootType) {
+  recordBestiaryDiscovery(lootType);
   const itemInfo = ITEMS_INFO[lootType] || {
     id: lootType,
     name: lootType,
