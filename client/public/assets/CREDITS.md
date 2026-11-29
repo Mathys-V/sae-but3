@@ -18,7 +18,17 @@ Tous les fichiers audio et visuels listés ci-dessous proviennent de créateurs 
 
 | Fichier | Œuvre d'origine | Auteur | Licence | Source |
 | :--- | :--- | :--- | :--- | :--- |
+| `sounds/bgm_zone1_reef.ogg` | *Underwater Ambient Pad* | **isaiah658** | CC0 1.0 | https://opengameart.org/content/underwater-ambient-pad |
+| `sounds/bgm_zone3_abyss.ogg` | *Dark Cavern Ambient (`001`)* | **OpenGameArt Contributor** | CC0 1.0 | https://opengameart.org/content/dark-cavern-ambient |
+| `sounds/bgm_boss.ogg` | *4 Chiptunes (Adventure) — 3. Boss Fight* (2016) | **Juhani Junkala** (SubspaceAudio) | CC0 1.0 | https://opengameart.org/content/4-chiptunes-adventure |
 | `sounds/sfx_dash.wav` | *512 Sound Effects 8-bit (`sfx_movement_portal1.wav`)* | **Juhani Junkala** (SubspaceAudio) | CC0 1.0 | https://opengameart.org/content/512-sound-effects-8-bit-style |
 | `sounds/sfx_chest.wav` | *512 Sound Effects 8-bit (`sfx_coin_cluster3.wav`)* | **Juhani Junkala** (SubspaceAudio) | CC0 1.0 | https://opengameart.org/content/512-sound-effects-8-bit-style |
+| `sounds/sfx_zone_change.wav` | *512 Sound Effects 8-bit (`sfx_movement_portal4.wav`)* | **Juhani Junkala** (SubspaceAudio) | CC0 1.0 | https://opengameart.org/content/512-sound-effects-8-bit-style |
+| `sounds/sfx_air_bubble.wav` | *512 Sound Effects 8-bit (`sfx_sounds_powerup6.wav`)* | **Juhani Junkala** (SubspaceAudio) | CC0 1.0 | https://opengameart.org/content/512-sound-effects-8-bit-style |
+| `sounds/sfx_air_low.wav` | *512 Sound Effects 8-bit (`sfx_lowhealth_alarmloop1.wav`)* | **Juhani Junkala** (SubspaceAudio) | CC0 1.0 | https://opengameart.org/content/512-sound-effects-8-bit-style |
+| `sounds/sfx_crate_hit.wav` | *512 Sound Effects 8-bit (`sfx_sounds_impact4.wav`)* | **Juhani Junkala** (SubspaceAudio) | CC0 1.0 | https://opengameart.org/content/512-sound-effects-8-bit-style |
+| `sounds/sfx_victory.wav` | *512 Sound Effects 8-bit (`sfx_sounds_fanfare3.wav`)* | **Juhani Junkala** (SubspaceAudio) | CC0 1.0 | https://opengameart.org/content/512-sound-effects-8-bit-style |
+| `sounds/sfx_bestiary.wav` | *512 Sound Effects 8-bit (`sfx_sounds_powerup16.wav`)* | **Juhani Junkala** (SubspaceAudio) | CC0 1.0 | https://opengameart.org/content/512-sound-effects-8-bit-style |
+| `sounds/sfx_ui_click.wav` | *51 UI Sound Effects (`click3.wav`)* | **Kenney** (Kenney Vleugels) | CC0 1.0 | https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks |
 | `env/backgrounds/zone1_far.png`, `zone1_sand.png`, `zone1_reef.png` | *Underwater Fantasy Pixel Art Environment* | **Ansimuz (Luis Zuno)** | CC-BY 3.0 | https://opengameart.org/content/underwater-fantasy |
 | `env/backgrounds/zone3_bluecave_cc0.png` | *Blue Cave Background* | **OpenGameArt Contributor** | CC0 1.0 | https://opengameart.org/content/blue-cave-background |

@@ -1,7 +1,7 @@
 import { spawnLootItem } from "../entities/items.js";
 import { stats, triggerNotification } from "../entities/stats.js";
 import { spawnFloatingText, triggerScreenShake } from "../core/effects.js";
-import { getEffectiveSfxVolume } from "../../../store/audioSettingsStore.js";
+import { playDiveSfx } from "../core/audio.js";
 
 /**
  * Générateur pseudo-aléatoire déterministe (Mulberry32) pour garantir
@@ -25,12 +25,7 @@ function isProtectedZone(x, y) {
 }
 
 function playSfxSafe(k, name, scale = 0.75) {
-  try {
-    const vol = getEffectiveSfxVolume(scale);
-    if (vol > 0) k.play(name, { volume: vol });
-  } catch {
-    /* ignore */
-  }
+  playDiveSfx(k, name, scale);
 }
 
 /**
@@ -127,6 +122,7 @@ function spawnBreakableCrate(k, player, x, y, zoneIndex) {
   crate.hitByHarpoon = (dmg) => {
     if (!crate.exists()) return;
     hp -= dmg;
+    playSfxSafe(k, "sfx-crate-hit", 0.65);
     spawnFloatingText(k, crate.pos, `-${dmg}`, [253, 224, 71]);
     crate.color = k.rgb(190, 125, 60);
     k.wait(0.1, () => {
@@ -190,7 +186,7 @@ function spawnAirGeyser(k, player, x, y) {
     if (player?.pos && player.pos.dist(vent.pos.add(0, -35)) < 54 && stats.o2 < stats.maxO2) {
       stats.o2 = Math.min(stats.maxO2, stats.o2 + AIR_GAIN);
       cooldownLeft = COOLDOWN;
-      playSfxSafe(k, "sfx-loot", 0.65);
+      playSfxSafe(k, "sfx-air-bubble", 0.7);
       spawnFloatingText(k, player.pos, `+${AIR_GAIN}s AIR`, [125, 211, 252]);
       triggerNotification(`Poche de bulles : +${AIR_GAIN}s d'air !`, [56, 189, 248], 2.2);
     }

@@ -1,4 +1,5 @@
 import { stats } from "../entities/stats.js";
+import { sanitizeKaplayText } from "./audio.js";
 
 const MAX_DEPTH = 12000;
 const DIVISEUR_PROFONDEUR = 35;
@@ -348,7 +349,7 @@ export function setupUI(k, player) {
   // --- 8. INDICATEUR DE DASH SOUS-MARIN (Cooldown 5s) ---
   const dashPanel = addHudPanel(k, 14, k.height() - 48, 250, 34);
   const dashText = k.add([
-    k.text("DASH [ESPACE] PRÊT", { size: 14, font: "Silkscreen" }),
+    k.text("DASH (ESPACE) PRÊT", { size: 14, font: "Silkscreen" }),
     k.pos(24, k.height() - 38),
     k.color(103, 232, 249),
     k.fixed(),
@@ -358,7 +359,7 @@ export function setupUI(k, player) {
   let cachedDashLabel = "";
   const updateDashHUD = () => {
     const cd = stats.dashCooldownRemaining || 0;
-    const nextLabel = cd > 0.05 ? `DASH : ${cd.toFixed(1)}s` : "DASH [ESPACE] PRÊT";
+    const nextLabel = cd > 0.05 ? `DASH : ${cd.toFixed(1)}s` : "DASH (ESPACE) PRÊT";
     if (nextLabel !== cachedDashLabel) {
       cachedDashLabel = nextLabel;
       dashText.text = nextLabel;
@@ -427,12 +428,12 @@ export function setupUI(k, player) {
       actionPromptBg.opacity = 0.95;
       actionPromptBg.outline.color = k.rgb(56, 189, 248);
       actionPromptText.opacity = 1;
-      actionPromptText.text = "[E] Déposer au Tonneau";
+      actionPromptText.text = "(E) Déposer au Tonneau";
     } else if (stats.currentInteraction === "fisherman") {
       actionPromptBg.opacity = 0.95;
       actionPromptBg.outline.color = k.rgb(250, 204, 21);
       actionPromptText.opacity = 1;
-      actionPromptText.text = "[E] Boutique du Pêcheur";
+      actionPromptText.text = "(E) Boutique du Pêcheur";
     } else if (actionPromptBg.opacity !== 0) {
       actionPromptBg.opacity = 0;
       actionPromptText.opacity = 0;
@@ -445,7 +446,7 @@ export function setupUI(k, player) {
       const alpha = Math.min(1, stats.notification.timer * 1.5);
       notifBannerBg.opacity = 0.95 * alpha;
       notifBannerText.opacity = alpha;
-      notifBannerText.text = stats.notification.text || "";
+      notifBannerText.text = sanitizeKaplayText(stats.notification.text || "");
       const col = stats.notification.color || [255, 255, 255];
       notifBannerBg.outline.color = k.rgb(col[0], col[1], col[2]);
       notifBannerText.color = k.rgb(col[0], col[1], col[2]);

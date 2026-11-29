@@ -168,13 +168,15 @@ export function loadBestiaryProgress() {
 /**
  * Enregistre la découverte / capture d'une créature dans le bestiaire.
  * @param {string} creatureId - Identifiant de créature ou de loot.
+ * @returns {boolean} true s'il s'agit de la toute première découverte de l'espèce.
  */
 export function recordBestiaryDiscovery(creatureId) {
   const resolvedId = LOOT_TO_CREATURE[creatureId] || creatureId;
   const known = BESTIARY_CATALOG.some((entry) => entry.id === resolvedId);
-  if (!known) return;
+  if (!known) return false;
 
   const progress = loadBestiaryProgress();
+  const isFirstDiscovery = !progress[resolvedId];
   progress[resolvedId] = (progress[resolvedId] || 0) + 1;
   try {
     localStorage.setItem(BESTIARY_STORAGE_KEY, JSON.stringify(progress));
@@ -184,4 +186,5 @@ export function recordBestiaryDiscovery(creatureId) {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("plongee-bestiary-updated"));
   }
+  return isFirstDiscovery;
 }

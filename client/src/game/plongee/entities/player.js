@@ -2,7 +2,7 @@ import { stats, triggerNotification } from "./stats.js";
 import { broadcastLocalAction, broadcastBarrelSync } from "../core/multiplayer.js";
 import { clearActiveRun, saveProgression } from "../core/statsStorage.js";
 import { spawnFloatingText, triggerScreenShake } from "../core/effects.js";
-import { getEffectiveSfxVolume } from "../../../store/audioSettingsStore.js";
+import { playDiveSfx } from "../core/audio.js";
 
 /**
  * Instancie et configure l'entité du joueur (plongeur) avec son modèle physique,
@@ -86,12 +86,7 @@ export function setupPlayer(k, startX, startY) {
     isInvincible = true;
     invulnerableTimer = Math.max(invulnerableTimer, DASH_DURATION + 0.05);
 
-    try {
-      const vol = getEffectiveSfxVolume(0.7);
-      if (vol > 0) k.play("sfx-dash", { volume: vol });
-    } catch {
-      /* ignore */
-    }
+    playDiveSfx(k, "sfx-dash", 0.7);
     for (let i = 0; i < 6; i++) spawnDashBubble(player.pos);
   };
 
@@ -177,11 +172,7 @@ export function setupPlayer(k, startX, startY) {
 
     stats.hp = Math.max(0, stats.hp - amount);
     k.shake(amount > 20 ? 8 : 4);
-    try {
-      k.play("sfx-hurt", { volume: 0.8 });
-    } catch {
-      /* Audio error ignored */
-    }
+    playDiveSfx(k, "sfx-hurt", 0.8);
 
     player.color = k.rgb(255, 80, 80);
     broadcastLocalAction("hurt", { hp: stats.hp, amount });
@@ -200,11 +191,7 @@ export function setupPlayer(k, startX, startY) {
     isInvincible = true;
     invulnerableTimer = 0;
 
-    try {
-      k.play("sfx-death", { volume: 0.9 });
-    } catch {
-      /* Audio error ignored */
-    }
+    playDiveSfx(k, "sfx-death", 0.9);
 
     // Réinitialisation survie et perte du butin personnel
     stats.hp = stats.maxHp;
@@ -370,11 +357,7 @@ export function setupPlayer(k, startX, startY) {
 
   const destroyEnemyProjectile = (proj) => {
     if (proj?.exists()) {
-      try {
-        k.play("sfx-hit", { volume: 0.75 });
-      } catch {
-        /* Audio error ignored */
-      }
+      playDiveSfx(k, "sfx-hit", 0.75);
       k.destroy(proj);
     }
   };
@@ -394,11 +377,7 @@ export function setupPlayer(k, startX, startY) {
     if (isAttacking || isDying) return;
     isAttacking = true;
 
-    try {
-      k.play("sfx-attack", { volume: 0.65 });
-    } catch {
-      /* Audio error ignored */
-    }
+    playDiveSfx(k, "sfx-attack", 0.65);
 
     const mousePos = k.toWorld ? k.toWorld(k.mousePos()) : k.mousePos();
     if (mousePos.x !== player.pos.x) {
@@ -432,11 +411,7 @@ export function setupPlayer(k, startX, startY) {
     const hitTarget = (target) => {
       if (!target || hitTargets.has(target)) return;
       hitTargets.add(target);
-      try {
-        k.play("sfx-hit", { volume: 0.75 });
-      } catch {
-        /* Audio error ignored */
-      }
+      playDiveSfx(k, "sfx-hit", 0.75);
       applyDamageToTarget(target);
     };
 
@@ -501,11 +476,7 @@ export function setupPlayer(k, startX, startY) {
       barrel.use(k.scale(2.8));
     }
 
-    try {
-      k.play("sfx-deposit", { volume: 0.8 });
-    } catch {
-      /* Audio error ignored */
-    }
+    playDiveSfx(k, "sfx-deposit", 0.8);
 
     triggerNotification(`+${count} butin(s) déposé(s) au Tonneau !`, [56, 189, 248], 2.8);
     window.dispatchEvent(new CustomEvent("plongee-inventory-updated"));

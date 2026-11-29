@@ -1,4 +1,5 @@
 import { stats } from "../entities/stats.js";
+import { playDiveSfx, sanitizeKaplayText } from "./audio.js";
 
 const ZONE_META = [
   {
@@ -37,7 +38,7 @@ const ZONE_META = [
 export function spawnFloatingText(k, pos, label, rgb = [255, 220, 80]) {
   if (!pos) return;
   const txt = k.add([
-    k.text(label, { size: 17, font: "Silkscreen" }),
+    k.text(sanitizeKaplayText(label), { size: 17, font: "Silkscreen" }),
     k.pos(pos.x + k.rand(-10, 10), pos.y - 16),
     k.anchor("center"),
     k.color(rgb[0], rgb[1], rgb[2]),
@@ -135,11 +136,14 @@ function createLowAirAlertOverlay(k) {
     k.z(141),
   ]);
 
+  let beepCooldown = 0;
+
   return {
     update(playerY) {
       const airRatio = stats.maxO2 > 0 ? stats.o2 / stats.maxO2 : 1;
       const isCritical = playerY > 20 && airRatio < 0.25 && stats.hp > 0;
       if (!isCritical) {
+        beepCooldown = 0;
         if (warningTxt.opacity !== 0) {
           for (const e of edges) e.opacity = 0;
           warningTxt.opacity = 0;
@@ -149,6 +153,12 @@ function createLowAirAlertOverlay(k) {
       const pulse = 0.45 + 0.45 * Math.sin(k.time() * 9);
       for (const e of edges) e.opacity = 0.65 * pulse;
       warningTxt.opacity = pulse;
+
+      beepCooldown -= k.dt();
+      if (beepCooldown <= 0) {
+        beepCooldown = 1.8;
+        playDiveSfx(k, "sfx-air-low", 0.35);
+      }
     },
   };
 }
@@ -211,6 +221,7 @@ export function setupAtmosphereFX(k, player) {
       bannerBg.outline.color = k.rgb(...detected.color);
       bannerTitle.color = k.rgb(...detected.color);
       bannerTimer = 3.2;
+      playDiveSfx(k, "sfx-zone-change", 0.55);
     } else if (py <= 10) {
       currentZoneId = 0;
     }

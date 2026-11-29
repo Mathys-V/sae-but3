@@ -3,6 +3,7 @@ import { initDivingGame } from "../game/plongee/core/init.js";
 import DivingShopModal from "../components/DivingShopModal.jsx";
 import DivingIntroModal from "../components/DivingIntroModal.jsx";
 import DivingBestiaryModal from "../components/DivingBestiaryModal.jsx";
+import DivingAudioControls from "../components/DivingAudioControls.jsx";
 import { stats } from "../game/plongee/entities/stats.js";
 import { recordGameSession } from "../services/api.js";
 import { useAuthStore } from "../store/authStore.js";
@@ -210,6 +211,7 @@ function DivingGame({
     const handleInventoryUpdate = () => setInventoryTick((t) => t + 1);
     const handleVictory = (e) => {
       sessionRecordedRef.current = true;
+      window.dispatchEvent(new CustomEvent("plongee-play-sound", { detail: "sfx-victory" }));
       const timeVal = Math.floor(e.detail?.time || stats.gameTimer || 60);
       const scoreVal = (stats.coins || 0) * 10 + 350;
       setVictoryData(e.detail || { time: timeVal });
@@ -343,6 +345,8 @@ function DivingGame({
               <span aria-hidden="true">📜</span>
               <span>Guide (?)</span>
             </button>
+
+            <DivingAudioControls onAfterToggle={refocusCanvas} />
 
             <button
               onClick={toggleFullscreen}

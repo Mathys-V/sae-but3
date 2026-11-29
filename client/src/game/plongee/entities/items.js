@@ -1,5 +1,6 @@
 import { stats, triggerNotification } from "./stats.js";
 import { recordBestiaryDiscovery } from "../core/bestiary.js";
+import { playDiveSfx, sanitizeKaplayText } from "../core/audio.js";
 
 /**
  * Dictionnaire descriptif de l'ensemble des butins et loots pouvant être obtenus
@@ -97,7 +98,10 @@ export const ITEMS_INFO = {
  * @returns {import("kaplay").GameObj} L'entité de loot instanciée.
  */
 export function spawnLootItem(k, pos, lootType) {
-  recordBestiaryDiscovery(lootType);
+  const isNewSpecies = recordBestiaryDiscovery(lootType);
+  if (isNewSpecies) {
+    playDiveSfx(k, "sfx-bestiary", 0.65);
+  }
   const itemInfo = ITEMS_INFO[lootType] || {
     id: lootType,
     name: lootType,
@@ -125,11 +129,7 @@ export function spawnLootItem(k, pos, lootType) {
         if (this.collected) return;
         this.collected = true;
 
-        try {
-          k.play("sfx-loot", { volume: 0.7 });
-        } catch {
-          /* ignore audio error */
-        }
+        playDiveSfx(k, "sfx-loot", 0.7);
 
         const existing = stats.inventory.find((i) => i.id === itemInfo.id);
         if (existing) {
@@ -151,7 +151,7 @@ export function spawnLootItem(k, pos, lootType) {
         ]);
 
         const notif = k.add([
-          k.text(`+1 ${itemInfo.name} (+${itemInfo.value}🪙)`, {
+          k.text(sanitizeKaplayText(`+1 ${itemInfo.name} (+${itemInfo.value} or)`), {
             size: 13,
             font: "Silkscreen",
           }),
