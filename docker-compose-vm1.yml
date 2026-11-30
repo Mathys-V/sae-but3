@@ -1,22 +1,6 @@
 version: "3.8"
 
 services:
-  db:
-    image: postgres:16-alpine
-    container_name: evil_mescours_db
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: evil_user
-      POSTGRES_PASSWORD: evil_password
-      POSTGRES_DB: evil_mescours_db
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    networks:
-      - evil_network
-
-    
   server:
     build:
       context: ./server
@@ -25,14 +9,16 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://evil_user:evil_password@db:5432/evil_mescours_db
-      JWT_SECRET_KEY: evil-mescours-jwt-super-secret-key-at-least-32-chars-long!
+      JWT_SECRET_KEY: evil-mescours-jwt-super-secret-key-at-least-32-chars-long
+    expose:
+      - "8000"
     ports:
       - "8000:8000"
     depends_on:
       - db
     networks:
       - evil_network
-    
+
   client:
     build:
       context: ./client
@@ -46,9 +32,7 @@ services:
     networks:
       - evil_network
 
-volumes:
-  postgres_data:
-
 networks:
   evil_network:
+    name: evil_network
     driver: bridge
