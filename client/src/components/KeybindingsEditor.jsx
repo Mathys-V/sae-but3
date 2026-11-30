@@ -267,14 +267,14 @@ export default function KeybindingsEditor({ initialCategory = "all", compact = f
                                   ? "Attention : touche utilisée par une autre action de cette section"
                                   : "Cliquer puis appuyer sur une touche"
                               }
-                              className={`flex-1 px-2 py-1.5 text-xs font-mono font-bold border transition cursor-pointer ${
+                              className={`flex-1 px-2 py-1.5 text-xs pixel-font border-2 border-black shadow-[0_2px_0_#000] transition cursor-pointer ${
                                 isThisListening
-                                  ? "bg-amber-600/30 border-amber-400 text-amber-200 animate-pulse"
+                                  ? "bg-amber-700/60 text-amber-100 animate-pulse"
                                   : hasConflict
-                                    ? "bg-red-950/60 border-red-500/80 text-red-200"
+                                    ? "bg-red-950 text-red-200"
                                     : keyVal
-                                      ? "bg-slate-900 hover:bg-slate-800 border-slate-700 text-cyan-100"
-                                      : "bg-slate-950 hover:bg-slate-900 border-slate-800 text-slate-500"
+                                      ? "bg-[#0d2236] hover:bg-[#173957] text-cyan-100"
+                                      : "bg-slate-950 hover:bg-slate-900 text-slate-500"
                               }`}
                             >
                               {isThisListening ? "Appuyez..." : formatKeyLabel(keyVal)}

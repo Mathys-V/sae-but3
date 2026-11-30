@@ -33,3 +33,4 @@ Tous les fichiers audio et visuels listés ci-dessous proviennent de créateurs 
 | `env/backgrounds/zone1_far.png`, `zone1_sand.png`, `zone1_reef.png` | *Underwater Fantasy Pixel Art Environment* | **Ansimuz (Luis Zuno)** | CC-BY 3.0 | https://opengameart.org/content/underwater-fantasy |
 | `env/backgrounds/zone3_bluecave_cc0.png` | *Blue Cave Background* | **OpenGameArt Contributor** | CC0 1.0 | https://opengameart.org/content/blue-cave-background |
 | `obstacles/bubbles.png` | *Underwater Diving Pack (`bubbles.png`)* | **Ansimuz (Luis Zuno)** | CC0 1.0 | https://opengameart.org/content/underwater-diving-pack |
+| `fonts/Silkscreen-Regular.ttf` | *Silkscreen Pixel Font* | **Jason Kottke** | SIL OFL 1.1 | https://fonts.google.com/specimen/Silkscreen |

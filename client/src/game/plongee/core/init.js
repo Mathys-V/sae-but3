@@ -54,6 +54,9 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
   // 1. CHARGEMENT CONFIGURÉ DES ASSETS (Anti-Duplication SonarQube)
   // ==========================================
 
+  // Police pixel art embarquée localement (fonctionne même hors-ligne, zéro crash "Font not found")
+  k.loadFont("Silkscreen", "/assets/plongee/fonts/Silkscreen-Regular.ttf");
+
   // Environnements (3 zones distinctes + transitions fluides + assets legacy de secours)
   k.loadSprite("bg-surface", "/assets/plongee/env/backgrounds/surface_ocean_jour.png");
   k.loadSprite("surface-waterline", "/assets/plongee/env/transitions/surface_waterline.png");
