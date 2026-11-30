@@ -53,29 +53,14 @@
 .navbar-dungeon {
   background-color: #121217;
   background-image: 
-    linear-gradient(rgba(10, 10, 16, 0.4), rgba(4, 4, 8, 0.8)),
+    linear-gradient(rgba(10, 10, 16, 0.48), rgba(6, 7, 12, 0.88)),
     url("/assets/ui/Barre-de-Navigation/dungeon-stone.png");
   background-repeat: repeat;
   background-size: 64px 32px;
   image-rendering: pixelated;
-  border-bottom: 3px solid #3b0707;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   position: relative;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.9);
-}
-
-.navbar-dungeon::after {
-  content: "";
-  position: absolute;
-  bottom: -4px;
-  left: 0;
-  right: 0;
-  height: 4px;
-  background-image: url("/assets/ui/Barre-de-Navigation/ember-trim.png");
-  background-repeat: repeat-x;
-  background-size: 32px 4px;
-  image-rendering: pixelated;
-  box-shadow: 0 0 10px #ef4444, 0 0 4px #f59e0b;
-  pointer-events: none;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
 }
 
 /* ============================================================

@@ -140,8 +140,22 @@ export function spawnLootItem(k, pos, lootType, creatureId = null) {
           stats.inventory.push({ ...itemInfo, qty: 1 });
         }
 
+        // Bonus d'or immédiat si le joueur entretient un combo de chasse (>= x2)
+        const combo = stats.huntCombo || 0;
+        let comboBonusGold = 0;
+        if (combo >= 2) {
+          const pct = Math.min(0.25, (combo - 1) * 0.06 + 0.04);
+          comboBonusGold = Math.max(1, Math.round((itemInfo.value || 10) * pct));
+          stats.coins = (stats.coins || 0) + comboBonusGold;
+        }
+
+        const labelText =
+          comboBonusGold > 0
+            ? `+1 ${itemInfo.name} (+${comboBonusGold} or combo)`
+            : `+1 ${itemInfo.name} (+${itemInfo.value} or)`;
+
         // Notification flottante haute visibilité (Plaque pixel art sombre & bordure dorée)
-        const badgeW = Math.max(160, itemInfo.name.length * 10 + 60);
+        const badgeW = Math.max(175, labelText.length * 9 + 34);
         const badgeBg = k.add([
           k.rect(badgeW, 26),
           k.pos(this.pos.x, this.pos.y - 35),
@@ -153,7 +167,7 @@ export function spawnLootItem(k, pos, lootType, creatureId = null) {
         ]);
 
         const notif = k.add([
-          k.text(sanitizeKaplayText(`+1 ${itemInfo.name} (+${itemInfo.value} or)`), {
+          k.text(sanitizeKaplayText(labelText), {
             size: 13,
             font: "Silkscreen",
           }),
@@ -176,8 +190,16 @@ export function spawnLootItem(k, pos, lootType, creatureId = null) {
         };
         badgeBg.onUpdate(floatAnim);
 
-        // Notification supplémentaire dans la bannière d'état HUD centrale
-        triggerNotification(`+1 ${itemInfo.name} (+${itemInfo.value} or)`, [250, 204, 21], 2.2);
+        const totalBagItems = (stats.inventory || []).reduce((sum, i) => sum + (i.qty || 1), 0);
+        if (totalBagItems === 5) {
+          triggerNotification(
+            "Sac bien rempli (5 butins) : remonte sécuriser au Tonneau !",
+            [56, 189, 248],
+            3.2,
+          );
+        } else {
+          triggerNotification(labelText, [250, 204, 21], 2.2);
+        }
 
         window.dispatchEvent(new CustomEvent("plongee-inventory-updated"));
         k.destroy(this);
@@ -185,9 +207,21 @@ export function spawnLootItem(k, pos, lootType, creatureId = null) {
     },
   ]);
 
+  // Flottement doux + Aimant à butin (attire le loot à moins de 95 px du plongeur)
   loot.onUpdate(() => {
     loot.time += k.dt();
     loot.pos.y += Math.sin(loot.time * 3) * 0.35;
+
+    const players = k.get("player");
+    const targetPlayer = players.length > 0 ? players[0] : null;
+    if (targetPlayer?.pos && !loot.collected) {
+      const toPlayer = targetPlayer.pos.sub(loot.pos);
+      const dist = toPlayer.len();
+      if (dist > 4 && dist < 95) {
+        const pullSpeed = 160 + (95 - dist) * 2.2;
+        loot.pos = loot.pos.add(toPlayer.unit().scale(pullSpeed * k.dt()));
+      }
+    }
   });
 
   return loot;

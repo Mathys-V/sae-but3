@@ -211,6 +211,44 @@ export const fetchAdminRetentionStats = async (token) => {
   }
 };
 
+// Préférences utilisateur (touches clavier) : lecture depuis la BDD
+export const fetchUserSettings = async (token) => {
+  if (!token) return null;
+  try {
+    const response = await fetch(`${API_URL}/auth/settings`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) return null;
+    return await response.json();
+  } catch (error) {
+    console.warn("Erreur fetchUserSettings :", error);
+    return null;
+  }
+};
+
+// Préférences utilisateur (touches clavier) : sauvegarde persistante en BDD
+export const saveUserSettings = async (token, settingsPayload) => {
+  if (!token) return { success: false, offline: true };
+  try {
+    const response = await fetch(`${API_URL}/auth/settings`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(settingsPayload),
+    });
+    if (!response.ok) {
+      return { success: false, error: "Erreur sauvegarde paramètres serveur" };
+    }
+    const data = await response.json();
+    return { success: true, data };
+  } catch (error) {
+    console.warn("Erreur saveUserSettings :", error);
+    return { success: false, offline: true };
+  }
+};
+
 // Gameplay : enregistre une session et un score réels en base de données
 export const recordGameSession = async (
   token,

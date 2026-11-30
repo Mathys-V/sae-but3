@@ -325,6 +325,17 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
     });
   });
 
+  // Synchronisation de la Pause complète depuis l'UI React (modales / menu Pause)
+  stats.isUserPaused = false;
+  const handleSetPaused = (e) => {
+    const paused = Boolean(e.detail);
+    stats.isUserPaused = paused;
+    if (k?.debug) {
+      k.debug.paused = paused;
+    }
+  };
+  window.addEventListener("plongee-set-paused", handleSetPaused);
+
   // Écouteur global pour déclencher des effets sonores depuis l'UI React (ex: boutique, victoire)
   const handleGlobalSound = (e) => {
     if (e.detail) playDiveSfx(k, e.detail, 0.8);
@@ -364,11 +375,13 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
       console.warn("multiController cleanup error:", err);
     }
     try {
+      window.removeEventListener("plongee-set-paused", handleSetPaused);
       window.removeEventListener("plongee-play-sound", handleGlobalSound);
       window.removeEventListener(
         "plongee-inventory-updated",
         handleInventoryUpdated,
       );
+      stats.isUserPaused = false;
     } catch (err) {
       console.warn("event listener removal error:", err);
     }

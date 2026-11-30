@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { formatBindingPair, useKeybindingsStore } from "../store/keybindingsStore.js";
 
 const GAME_STEPS = [
   {
@@ -27,24 +28,28 @@ const GAME_STEPS = [
   },
 ];
 
-const CONTROLS = [
-  { key: "Z Q S D", label: "Nager / Bouger", color: "text-cyan-300" },
-  { key: "Clic Gauche", label: "Harpon / Caisses", color: "text-amber-300" },
-  { key: "Espace / Shift", label: "Dash (10s)", color: "text-sky-300" },
-  { key: "Touche E / B", label: "Tonneau / Boutique", color: "text-emerald-300" },
-];
-
-/**
- * Modal d'introduction et guide rapide (WCAG 2.1 AA).
- * Présente les 3 étapes clés et les commandes de manière claire et lisible.
- *
- * @param {object} props - Propriétés du composant.
- * @param {boolean} props.isOpen - Indique si la boîte de dialogue est ouverte.
- * @param {() => void} props.onClose - Fonction de rappel appelée lors de la fermeture.
- * @returns {JSX.Element | null} Fenêtre modale du guide ou null si fermée.
- */
 function DivingIntroModal({ isOpen, onClose }) {
   const okButtonRef = useRef(null);
+  const bindings = useKeybindingsStore((s) => s.bindings);
+
+  const controls = [
+    { key: "ZQSD / Flèches", label: "Nager / Bouger", color: "text-cyan-300" },
+    {
+      key: formatBindingPair(bindings.plongee.attack),
+      label: "Harpon (Sans souris OK)",
+      color: "text-amber-300",
+    },
+    {
+      key: formatBindingPair(bindings.plongee.dash),
+      label: "Dash (10s)",
+      color: "text-sky-300",
+    },
+    {
+      key: formatBindingPair(bindings.plongee.interact),
+      label: "Tonneau / Marchand",
+      color: "text-emerald-300",
+    },
+  ];
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -119,12 +124,17 @@ function DivingIntroModal({ isOpen, onClose }) {
 
           {/* Commandes */}
           <div className="pixel-card p-3.5">
-            <h3 className="font-bold text-cyan-300 flex items-center gap-2 mb-2.5 text-sm pixel-font uppercase tracking-wider">
-              <span aria-hidden="true">🎮</span> Commandes
+            <h3 className="font-bold text-cyan-300 flex items-center justify-between gap-2 mb-2.5 text-sm pixel-font uppercase tracking-wider">
+              <span>
+                <span aria-hidden="true">🎮</span> Commandes
+              </span>
+              <span className="text-[11px] font-sans font-normal normal-case text-slate-300">
+                Personnalisables via ⌨️ Touches
+              </span>
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
-              {CONTROLS.map((ctrl) => (
-                <div key={ctrl.key} className="pixel-card p-2.5">
+              {controls.map((ctrl) => (
+                <div key={ctrl.label} className="pixel-card p-2.5">
                   <div className={`font-bold ${ctrl.color} text-sm pixel-font`}>
                     {ctrl.key}
                   </div>

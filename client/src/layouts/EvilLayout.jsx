@@ -1,6 +1,8 @@
+import { useEffect } from "react";
 import { Outlet, Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { useEconomyStore } from "../game/casino/economyStore";
+import { useKeybindingsStore } from "../store/keybindingsStore";
 import rouletteBackground from "../assets/backgrounds/roulettebg.png";
 import flamingoBackground from "../assets/backgrounds/flamingobg.png";
 import tableBackground from "../assets/backgrounds/tablebg.png";
@@ -64,8 +66,15 @@ function EvilLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const isDiving = location.pathname.includes("/plongee");
-  const { user, role, isGuest, avatar, logout } = useAuthStore();
+  const { user, token, role, isGuest, avatar, logout } = useAuthStore();
   const { coins } = useEconomyStore();
+  const syncKeybindingsFromServer = useKeybindingsStore((s) => s.syncFromServer);
+
+  useEffect(() => {
+    if (token && !isGuest) {
+      void syncKeybindingsFromServer(token);
+    }
+  }, [token, isGuest, syncKeybindingsFromServer]);
 
   const handleLogout = () => {
     logout();

@@ -4,49 +4,50 @@ import DivingShopModal from "../components/DivingShopModal.jsx";
 import DivingIntroModal from "../components/DivingIntroModal.jsx";
 import DivingBestiaryModal from "../components/DivingBestiaryModal.jsx";
 import DivingAudioControls from "../components/DivingAudioControls.jsx";
+import DivingKeybindingsModal from "../components/DivingKeybindingsModal.jsx";
+import DivingPauseModal from "../components/DivingPauseModal.jsx";
 import { stats } from "../game/plongee/entities/stats.js";
 import { recordGameSession } from "../services/api.js";
 import { useAuthStore } from "../store/authStore.js";
+import { useAudioSettingsStore } from "../store/audioSettingsStore.js";
 import {
-  PixelCoralTopLeft,
-  PixelStarfishTopRight,
-  PixelShellBottomLeft,
-  PixelCrystalBottomRight,
-  PixelTrophy,
-} from "../components/DivingPixelDecor.jsx";
+  formatBindingPair,
+  formatKeyLabel,
+  matchesDomKey,
+  useKeybindingsStore,
+} from "../store/keybindingsStore.js";
+import { PixelTrophy } from "../components/DivingPixelDecor.jsx";
 
-// Styles Pixel Art de l'Arcade Marine & Contraintes Viewport
 import "./DivingGame.css";
 
-/**
- * Convertit une durée en secondes en format mm:ss pour l'affichage rétro.
- * @param {number} seconds - Nombre total de secondes.
- * @returns {string} Durée formatée sous la forme "MM:SS".
- */
 function formatTime(seconds) {
   if (typeof seconds !== "number" || Number.isNaN(seconds) || seconds < 0) {
     return "00:00";
   }
   const minutes = Math.floor(seconds / 60);
   const remainingSeconds = Math.floor(seconds % 60);
-  const formattedMinutes = String(minutes).padStart(2, "0");
-  const formattedSeconds = String(remainingSeconds).padStart(2, "0");
-  return `${formattedMinutes}:${formattedSeconds}`;
+  return `${String(minutes).padStart(2, "0")}:${String(remainingSeconds).padStart(2, "0")}`;
+}
+
+function getMoveSummary(generalKeys) {
+  const keys = [
+    generalKeys?.moveUp?.primary,
+    generalKeys?.moveLeft?.primary,
+    generalKeys?.moveDown?.primary,
+    generalKeys?.moveRight?.primary,
+  ]
+    .filter(Boolean)
+    .map(formatKeyLabel);
+  if (keys.join("") === "ZQSD" || keys.join("") === "WASD") return keys.join("");
+  return keys.join("/") || "ZQSD";
 }
 
 /**
- * Composant principal de la page du Jeu de Plongée (DivingGame).
- * Gère l'intégration de la borne d'arcade rétro, du canvas Kaplay, des modales
- * (Boutique, Guide des règles, Victoire), des raccourcis clavier globaux
- * et de la synchronisation multijoueur.
- *
- * @param {object} [props={}] - Propriétés de configuration optionnelles.
- * @param {object|null} [props.socket=null] - Instance Socket.IO partagée.
- * @param {string|null} [props.sessionId=null] - Identifiant du salon multijoueur.
- * @param {Array<object>} [props.playerList=[]] - Liste des autres joueurs connectés.
- * @param {boolean} [props.isMultiplayer=false] - Indique si la session est multijoueur.
- * @param {boolean} [props.enableMockTeammate=false] - Active un coéquipier simulé en local.
- * @returns {JSX.Element} Vue complète du jeu de plongée.
+ * Page principale de L'Odyssée (DivingGame) :
+ * - Cadre minimaliste calé en 4:3 sans bandes noires
+ * - Barre supérieure épurée (Boutique, Bestiaire, Guide, Pause + Audio, Touches, Plein écran)
+ * - Barre inférieure sobre (niveaux d'équipement + rappel dynamique des touches configurées)
+ * - Pause complète et raccourcis synchronisés avec keybindingsStore
  */
 function DivingGame({
   socket = null,
@@ -56,6 +57,9 @@ function DivingGame({
   enableMockTeammate = false,
 } = {}) {
   const { token } = useAuthStore();
+  const bindings = useKeybindingsStore((s) => s.bindings);
+  const toggleMuted = useAudioSettingsStore((s) => s.toggleMuted);
+
   const sessionRecordedRef = useRef(false);
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
@@ -63,9 +67,10 @@ function DivingGame({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isShopOpen, setIsShopOpen] = useState(false);
   const [isBestiaryOpen, setIsBestiaryOpen] = useState(false);
+  const [isKeysOpen, setIsKeysOpen] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [inventoryTick, setInventoryTick] = useState(0);
   const [isIntroOpen, setIsIntroOpen] = useState(() => {
-    // Affiche le tutoriel des règles lors de la première session du joueur
     return !localStorage.getItem("plongee_intro_seen");
   });
   const [victoryData, setVictoryData] = useState(null);
@@ -74,27 +79,18 @@ function DivingGame({
     document.title = "EvilJV | L'Odyssée (R5.A.06)";
   }, []);
 
-  /**
-   * Replace proprement le focus clavier sur le canvas Kaplay après fermeture d'une modale ou d'un bouton.
-   */
   const refocusCanvas = useCallback(() => {
     requestAnimationFrame(() => {
       canvasRef.current?.focus();
     });
   }, []);
 
-  /**
-   * Ferme le tutoriel d'introduction, mémorise la lecture et replace le focus sur le canvas.
-   */
   const handleCloseIntro = useCallback(() => {
     localStorage.setItem("plongee_intro_seen", "true");
     setIsIntroOpen(false);
     refocusCanvas();
   }, [refocusCanvas]);
 
-  /**
-   * Ferme la boutique du marchand et rend immédiatement le contrôle clavier au jeu.
-   */
   const handleCloseShop = useCallback(() => {
     setIsShopOpen(false);
     refocusCanvas();
@@ -105,12 +101,26 @@ function DivingGame({
     refocusCanvas();
   }, [refocusCanvas]);
 
-  // Garde de sécurité : dès que toutes les modales sont fermées, le canvas reprend le focus
+  const handleCloseKeys = useCallback(() => {
+    setIsKeysOpen(false);
+    refocusCanvas();
+  }, [refocusCanvas]);
+
+  const handleClosePause = useCallback(() => {
+    setIsPaused(false);
+    refocusCanvas();
+  }, [refocusCanvas]);
+
+  const hasAnyModalOpen =
+    isShopOpen || isIntroOpen || isBestiaryOpen || isKeysOpen || isPaused || Boolean(victoryData);
+
+  // Synchronise l'état de pause du moteur Kaplay + focus clavier quand aucune modale n'est ouverte
   useEffect(() => {
-    if (!isShopOpen && !isIntroOpen && !isBestiaryOpen && !victoryData) {
+    window.dispatchEvent(new CustomEvent("plongee-set-paused", { detail: hasAnyModalOpen }));
+    if (!hasAnyModalOpen) {
       refocusCanvas();
     }
-  }, [isShopOpen, isIntroOpen, isBestiaryOpen, victoryData, refocusCanvas]);
+  }, [hasAnyModalOpen, refocusCanvas]);
 
   const optionsRef = useRef({
     socket,
@@ -120,7 +130,6 @@ function DivingGame({
     mock: enableMockTeammate,
   });
 
-  // Maintient la référence des options réseau sans provoquer de redémarrage du moteur Kaplay
   useEffect(() => {
     optionsRef.current = {
       socket,
@@ -131,7 +140,6 @@ function DivingGame({
     };
   }, [socket, sessionId, playerList, isMultiplayer, enableMockTeammate]);
 
-  // Initialisation du moteur Kaplay sur le canvas strictement au montage du composant
   useEffect(() => {
     let quitGame = null;
     try {
@@ -162,50 +170,29 @@ function DivingGame({
     };
   }, [token]);
 
-  /**
-   * Bascule entre le mode fenêtré standard et le mode plein écran natif de l'API Browser.
-   */
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
       containerRef.current
         ?.requestFullscreen()
         .then(() => refocusCanvas())
-        .catch((err) => {
-          console.error(`Erreur plein écran : ${err.message}`);
-        });
+        .catch((err) => console.error(`Erreur plein écran : ${err.message}`));
     } else {
       document
         .exitFullscreen()
         .then(() => refocusCanvas())
-        .catch((err) => {
-          console.error(err);
-        });
+        .catch((err) => console.error(err));
     }
   };
 
-  /**
-   * Recentre la vue de la page sur le meuble d'arcade en cas de décalage de scroll.
-   */
-  const centerGame = () => {
-    containerRef.current?.scrollIntoView({
-      behavior: "smooth",
-      block: "center",
-    });
-    refocusCanvas();
-  };
-
-  // Synchronisation de l'état React avec l'événement standard fullscreenchange
   useEffect(() => {
     const handleFullscreenChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
     };
     document.addEventListener("fullscreenchange", handleFullscreenChange);
-    return () => {
-      document.removeEventListener("fullscreenchange", handleFullscreenChange);
-    };
+    return () => document.removeEventListener("fullscreenchange", handleFullscreenChange);
   }, []);
 
-  // Écoute des événements du moteur de jeu et des raccourcis clavier
+  // Événements du moteur + raccourcis clavier dynamiques (Boutique, Bestiaire, Pause, Muet)
   useEffect(() => {
     const handleOpenShop = () => setIsShopOpen(true);
     const handleInventoryUpdate = () => setInventoryTick((t) => t + 1);
@@ -224,24 +211,48 @@ function DivingGame({
       });
     };
 
-    /**
-     * Traite les raccourcis clavier (Boutique via 'B', fermeture via 'Échap').
-     * @param {KeyboardEvent} e - Événement clavier.
-     */
     const handleKeyDown = (e) => {
-      const isKeyB = e.key === "b" || e.key === "B";
-      if (isKeyB && !isIntroOpen) {
+      // Ne pas intercepter les touches pendant la reconfiguration d'une touche
+      if (isKeysOpen) {
+        if (e.key === "Escape") setIsKeysOpen(false);
+        return;
+      }
+
+      const tag = e.target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+
+      if (matchesDomKey(e, bindings.general.mute)) {
+        e.preventDefault();
+        toggleMuted();
+        return;
+      }
+
+      if (matchesDomKey(e, bindings.plongee.shop) && !isIntroOpen && !victoryData) {
+        e.preventDefault();
+        setIsPaused(false);
+        setIsBestiaryOpen(false);
         setIsShopOpen((prev) => !prev);
         return;
       }
 
-      if (e.key === "Escape") {
+      if (matchesDomKey(e, bindings.plongee.bestiary) && !isIntroOpen && !victoryData) {
+        e.preventDefault();
+        setIsPaused(false);
+        setIsShopOpen(false);
+        setIsBestiaryOpen((prev) => !prev);
+        return;
+      }
+
+      if (e.key === "Escape" || matchesDomKey(e, bindings.general.pause)) {
+        e.preventDefault();
         if (isIntroOpen) {
           handleCloseIntro();
-        } else {
+        } else if (isShopOpen || isBestiaryOpen || victoryData) {
           setIsShopOpen(false);
           setIsBestiaryOpen(false);
           setVictoryData(null);
+        } else {
+          setIsPaused((prev) => !prev);
         }
       }
     };
@@ -257,202 +268,196 @@ function DivingGame({
       window.removeEventListener("plongee-victory", handleVictory);
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isIntroOpen, token, handleCloseIntro]);
+  }, [
+    isIntroOpen,
+    isShopOpen,
+    isBestiaryOpen,
+    isKeysOpen,
+    victoryData,
+    token,
+    bindings,
+    toggleMuted,
+    handleCloseIntro,
+  ]);
 
-  // Statistiques en temps réel pour l'étagère de butin du meuble d'arcade
-  const bagCount = (stats.inventory || []).reduce(
-    (sum, item) => sum + (item.qty || 1),
-    0,
-  );
-  const barrelCount = (stats.barrelInventory || []).reduce(
-    (sum, item) => sum + (item.qty || 1),
-    0,
-  );
-  const coinsCount = stats.coins || 0;
   const damageLvl = stats.upgrades?.damageLevel || 1;
   const speedLvl = stats.upgrades?.speedLevel || 1;
   const o2Lvl = stats.upgrades?.o2Level || 1;
   const hpLvl = stats.upgrades?.hpLevel || 1;
+
+  const shopKeyLabel = formatKeyLabel(bindings.plongee.shop?.primary);
+  const bestiaryKeyLabel = formatKeyLabel(bindings.plongee.bestiary?.primary);
+  const moveSummary = getMoveSummary(bindings.general);
+  const attackSummary = formatBindingPair(bindings.plongee.attack);
+  const dashSummary = formatBindingPair(bindings.plongee.dash);
+  const interactSummary = formatKeyLabel(bindings.plongee.interact?.primary);
 
   return (
     <div
       ref={containerRef}
       data-render-tick={inventoryTick}
       className={`diving-page-wrapper w-full flex flex-col items-center justify-center relative ${
-        isFullscreen ? "h-screen fixed inset-0 z-50" : "flex-1 min-h-0"
+        isFullscreen ? "h-screen fixed inset-0 z-50 !p-0" : "flex-1 min-h-0"
       }`}
     >
-      {/* Bouton plein écran flottant discret si plein écran actif */}
       {isFullscreen && (
         <button
+          type="button"
           onClick={toggleFullscreen}
-          className="floating-fullscreen-btn stone-plaque-btn"
+          className="floating-fullscreen-btn diving-tool-btn"
           title="Quitter le plein écran"
           aria-label="Quitter le mode plein écran"
         >
-          <span>✕ Quitter [⛶]</span>
+          <span>✕ Quitter</span>
         </button>
       )}
 
-      {/* ============================================================
-          LE MEUBLE D'ARCADE MARIN (Strictement calibré sur l'écran)
-          ============================================================ */}
-      <div className={`arcade-cabinet-wrapper ${isFullscreen ? "is-fullscreen" : ""}`}>
-        {/* 1. FRONTON EN PIERRE SCULPTÉE AVEC LES BOUTONS INTÉGRÉS */}
+      {/* Cadre minimaliste calé en 4:3 */}
+      <div className={`diving-shell ${isFullscreen ? "is-fullscreen" : ""}`}>
         {!isFullscreen && (
-          <div className="arcade-top-arch">
-            <button
-              onClick={centerGame}
-              className="stone-plaque-btn"
-              title="Centrer la vue sur le meuble de jeu"
-              aria-label="Centrer la vue sur le jeu"
-            >
-              <span aria-hidden="true">🎯</span>
-              <span>Centrer</span>
-            </button>
+          <div className="diving-toolbar">
+            <div className="diving-toolbar-group">
+              <button
+                type="button"
+                onClick={() => setIsShopOpen(true)}
+                className="diving-tool-btn diving-tool-btn-accent"
+                title={`Ouvrir la Boutique (${shopKeyLabel})`}
+              >
+                <span aria-hidden="true">🛒</span>
+                <span>Boutique</span>
+                {shopKeyLabel !== "—" && <kbd className="diving-kbd-pill">{shopKeyLabel}</kbd>}
+              </button>
 
-            <button
-              onClick={() => setIsShopOpen(true)}
-              className="stone-plaque-btn btn-gold"
-              title="Ouvrir la Boutique du Pêcheur (Touche B)"
-              aria-label="Ouvrir la boutique rapide du marchand (Touche B)"
-            >
-              <span aria-hidden="true">🛒</span>
-              <span>Boutique [B]</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setIsBestiaryOpen(true)}
+                className="diving-tool-btn"
+                title={`Ouvrir le Bestiaire (${bestiaryKeyLabel})`}
+              >
+                <span aria-hidden="true">📖</span>
+                <span>Bestiaire</span>
+              </button>
 
-            {/* Plaque nominative du mini-jeu */}
-            <div className="stone-plaque-btn !bg-slate-950 !border-amber-600/80 !text-amber-300 font-bold tracking-widest text-xs uppercase shadow select-none">
-              ⚓ L'ODYSSÉE ⚓
+              <button
+                type="button"
+                onClick={() => setIsIntroOpen(true)}
+                className="diving-tool-btn"
+                title="Afficher le Guide & Règles"
+              >
+                <span aria-hidden="true">?</span>
+                <span>Guide</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsPaused(true)}
+                className="diving-tool-btn"
+                title="Mettre en pause (P ou Échap)"
+              >
+                <span aria-hidden="true">⏸</span>
+                <span className="hidden sm:inline">Pause</span>
+              </button>
             </div>
 
-            <button
-              onClick={() => setIsBestiaryOpen(true)}
-              className="stone-plaque-btn"
-              title="Ouvrir le Carnet du Plongeur (Bestiaire)"
-              aria-label="Ouvrir le bestiaire des créatures découvertes"
-            >
-              <span aria-hidden="true">📖</span>
-              <span>Bestiaire</span>
-            </button>
+            <div className="diving-toolbar-group">
+              <DivingAudioControls onAfterToggle={refocusCanvas} />
 
-            <button
-              onClick={() => setIsIntroOpen(true)}
-              className="stone-plaque-btn"
-              title="Afficher le Guide & Règles du jeu"
-              aria-label="Afficher le guide et les règles du jeu"
-            >
-              <span aria-hidden="true">📜</span>
-              <span>Guide (?)</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setIsKeysOpen(true)}
+                className="diving-icon-btn"
+                title="Configurer les touches (Mode sans souris inclus)"
+                aria-label="Configurer les touches"
+              >
+                <span aria-hidden="true">⌨️</span>
+                <span className="hidden md:inline">Touches</span>
+              </button>
 
-            <DivingAudioControls onAfterToggle={refocusCanvas} />
-
-            <button
-              onClick={toggleFullscreen}
-              className="stone-plaque-btn"
-              title="Passer en plein écran"
-              aria-label="Basculer en mode plein écran"
-            >
-              <span aria-hidden="true">⛶</span>
-              <span>Plein écran</span>
-            </button>
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                className="diving-icon-btn"
+                title="Passer en plein écran"
+                aria-label="Basculer en mode plein écran"
+              >
+                <span aria-hidden="true">⛶</span>
+              </button>
+            </div>
           </div>
         )}
 
-        {/* 2. LE CADRE EN PIERRE SCULPTÉE DE TEMPLE SOUS-MARIN & CANVAS */}
-        <div className="arcade-main-frame">
-          {/* Décorations coralliennes et étoiles de mer aux 4 coins (16-bit Pixel Art) */}
-          {!isFullscreen && (
-            <>
-              {/* Coin Haut Gauche : Coraux ramifiés 16-bit */}
-              <div className="arcade-coral-accent coral-top-left" aria-hidden="true">
-                <PixelCoralTopLeft />
-              </div>
-
-              {/* Coin Haut Droit : Anémone et Étoile de mer 16-bit */}
-              <div className="arcade-coral-accent coral-top-right" aria-hidden="true">
-                <PixelStarfishTopRight />
-              </div>
-
-              {/* Coin Bas Gauche : Coquillages & Balanes 16-bit */}
-              <div className="arcade-coral-accent coral-bottom-left" aria-hidden="true">
-                <PixelShellBottomLeft />
-              </div>
-
-              {/* Coin Bas Droit : Cristaux d'améthyste & Algues 16-bit */}
-              <div className="arcade-coral-accent coral-bottom-right" aria-hidden="true">
-                <PixelCrystalBottomRight />
-              </div>
-            </>
-          )}
-
-          {/* L'ÉCRAN DE JEU ET LE CANVAS KAPLAY */}
-          <div className="arcade-screen-viewport">
-            <canvas
-              key={canvasSessionKey}
-              ref={canvasRef}
-              tabIndex={0}
-              aria-label="Jeu de plongée sous-marine MesCoursJV. Contrôles : ZQSD ou Flèches pour nager, Clic gauche pour attaquer au harpon, E pour interagir sur la barque, B pour la boutique."
-              className="arcade-game-canvas focus:outline-none"
-            ></canvas>
-          </div>
+        {/* Viewport 4:3 exact sans bande noire */}
+        <div className="diving-viewport">
+          <canvas
+            key={canvasSessionKey}
+            ref={canvasRef}
+            tabIndex={0}
+            aria-label={`Jeu de plongée sous-marine L'Odyssée. Déplacement : ${moveSummary}, Harpon : ${attackSummary}, Dash : ${dashSummary}, Interagir : ${interactSummary}.`}
+            className="diving-canvas focus:outline-none"
+          />
         </div>
 
-        {/* 3. L'ÉTAGÈRE DE STATUT INFÉRIEURE / HOTBAR DU BUTIN (Image 1) */}
+        {/* Barre inférieure minimaliste (niveaux + rappel dynamique des touches) */}
         {!isFullscreen && (
-          <div className="arcade-bottom-shelf" aria-label="État de la cargaison et équipement">
-            <div className="hotbar-slot hotbar-slot-gold" title="Pièces d'or récoltées">
-              <span aria-hidden="true">🪙</span>
-              <span>{coinsCount} Or</span>
+          <div className="diving-status-bar" aria-label="Équipement et raccourcis actifs">
+            <div className="diving-equip-list">
+              <span className="diving-equip-chip" title="Niveau du Harpon">
+                Harpon <span className="diving-equip-lvl">N.{damageLvl}</span>
+              </span>
+              <span className="diving-equip-chip" title="Niveau des Palmes">
+                Palmes <span className="diving-equip-lvl">N.{speedLvl}</span>
+              </span>
+              <span className="diving-equip-chip" title="Bouteilles d'Air">
+                Air <span className="diving-equip-lvl">N.{o2Lvl}</span>
+              </span>
+              <span className="diving-equip-chip" title="Combinaison (PV)">
+                PV <span className="diving-equip-lvl">N.{hpLvl}</span>
+              </span>
             </div>
 
-            <div
-              className={`hotbar-slot ${bagCount > 0 ? "border-amber-500/80 text-amber-200" : ""}`}
-              title="Butin dans le Sac Personnel (perdu si vous sombrez !)"
-            >
-              <span aria-hidden="true">🎒</span>
-              <span>Sac: {bagCount}</span>
-            </div>
-
-            <div className="hotbar-slot hotbar-slot-barrel" title="Butin sécurisé dans le Tonneau">
-              <span aria-hidden="true">🛢️</span>
-              <span>Tonneau: {barrelCount}</span>
-            </div>
-
-            <div className="hotbar-slot hidden sm:flex" title="Niveau du Harpon">
-              <span aria-hidden="true">🔱</span>
-              <span>Harpon Niv.{damageLvl}</span>
-            </div>
-
-            <div className="hotbar-slot hidden sm:flex" title="Niveau des Palmes (Vitesse)">
-              <span aria-hidden="true">🤿</span>
-              <span>Palmes Niv.{speedLvl}</span>
-            </div>
-
-            <div className="hotbar-slot hidden md:flex" title="Bouteilles d'Air">
-              <span aria-hidden="true">🫧</span>
-              <span>Air Niv.{o2Lvl}</span>
-            </div>
-
-            <div className="hotbar-slot hidden md:flex" title="Combinaison de Plongée (PV)">
-              <span aria-hidden="true">❤️</span>
-              <span>PV Niv.{hpLvl}</span>
+            <div className="diving-hints-list hidden sm:flex">
+              <span className="diving-hint-item">
+                <kbd className="diving-kbd-pill">{moveSummary}</kbd> Nager
+              </span>
+              <span className="diving-hint-item">
+                <kbd className="diving-kbd-pill">{attackSummary}</kbd> Harpon
+              </span>
+              <span className="diving-hint-item">
+                <kbd className="diving-kbd-pill">{dashSummary}</kbd> Dash
+              </span>
+              <span className="diving-hint-item">
+                <kbd className="diving-kbd-pill">{interactSummary}</kbd> Action
+              </span>
             </div>
           </div>
         )}
       </div>
 
-      {/* Modal d'Introduction & Tutoriel */}
       <DivingIntroModal isOpen={isIntroOpen} onClose={handleCloseIntro} />
-
-      {/* Modal Boutique PNJ */}
       <DivingShopModal isOpen={isShopOpen} onClose={handleCloseShop} />
-
-      {/* Modal Bestiaire / Carnet du Plongeur */}
       <DivingBestiaryModal isOpen={isBestiaryOpen} onClose={handleCloseBestiary} />
+      <DivingKeybindingsModal isOpen={isKeysOpen} onClose={handleCloseKeys} />
+      <DivingPauseModal
+        isOpen={isPaused}
+        onResume={handleClosePause}
+        onOpenShop={() => {
+          setIsPaused(false);
+          setIsShopOpen(true);
+        }}
+        onOpenBestiary={() => {
+          setIsPaused(false);
+          setIsBestiaryOpen(true);
+        }}
+        onOpenKeys={() => {
+          setIsPaused(false);
+          setIsKeysOpen(true);
+        }}
+        onOpenGuide={() => {
+          setIsPaused(false);
+          setIsIntroOpen(true);
+        }}
+      />
 
-      {/* Modal Victoire Boss Final - Pixel Art 16-Bit */}
       {victoryData && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-fade-in">
           <div className="pixel-gold-frame p-6 sm:p-8 max-w-lg w-full text-center text-white space-y-6">
@@ -483,6 +488,7 @@ function DivingGame({
 
             <div className="pt-2">
               <button
+                type="button"
                 onClick={() => window.location.reload()}
                 className="stone-plaque-btn btn-gold w-full justify-center py-3 text-xs sm:text-sm font-bold"
               >

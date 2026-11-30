@@ -244,13 +244,14 @@ export default function IhmClashGame() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Raccourcis clavier fluides (A/←, B/→, Entrée/Espace)
+  // Raccourcis clavier configurables (Choix A, Choix B, Suivant, X-Ray)
   useIhmKeyboardShortcuts({
     enabled: gameState === "playing" && !isGameOver && (gameMode !== "multi" || inMultiBattle),
     hasVoted: selectedOption !== null,
     onSelectA: () => handleSelectOption("A"),
     onSelectB: () => handleSelectOption("B"),
     onNext: handleAdvanceRound,
+    onToggleXRay: () => setShowXRay((prev) => !prev),
   });
 
   // Démarrage de la battle multijoueur (2 à 4 joueurs max)

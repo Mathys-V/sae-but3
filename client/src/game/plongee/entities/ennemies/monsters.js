@@ -12,34 +12,38 @@ import { stats } from "../stats.js";
  */
 export function spawnDamageHitFX(k, pos) {
   if (!pos) return;
-  // Particules d'éclaboussures de dégâts rouges en pixel art
-  for (let i = 0; i < 6; i++) {
+  // Particules d'éclaboussures de dégâts et bulles d'impact en pixel art
+  for (let i = 0; i < 8; i++) {
+    const isBubble = i >= 5;
     const fx = k.add([
-      k.rect(k.rand(3, 5), k.rand(3, 5)),
-      k.pos(pos.add(k.rand(-14, 14), k.rand(-14, 14))),
-      k.color(220, 38, 38),
-      k.opacity(0.9),
+      isBubble ? k.circle(k.rand(2.5, 4.5)) : k.rect(k.rand(3, 6), k.rand(3, 6)),
+      k.pos(pos.add(k.rand(-12, 12), k.rand(-12, 12))),
+      k.color(isBubble ? k.rgb(186, 230, 253) : k.rgb(239, 68, 68)),
+      k.opacity(0.92),
       k.z(60),
     ]);
-    const vel = k.vec2(k.rand(-70, 70), k.rand(-90, -20));
+    const vel = isBubble
+      ? k.vec2(k.rand(-45, 45), k.rand(-110, -45))
+      : k.vec2(k.rand(-95, 95), k.rand(-105, 15));
     fx.onUpdate(() => {
       fx.pos = fx.pos.add(vel.scale(k.dt()));
-      fx.opacity -= 2.2 * k.dt();
+      fx.opacity -= 2.4 * k.dt();
       if (fx.opacity <= 0) k.destroy(fx);
     });
   }
 
   // Éclair blanc d'impact pixelisé immédiat
   const flash = k.add([
-    k.rect(14, 14),
+    k.rect(16, 16),
     k.pos(pos),
     k.anchor("center"),
+    k.rotate(45),
     k.color(255, 255, 255),
-    k.opacity(0.85),
+    k.opacity(0.9),
     k.z(61),
   ]);
   flash.onUpdate(() => {
-    flash.opacity -= 8 * k.dt();
+    flash.opacity -= 9 * k.dt();
     if (flash.opacity <= 0) k.destroy(flash);
   });
 }

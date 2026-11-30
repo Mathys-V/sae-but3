@@ -11,12 +11,12 @@ const UPGRADE_CATALOG = [
     icon: "⚔️",
     title: "Harpon d'estoc",
     levelKey: "damageLevel",
-    costMultiplier: 30,
+    costMultiplier: 26,
     ctaLabel: "Améliorer",
-    statLabel: (s) => `Dégâts : ${s.damage} (+5)`,
+    statLabel: (s) => `Dégâts : ${s.damage} (+7)`,
     ariaTitle: "le harpon",
     apply: (upgrades) => {
-      stats.damage = (stats.damage || 15) + 5;
+      stats.damage = (stats.damage || 15) + 7;
       stats.upgrades = { ...upgrades, damageLevel: upgrades.damageLevel + 1 };
       return `Harpon niveau ${upgrades.damageLevel + 1} (${stats.damage} dégâts).`;
     },

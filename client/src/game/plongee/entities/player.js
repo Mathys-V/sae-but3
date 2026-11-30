@@ -3,6 +3,16 @@ import { broadcastLocalAction, broadcastBarrelSync } from "../core/multiplayer.j
 import { clearActiveRun, saveProgression } from "../core/statsStorage.js";
 import { spawnFloatingText, triggerScreenShake } from "../core/effects.js";
 import { playDiveSfx } from "../core/audio.js";
+import {
+  applyEnemyImpactFeedback,
+  rollHarpoonDamage,
+  spawnHarpoonSlashFX,
+} from "../core/combatJuice.js";
+import {
+  actionUsesMouse,
+  getActionKaplayKeys,
+  useKeybindingsStore,
+} from "../../../store/keybindingsStore.js";
 
 /**
  * Instancie et configure l'entité du joueur (plongeur) avec son modèle physique,
@@ -66,13 +76,23 @@ export function setupPlayer(k, startX, startY) {
     });
   };
 
+  const isActionHeld = (category, actionId) => {
+    const keys = getActionKaplayKeys(useKeybindingsStore.getState().bindings, category, actionId);
+    return keys.some((key) => k.isKeyDown(key));
+  };
+
+  const isKeyAssignedTo = (pressedKey, category, actionId) => {
+    const keys = getActionKaplayKeys(useKeybindingsStore.getState().bindings, category, actionId);
+    return keys.includes(pressedKey);
+  };
+
   const getCurrentInputVector = () => {
     let dx = 0;
     let dy = 0;
-    if (k.isKeyDown("left") || k.isKeyDown("q") || k.isKeyDown("a")) dx -= 1;
-    if (k.isKeyDown("right") || k.isKeyDown("d")) dx += 1;
-    if (k.isKeyDown("up") || k.isKeyDown("z") || k.isKeyDown("w")) dy -= 1;
-    if (k.isKeyDown("down") || k.isKeyDown("s")) dy += 1;
+    if (isActionHeld("general", "moveLeft")) dx -= 1;
+    if (isActionHeld("general", "moveRight")) dx += 1;
+    if (isActionHeld("general", "moveUp")) dy -= 1;
+    if (isActionHeld("general", "moveDown")) dy += 1;
     if (dx === 0 && dy === 0) return k.vec2(facingLeft ? -1 : 1, 0);
     return k.vec2(dx, dy).unit();
   };
@@ -110,16 +130,10 @@ export function setupPlayer(k, startX, startY) {
 
   const isMoving = () => {
     return (
-      k.isKeyDown("left") ||
-      k.isKeyDown("right") ||
-      k.isKeyDown("up") ||
-      k.isKeyDown("down") ||
-      k.isKeyDown("q") ||
-      k.isKeyDown("d") ||
-      k.isKeyDown("z") ||
-      k.isKeyDown("s") ||
-      k.isKeyDown("a") ||
-      k.isKeyDown("w")
+      isActionHeld("general", "moveLeft") ||
+      isActionHeld("general", "moveRight") ||
+      isActionHeld("general", "moveUp") ||
+      isActionHeld("general", "moveDown")
     );
   };
 
@@ -169,6 +183,7 @@ export function setupPlayer(k, startX, startY) {
     // Déclenchement d'1 seconde d'invulnérabilité pour éviter d'être enchaîné
     isInvincible = true;
     invulnerableTimer = 1.0;
+    stats.huntCombo = 0;
 
     stats.hp = Math.max(0, stats.hp - amount);
     k.shake(amount > 20 ? 8 : 4);
@@ -265,6 +280,7 @@ export function setupPlayer(k, startX, startY) {
     }
   };
 
+  let needsAirRefillChime = false;
   const updateEnvironmentAndVitals = (dt) => {
     if (player.pos.y > WATER_LEVEL) {
       player.gravityScale = 0;
@@ -273,6 +289,9 @@ export function setupPlayer(k, startX, startY) {
         player.vel.y *= 0.9;
       }
       stats.o2 = Math.max(0, stats.o2 - dt);
+      if (stats.o2 < stats.maxO2 - 6) {
+        needsAirRefillChime = true;
+      }
       if (stats.o2 <= 0) {
         player.takeDamage(12 * dt, true);
       }
@@ -280,6 +299,11 @@ export function setupPlayer(k, startX, startY) {
       player.gravityScale = 1;
       stats.o2 = Math.min(stats.maxO2, stats.o2 + dt * 25);
       stats.hp = Math.min(stats.maxHp, stats.hp + dt * 8);
+      if (needsAirRefillChime && stats.o2 >= stats.maxO2 - 0.1) {
+        needsAirRefillChime = false;
+        playDiveSfx(k, "sfx-air-bubble", 0.55);
+        spawnFloatingText(k, player.pos.add(0, -28), "AIR 100%", [103, 232, 249]);
+      }
     }
   };
 
@@ -303,13 +327,27 @@ export function setupPlayer(k, startX, startY) {
     return null;
   };
 
-  // GESTION DE LA PHYSIQUE, DE LA SURVIE ET DES INTERACTIONS SUR LE BATEAU
+  // GESTION DE LA PHYSIQUE, DES DÉPLACEMENTS DYNAMIQUES, DE LA SURVIE ET DES INTERACTIONS
   k.onUpdate(() => {
     if (isDying) return;
     const dt = k.dt();
 
     updateInvulnerability(dt);
     updateDash(dt);
+
+    // Déplacements lus dynamiquement depuis keybindingsStore (2 colonnes configurables)
+    if (isActionHeld("general", "moveLeft")) handleMovement(-stats.speed, 0);
+    if (isActionHeld("general", "moveRight")) handleMovement(stats.speed, 0);
+    if (isActionHeld("general", "moveDown")) handleMovement(0, stats.speed);
+    if (isActionHeld("general", "moveUp")) {
+      handleMovement(0, -stats.speed);
+      if (player.pos.y > WATER_LEVEL && player.pos.y < WATER_LEVEL + 40) {
+        player.jump(650);
+      }
+      if (player.isGrounded()) {
+        player.jump(500);
+      }
+    }
 
     const isOnBoat = player.pos.y <= WATER_LEVEL + 40 && Math.abs(player.pos.x) < 250;
     stats.isPlayerOnBoat = isOnBoat;
@@ -360,10 +398,10 @@ export function setupPlayer(k, startX, startY) {
   };
 
   // Fonctions d'assistance pour le combat de mêlée (réduction de la complexité cognitive Sonar S3776)
-  const applyDamageToTarget = (target) => {
-    const dmg = stats.damage || 15;
+  const applyDamageToTarget = (target, attackDir) => {
+    const baseDmg = stats.damage || 15;
     if (typeof target.hitByHarpoon === "function") {
-      target.hitByHarpoon(dmg);
+      target.hitByHarpoon(baseDmg);
       return;
     }
     if (target.is("indestructible")) {
@@ -372,9 +410,8 @@ export function setupPlayer(k, startX, startY) {
     }
     if (!target.hurt) return;
     if (target.is("enemy")) {
-      target.hurt(dmg);
-      spawnFloatingText(k, target.pos, `-${dmg}`, [255, 224, 102]);
-      if (target.is("boss")) triggerScreenShake(k, 3);
+      const { dmg, isCrit } = rollHarpoonDamage(baseDmg);
+      applyEnemyImpactFeedback(k, target, attackDir, dmg, isCrit);
     } else if (target.is("npc")) {
       target.hurt(0);
     }
@@ -397,16 +434,18 @@ export function setupPlayer(k, startX, startY) {
     }
   };
 
-  // ÉTAPE 1 : COMBAT DE MÊLÉE (COUP DE HARPON / ESTOC)
-  const attack = () => {
+  // ÉTAPE 1 : COMBAT DE MÊLÉE (COUP DE HARPON / ESTOC — SOURIS OU 100 % CLAVIER)
+  const attack = ({ aimWithMouse = false } = {}) => {
     if (isAttacking || isDying) return;
     isAttacking = true;
 
     playDiveSfx(k, "sfx-attack", 0.65);
 
-    const mousePos = k.toWorld ? k.toWorld(k.mousePos()) : k.mousePos();
-    if (mousePos.x !== player.pos.x) {
-      setFacing(mousePos.x < player.pos.x);
+    if (aimWithMouse) {
+      const mousePos = k.toWorld ? k.toWorld(k.mousePos()) : k.mousePos();
+      if (mousePos.x !== player.pos.x) {
+        setFacing(mousePos.x < player.pos.x);
+      }
     }
 
     const isUnderwater = player.pos.y > WATER_LEVEL;
@@ -421,11 +460,13 @@ export function setupPlayer(k, startX, startY) {
     player.flipX = facingLeft;
 
     const attackDir = facingLeft ? -1 : 1;
-    const hitCenter = k.vec2(player.pos.x + attackDir * 35, player.pos.y);
+    spawnHarpoonSlashFX(k, player.pos, attackDir);
+
+    const hitCenter = k.vec2(player.pos.x + attackDir * 36, player.pos.y);
     const hitTargets = new Set();
 
     const harpoonHitbox = k.add([
-      k.rect(36, 18),
+      k.rect(40, 20),
       k.pos(hitCenter),
       k.anchor("center"),
       k.area(),
@@ -437,9 +478,9 @@ export function setupPlayer(k, startX, startY) {
       if (!target || hitTargets.has(target)) return;
       hitTargets.add(target);
       if (!target.is("indestructible")) {
-        playDiveSfx(k, "sfx-hit", 0.75);
+        playDiveSfx(k, "sfx-hit", 0.78);
       }
-      applyDamageToTarget(target);
+      applyDamageToTarget(target, attackDir);
     };
 
     harpoonHitbox.onCollide("enemy", hitTarget);
@@ -481,7 +522,16 @@ export function setupPlayer(k, startX, startY) {
     }
   });
 
-  k.onMousePress("left", attack);
+  k.onMousePress("left", () => {
+    if (actionUsesMouse(useKeybindingsStore.getState().bindings, "plongee", "attack", "MouseLeft")) {
+      attack({ aimWithMouse: true });
+    }
+  });
+  k.onMousePress("right", () => {
+    if (actionUsesMouse(useKeybindingsStore.getState().bindings, "plongee", "attack", "MouseRight")) {
+      attack({ aimWithMouse: true });
+    }
+  });
 
   const depositBagIntoBarrel = (barrel) => {
     const personalItems = stats.inventory || [];
@@ -516,8 +566,7 @@ export function setupPlayer(k, startX, startY) {
     broadcastBarrelSync(stats.barrelInventory);
   };
 
-  // ÉTAPE 3 : INTERACTION AU TONNEAU ET AU MARCHAND (TOUCHE E)
-  k.onKeyPress("e", () => {
+  const triggerBoatInteraction = () => {
     if (!stats.isPlayerOnBoat) return;
 
     if (stats.currentInteraction === "barrel") {
@@ -526,6 +575,19 @@ export function setupPlayer(k, startX, startY) {
       depositBagIntoBarrel(barrel);
     } else if (stats.currentInteraction === "fisherman") {
       window.dispatchEvent(new CustomEvent("plongee-open-shop"));
+    }
+  };
+
+  // ÉCOUTEUR CLAVIER DYNAMIQUE (Attaque sans souris, Dash, Interaction — 2 colonnes configurables)
+  k.onKeyPress((key) => {
+    if (isKeyAssignedTo(key, "plongee", "attack")) {
+      attack({ aimWithMouse: false });
+    }
+    if (isKeyAssignedTo(key, "plongee", "dash")) {
+      triggerDash();
+    }
+    if (isKeyAssignedTo(key, "plongee", "interact")) {
+      triggerBoatInteraction();
     }
   });
 
@@ -565,31 +627,9 @@ export function setupPlayer(k, startX, startY) {
     }
   });
 
-  // Dash sous-marin (Espace ou Shift — cooldown 5s)
-  k.onKeyPress(["space", "shift"], triggerDash);
-
-  // COMMANDES DE DÉPLACEMENT
-  k.onKeyDown(["left", "q", "a"], () => handleMovement(-stats.speed, 0));
-  k.onKeyDown(["right", "d"], () => handleMovement(stats.speed, 0));
-  k.onKeyDown(["down", "s"], () => handleMovement(0, stats.speed));
-
-  k.onKeyDown(["up", "z", "w"], () => {
-    handleMovement(0, -stats.speed);
-
-    if (player.pos.y > WATER_LEVEL && player.pos.y < WATER_LEVEL + 40) {
-      player.jump(650);
-    }
-    if (player.isGrounded()) {
-      player.jump(500);
-    }
+  k.onKeyRelease(() => {
+    updateMovementAnimation();
   });
-
-  k.onKeyRelease(
-    ["left", "right", "up", "down", "q", "d", "z", "s", "a", "w"],
-    () => {
-      updateMovementAnimation();
-    },
-  );
 
   return player;
 }

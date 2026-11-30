@@ -1,5 +1,6 @@
 import re
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -74,3 +75,15 @@ class ChangeRoleRequest(BaseModel):
 class UserListResponse(BaseModel):
     total: int
     users: list[UserResponse]
+
+
+class UserSettingsUpdate(BaseModel):
+    control_scheme: str | None = Field(default=None, max_length=20)
+    colorblind_flag: bool | None = None
+    keybindings: dict[str, Any] | None = None
+
+
+class UserSettingsResponse(BaseModel):
+    control_scheme: str = "arrows"
+    colorblind_flag: bool = False
+    keybindings: dict[str, Any] | None = None

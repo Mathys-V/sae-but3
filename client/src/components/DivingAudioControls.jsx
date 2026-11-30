@@ -1,11 +1,8 @@
 import { useAudioSettingsStore } from "../store/audioSettingsStore.js";
 
 /**
- * Boutons rapides Musique & SFX intégrés au fronton de la borne d'arcade de L'Odyssée.
+ * Boutons compacts Musique & SFX intégrés dans la barre supérieure épurée de L'Odyssée.
  * Synchronisés avec EvilSettings et L'Œil Critique, et restituent le focus au canvas après clic.
- *
- * @param {object} props
- * @param {() => void} [props.onAfterToggle] - Callback appelé après clic (ex: refocusCanvas).
  */
 export default function DivingAudioControls({ onAfterToggle }) {
   const { musicEnabled, sfxEnabled, muted, toggleMusic, toggleSfx } = useAudioSettingsStore();
@@ -33,23 +30,21 @@ export default function DivingAudioControls({ onAfterToggle }) {
       <button
         type="button"
         onClick={handleToggleMusic}
-        className={`stone-plaque-btn ${isMusicOn ? "" : "opacity-65"}`}
+        className={`diving-icon-btn ${isMusicOn ? "" : "is-muted"}`}
         title={isMusicOn ? "Couper la musique" : "Activer la musique"}
         aria-label={isMusicOn ? "Couper la musique" : "Activer la musique"}
       >
         <span aria-hidden="true">{isMusicOn ? "🎵" : "🔇"}</span>
-        <span className="hidden lg:inline">{isMusicOn ? "Musique" : "Muet"}</span>
       </button>
 
       <button
         type="button"
         onClick={handleToggleSfx}
-        className={`stone-plaque-btn ${isSfxOn ? "" : "opacity-65"}`}
+        className={`diving-icon-btn ${isSfxOn ? "" : "is-muted"}`}
         title={isSfxOn ? "Couper les effets sonores (SFX)" : "Activer les effets sonores (SFX)"}
         aria-label={isSfxOn ? "Couper les effets sonores" : "Activer les effets sonores"}
       >
         <span aria-hidden="true">{isSfxOn ? "🔊" : "🔈"}</span>
-        <span className="hidden lg:inline">{isSfxOn ? "SFX" : "SFX Off"}</span>
       </button>
     </>
   );

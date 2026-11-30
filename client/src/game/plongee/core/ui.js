@@ -1,5 +1,6 @@
 import { stats } from "../entities/stats.js";
 import { sanitizeKaplayText } from "./audio.js";
+import { formatKeyLabel, useKeybindingsStore } from "../../../store/keybindingsStore.js";
 
 const MAX_DEPTH = 12000;
 const DIVISEUR_PROFONDEUR = 35;
@@ -359,7 +360,10 @@ export function setupUI(k, player) {
   let cachedDashLabel = "";
   const updateDashHUD = () => {
     const cd = stats.dashCooldownRemaining || 0;
-    const nextLabel = cd > 0.05 ? `DASH : ${cd.toFixed(1)}s` : "DASH (ESPACE) PRÊT";
+    const dashKey = formatKeyLabel(useKeybindingsStore.getState().bindings.plongee.dash?.primary).toUpperCase();
+    const nextLabel = sanitizeKaplayText(
+      cd > 0.05 ? `DASH : ${cd.toFixed(1)}s` : `DASH (${dashKey}) PRÊT`,
+    );
     if (nextLabel !== cachedDashLabel) {
       cachedDashLabel = nextLabel;
       dashText.text = nextLabel;
@@ -424,16 +428,19 @@ export function setupUI(k, player) {
   };
 
   const updateInteractionPrompt = () => {
+    const interactKey = formatKeyLabel(
+      useKeybindingsStore.getState().bindings.plongee.interact?.primary,
+    ).toUpperCase();
     if (stats.currentInteraction === "barrel") {
       actionPromptBg.opacity = 0.95;
       actionPromptBg.outline.color = k.rgb(56, 189, 248);
       actionPromptText.opacity = 1;
-      actionPromptText.text = "(E) Déposer au Tonneau";
+      actionPromptText.text = sanitizeKaplayText(`(${interactKey}) Déposer au Tonneau`);
     } else if (stats.currentInteraction === "fisherman") {
       actionPromptBg.opacity = 0.95;
       actionPromptBg.outline.color = k.rgb(250, 204, 21);
       actionPromptText.opacity = 1;
-      actionPromptText.text = "(E) Boutique du Pêcheur";
+      actionPromptText.text = sanitizeKaplayText(`(${interactKey}) Boutique du Pêcheur`);
     } else if (actionPromptBg.opacity !== 0) {
       actionPromptBg.opacity = 0;
       actionPromptText.opacity = 0;

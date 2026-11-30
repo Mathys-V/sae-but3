@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { useEconomyStore } from "../game/casino/economyStore";
 import { useAudioSettingsStore } from "../store/audioSettingsStore";
+import KeybindingsEditor from "../components/KeybindingsEditor";
 
 const AVATAR_COST = 50;
 
@@ -40,6 +41,7 @@ const ALL_AVATARS = Array.from({ length: 48 }, (_, i) => `Icon${i + 1}`);
 
 function EvilSettings() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { user, role, isGuest, avatar, setAvatar, unlockedAvatars, unlockAvatar } = useAuthStore();
   const { coins, spendCoins } = useEconomyStore();
 
@@ -47,7 +49,10 @@ function EvilSettings() {
     document.title = "EvilJV | Paramètres & Profil";
   }, []);
 
-  const [activeTab, setActiveTab] = useState("profil");
+  const initialTab = ["profil", "controles", "sons"].includes(searchParams.get("tab"))
+    ? searchParams.get("tab")
+    : "profil";
+  const [activeTab, setActiveTab] = useState(initialTab);
   const {
     volumeMaster,
     volumeSFX,
@@ -59,39 +64,7 @@ function EvilSettings() {
     toggleSfx,
   } = useAudioSettingsStore();
 
-  const [keys, setKeys] = useState({
-    left: "ArrowLeft",
-    right: "ArrowRight",
-    jump: "Space",
-  });
-
-  const [isListening, setIsListening] = useState(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState("");
-
-  useEffect(() => {
-    if (!isListening) return;
-
-    const handleKeyDown = (e) => {
-      e.preventDefault();
-      setKeys((prevKeys) => ({
-        ...prevKeys,
-        [isListening]: e.code === "Space" ? "Space" : e.key.toUpperCase(),
-      }));
-      setIsListening(null);
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isListening]);
-
-  const handleSave = () => {
-    setIsModalOpen(false);
-    setFeedbackMsg("Configuration des touches enregistrée avec succès !");
-    setTimeout(() => setFeedbackMsg(""), 3000);
-  };
 
   const handleSelectAvatar = (iconId) => {
     setAvatar(iconId);
@@ -277,63 +250,21 @@ function EvilSettings() {
         )}
 
         {/* ========================================================
-            ONGLET 2 : TOUCHES & CONTRÔLES DU CLAVIER
+            ONGLET 2 : TOUCHES & CONTRÔLES DU CLAVIER (2 COLONNES)
             ======================================================== */}
         {activeTab === "controles" && (
-          <div className="pixel-panel p-6 space-y-6">
+          <div className="pixel-panel p-6 space-y-5">
             <div className="border-b border-gray-800 pb-3">
               <h2 className="text-lg font-bold text-gray-100">
                 CONFIGURATION DES TOUCHES DE JEU
               </h2>
-              <p className="text-xs text-gray-400 mt-0.5">
-                Cliquez sur une touche mécanique pour la réassigner à l'action souhaitée
+              <p className="text-xs text-gray-400 mt-0.5 font-sans">
+                Configurez vos touches générales et spécifiques à chaque mini-jeu sur 2 colonnes
+                (Principal + Alternatif / 100 % Clavier sans souris). Chaque modification est enregistrée automatiquement.
               </p>
             </div>
 
-            <div className="space-y-4">
-              <div className="flex justify-between items-center bg-gray-950 p-4 border border-gray-800">
-                <span className="text-sm font-bold text-gray-200">DÉPLACEMENT À GAUCHE</span>
-                <button
-                  type="button"
-                  onClick={() => setIsListening("left")}
-                  className={`pixel-key-btn ${isListening === "left" ? "listening" : ""}`}
-                >
-                  {isListening === "left" ? "APPUYEZ..." : keys.left}
-                </button>
-              </div>
-
-              <div className="flex justify-between items-center bg-gray-950 p-4 border border-gray-800">
-                <span className="text-sm font-bold text-gray-200">DÉPLACEMENT À DROITE</span>
-                <button
-                  type="button"
-                  onClick={() => setIsListening("right")}
-                  className={`pixel-key-btn ${isListening === "right" ? "listening" : ""}`}
-                >
-                  {isListening === "right" ? "APPUYEZ..." : keys.right}
-                </button>
-              </div>
-
-              <div className="flex justify-between items-center bg-gray-950 p-4 border border-gray-800">
-                <span className="text-sm font-bold text-gray-200">SAUTER / VALIDER</span>
-                <button
-                  type="button"
-                  onClick={() => setIsListening("jump")}
-                  className={`pixel-key-btn ${isListening === "jump" ? "listening" : ""}`}
-                >
-                  {isListening === "jump" ? "APPUYEZ..." : keys.jump}
-                </button>
-              </div>
-            </div>
-
-            <div className="pt-4 border-t border-gray-800 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(true)}
-                className="pixel-btn pixel-btn-red text-sm"
-              >
-                💾 ENREGISTRER LES TOUCHES
-              </button>
-            </div>
+            <KeybindingsEditor />
           </div>
         )}
 
@@ -412,38 +343,6 @@ function EvilSettings() {
           </div>
         )}
       </main>
-
-      {/* ========================================================
-          MODALE DE CONFIRMATION (POP-UP RPG PIXEL ART)
-          ======================================================== */}
-      {isModalOpen && (
-        <div className="fixed inset-0 bg-black/85 flex items-center justify-center z-50 p-4">
-          <div className="pixel-panel p-6 max-w-md w-full space-y-4 border-2 border-red-800 shadow-[0_0_24px_rgba(220,38,38,0.7)] animate-fade-in">
-            <h3 className="text-xl font-bold text-red-500 tracking-wider">
-              CONFIRMER LES PARAMÈTRES
-            </h3>
-            <p className="text-sm text-gray-300 leading-relaxed">
-              Voulez-vous sauvegarder cette configuration ? Elle sera appliquée immédiatement à l'ensemble de vos parties.
-            </p>
-            <div className="flex justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="pixel-btn text-xs"
-              >
-                ANNULER
-              </button>
-              <button
-                type="button"
-                onClick={handleSave}
-                className="pixel-btn pixel-btn-red text-xs"
-              >
-                CONFIRMER
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

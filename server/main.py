@@ -1,9 +1,29 @@
 import socketio
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import inspect, text
+
+from database import engine
 
 # NOUVEAU : Import de nos fichiers de routes
 from routers import admin, auth, gameplay, leaderboard
+
+
+def _ensure_user_settings_schema() -> None:
+    """Ajoute la colonne keybindings_json de façon idempotente sur les bases existantes."""
+    try:
+        inspector = inspect(engine)
+        if "user_settings" not in inspector.get_table_names():
+            return
+        columns = {col["name"] for col in inspector.get_columns("user_settings")}
+        if "keybindings_json" not in columns:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE user_settings ADD COLUMN keybindings_json TEXT"))
+    except Exception as exc:
+        print(f"[DB] Vérification colonne keybindings_json ignorée : {exc}")
+
+
+_ensure_user_settings_schema()
 
 # 1. Initialisation de l'application FastAPI
 app = FastAPI(
