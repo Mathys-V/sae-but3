@@ -27,8 +27,8 @@ export function spawnAnguille(k, startX, startY, player) {
     k.pos(startX, startY),
     k.scale(2),
     k.anchor("center"),
-    // Hitbox ajustée au corps élancé de l'anguille (36x11 px réels)
-    k.area({ shape: new k.Rect(k.vec2(0, 0), 28, 10) }),
+    // Hitbox calibrée sur le corps opaque de l'anguille (36x11 px, offsetY +1)
+    k.area({ shape: new k.Rect(k.vec2(0, 0), 32, 12), offset: k.vec2(0, 1) }),
     k.body({ isStatic: true }),
     k.health(28),
     k.state("idle", ["idle", "walk", "chase", "hurt", "death"]),
@@ -163,8 +163,8 @@ export function spawnMeduse(k, startX, startY, player) {
     k.pos(startX, startY),
     k.scale(2),
     k.anchor("center"),
-    // Hitbox resserrée (14x18 px réels)
-    k.area({ shape: new k.Rect(k.vec2(0, 0), 14, 18) }),
+    // Hitbox calibrée sur la cloche et le haut des tentacules (15x24 px, offsetY +1.5)
+    k.area({ shape: new k.Rect(k.vec2(0, 0), 15, 22), offset: k.vec2(0, 1.5) }),
     k.body({ isStatic: true }),
     k.health(20),
     k.state("drift", ["drift", "chase", "hurt", "death"]),
@@ -286,8 +286,8 @@ export function spawnTortue(k, startX, startY, player) {
     k.pos(startX, startY),
     k.scale(2.5),
     k.anchor("center"),
-    // Hitbox resserrée sur la carapace (24x12 px réels)
-    k.area({ shape: new k.Rect(k.vec2(0, 0), 24, 12) }),
+    // Hitbox calibrée sur la carapace et la tête de la tortue (31x14 px, offsetY +0.5)
+    k.area({ shape: new k.Rect(k.vec2(0, 0), 28, 14), offset: k.vec2(0, 0.5) }),
     k.body({ isStatic: true }),
     k.health(130), // Véritable tank à haute résistance
     k.state("walk", ["walk", "chase", "hurt", "death"]),

@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
  */
 export default function DivingPauseModal({
   isOpen,
+  isMultiplayer = false,
   onResume,
   onOpenShop,
   onOpenBestiary,
@@ -31,10 +32,12 @@ export default function DivingPauseModal({
       <div className="pixel-modal-frame w-full max-w-sm text-white p-6 space-y-5 font-sans">
         <div className="text-center space-y-1">
           <h2 id="diving-pause-title" className="text-xl font-bold text-cyan-200 pixel-font uppercase">
-            ⏸ Pause
+            {isMultiplayer ? "☰ Menu" : "⏸ Pause"}
           </h2>
           <p className="text-xs text-slate-300">
-            Le chronomètre, l&apos;Air et les créatures sont en pause.
+            {isMultiplayer
+              ? "Mode Multijoueur : la partie continue en temps réel en arrière-plan."
+              : "Le chronomètre, l'Air et les créatures sont en pause."}
           </p>
         </div>
 

@@ -114,13 +114,14 @@ function DivingGame({
   const hasAnyModalOpen =
     isShopOpen || isIntroOpen || isBestiaryOpen || isKeysOpen || isPaused || Boolean(victoryData);
 
-  // Synchronise l'état de pause du moteur Kaplay + focus clavier quand aucune modale n'est ouverte
+  // En solo : met le monde en pause quand une modale est ouverte. En multijoueur : le monde continue.
   useEffect(() => {
-    window.dispatchEvent(new CustomEvent("plongee-set-paused", { detail: hasAnyModalOpen }));
+    const shouldFreezeWorld = !isMultiplayer && hasAnyModalOpen;
+    window.dispatchEvent(new CustomEvent("plongee-set-paused", { detail: shouldFreezeWorld }));
     if (!hasAnyModalOpen) {
       refocusCanvas();
     }
-  }, [hasAnyModalOpen, refocusCanvas]);
+  }, [hasAnyModalOpen, isMultiplayer, refocusCanvas]);
 
   const optionsRef = useRef({
     socket,
@@ -281,6 +282,7 @@ function DivingGame({
   ]);
 
   const damageLvl = stats.upgrades?.damageLevel || 1;
+  const damageVal = stats.damage || 15;
   const speedLvl = stats.upgrades?.speedLevel || 1;
   const o2Lvl = stats.upgrades?.o2Level || 1;
   const hpLvl = stats.upgrades?.hpLevel || 1;
@@ -289,7 +291,7 @@ function DivingGame({
   const bestiaryKeyLabel = formatKeyLabel(bindings.plongee.bestiary?.primary);
   const moveSummary = getMoveSummary(bindings.general);
   const attackSummary = formatBindingPair(bindings.plongee.attack);
-  const dashSummary = formatBindingPair(bindings.plongee.dash);
+  const dashSummary = formatKeyLabel(bindings.plongee.dash?.primary);
   const interactSummary = formatKeyLabel(bindings.plongee.interact?.primary);
 
   return (
@@ -312,121 +314,147 @@ function DivingGame({
         </button>
       )}
 
-      {/* Cadre minimaliste calé en 4:3 */}
-      <div className={`diving-shell ${isFullscreen ? "is-fullscreen" : ""}`}>
-        {!isFullscreen && (
-          <div className="diving-toolbar">
-            <div className="diving-toolbar-group">
-              <button
-                type="button"
-                onClick={() => setIsShopOpen(true)}
-                className="diving-tool-btn diving-tool-btn-accent"
-                title={`Ouvrir la Boutique (${shopKeyLabel})`}
-              >
-                <span aria-hidden="true">🛒</span>
-                <span>Boutique</span>
-                {shopKeyLabel !== "—" && <kbd className="diving-kbd-pill">{shopKeyLabel}</kbd>}
-              </button>
+      {/* Scène principale : Cadre 4:3 épuré + Panneau latéral pixel sobre */}
+      <div className={`diving-stage ${isFullscreen ? "is-fullscreen" : ""}`}>
+        <div className={`diving-shell ${isFullscreen ? "is-fullscreen" : ""}`}>
+          {!isFullscreen && (
+            <div className="diving-toolbar">
+              <div className="diving-toolbar-group">
+                <button
+                  type="button"
+                  onClick={() => setIsShopOpen(true)}
+                  className="diving-tool-btn diving-tool-btn-accent"
+                  title={`Ouvrir la Boutique (${shopKeyLabel})`}
+                >
+                  <span aria-hidden="true">🛒</span>
+                  <span>Boutique</span>
+                  {shopKeyLabel !== "—" && <kbd className="diving-kbd-pill">{shopKeyLabel}</kbd>}
+                </button>
 
-              <button
-                type="button"
-                onClick={() => setIsBestiaryOpen(true)}
-                className="diving-tool-btn"
-                title={`Ouvrir le Bestiaire (${bestiaryKeyLabel})`}
-              >
-                <span aria-hidden="true">📖</span>
-                <span>Bestiaire</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setIsBestiaryOpen(true)}
+                  className="diving-tool-btn"
+                  title={`Ouvrir le Bestiaire (${bestiaryKeyLabel})`}
+                >
+                  <span aria-hidden="true">📖</span>
+                  <span>Bestiaire</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => setIsIntroOpen(true)}
-                className="diving-tool-btn"
-                title="Afficher le Guide & Règles"
-              >
-                <span aria-hidden="true">?</span>
-                <span>Guide</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setIsIntroOpen(true)}
+                  className="diving-tool-btn"
+                  title="Afficher le Guide & Règles"
+                >
+                  <span aria-hidden="true">?</span>
+                  <span>Guide</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => setIsPaused(true)}
-                className="diving-tool-btn"
-                title="Mettre en pause (P ou Échap)"
-              >
-                <span aria-hidden="true">⏸</span>
-                <span className="hidden sm:inline">Pause</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setIsPaused(true)}
+                  className="diving-tool-btn"
+                  title={isMultiplayer ? "Ouvrir le menu (sans pause en multijoueur)" : "Mettre en pause (P ou Échap)"}
+                >
+                  <span aria-hidden="true">{isMultiplayer ? "☰" : "⏸"}</span>
+                  <span className="hidden sm:inline">{isMultiplayer ? "Menu" : "Pause"}</span>
+                </button>
+              </div>
+
+              <div className="diving-toolbar-group">
+                <DivingAudioControls onAfterToggle={refocusCanvas} />
+
+                <button
+                  type="button"
+                  onClick={() => setIsKeysOpen(true)}
+                  className="diving-icon-btn"
+                  title="Configurer les touches (Mode sans souris inclus)"
+                  aria-label="Configurer les touches"
+                >
+                  <span aria-hidden="true">⌨️</span>
+                  <span className="hidden xl:inline">Touches</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={toggleFullscreen}
+                  className="diving-icon-btn"
+                  title="Passer en plein écran"
+                  aria-label="Basculer en mode plein écran"
+                >
+                  <span aria-hidden="true">⛶</span>
+                </button>
+              </div>
             </div>
+          )}
 
-            <div className="diving-toolbar-group">
-              <DivingAudioControls onAfterToggle={refocusCanvas} />
-
-              <button
-                type="button"
-                onClick={() => setIsKeysOpen(true)}
-                className="diving-icon-btn"
-                title="Configurer les touches (Mode sans souris inclus)"
-                aria-label="Configurer les touches"
-              >
-                <span aria-hidden="true">⌨️</span>
-                <span className="hidden xl:inline">Touches</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={toggleFullscreen}
-                className="diving-icon-btn"
-                title="Passer en plein écran"
-                aria-label="Basculer en mode plein écran"
-              >
-                <span aria-hidden="true">⛶</span>
-              </button>
-            </div>
+          {/* Viewport 4:3 exact sans bande noire */}
+          <div className="diving-viewport">
+            <canvas
+              key={canvasSessionKey}
+              ref={canvasRef}
+              tabIndex={0}
+              aria-label={`Jeu de plongée sous-marine L'Odyssée. Déplacement : ${moveSummary}, Harpon : ${attackSummary}, Dash : ${dashSummary}, Interagir : ${interactSummary}.`}
+              className="diving-canvas focus:outline-none"
+            />
           </div>
-        )}
-
-        {/* Viewport 4:3 exact sans bande noire */}
-        <div className="diving-viewport">
-          <canvas
-            key={canvasSessionKey}
-            ref={canvasRef}
-            tabIndex={0}
-            aria-label={`Jeu de plongée sous-marine L'Odyssée. Déplacement : ${moveSummary}, Harpon : ${attackSummary}, Dash : ${dashSummary}, Interagir : ${interactSummary}.`}
-            className="diving-canvas focus:outline-none"
-          />
         </div>
 
-        {/* Barre inférieure minimaliste (niveaux + rappel compact des touches) */}
+        {/* Panneau latéral droit sobre & pixel art (niveaux explicites + commandes) */}
         {!isFullscreen && (
-          <div className="diving-status-bar" aria-label="Équipement et raccourcis actifs">
-            <div className="diving-equip-list">
-              <span className="diving-equip-chip" title="Niveau du Harpon">
-                Harpon <span className="diving-equip-lvl">{damageLvl}</span>
-              </span>
-              <span className="diving-equip-chip" title="Niveau des Palmes">
-                Palmes <span className="diving-equip-lvl">{speedLvl}</span>
-              </span>
-              <span className="diving-equip-chip" title="Bouteilles d'Air">
-                Air <span className="diving-equip-lvl">{o2Lvl}</span>
-              </span>
-              <span className="diving-equip-chip" title="Combinaison (PV)">
-                PV <span className="diving-equip-lvl">{hpLvl}</span>
-              </span>
+          <aside className="diving-side-panel" aria-label="Équipement et commandes actives">
+            <div className="diving-side-section">
+              <div className="diving-side-title">Équipement</div>
+              <div className="diving-side-grid">
+                <div className="diving-stat-row" title={`Harpon — Niveau ${damageLvl} (${damageVal} dégâts)`}>
+                  <span className="diving-stat-name">Harpon</span>
+                  <span className="diving-stat-val">
+                    Niv. {damageLvl}
+                    <span className="diving-stat-sub"> ({damageVal})</span>
+                  </span>
+                </div>
+                <div className="diving-stat-row" title={`Palmes — Niveau ${speedLvl}`}>
+                  <span className="diving-stat-name">Palmes</span>
+                  <span className="diving-stat-val">Niv. {speedLvl}</span>
+                </div>
+                <div className="diving-stat-row" title={`Bouteilles d'Air — Niveau ${o2Lvl}`}>
+                  <span className="diving-stat-name">Air</span>
+                  <span className="diving-stat-val">Niv. {o2Lvl}</span>
+                </div>
+                <div className="diving-stat-row" title={`Combinaison (PV) — Niveau ${hpLvl}`}>
+                  <span className="diving-stat-name">PV</span>
+                  <span className="diving-stat-val">Niv. {hpLvl}</span>
+                </div>
+              </div>
             </div>
 
-            <div className="diving-hints-list hidden xl:flex">
-              <span className="diving-hint-item">
-                <kbd className="diving-kbd-pill">{moveSummary}</kbd>
-              </span>
-              <span className="diving-hint-item">
-                <kbd className="diving-kbd-pill">{attackSummary}</kbd> Harpon
-              </span>
-              <span className="diving-hint-item">
-                <kbd className="diving-kbd-pill">{dashSummary}</kbd> Dash
-              </span>
+            <div className="diving-side-section">
+              <div className="diving-side-title">Commandes</div>
+              <div className="diving-side-grid">
+                <div className="diving-cmd-row">
+                  <span>Nager</span>
+                  <kbd className="diving-kbd-pill">{moveSummary}</kbd>
+                </div>
+                <div className="diving-cmd-row">
+                  <span>Harpon</span>
+                  <kbd className="diving-kbd-pill">{attackSummary}</kbd>
+                </div>
+                <div className="diving-cmd-row">
+                  <span>Dash</span>
+                  <kbd className="diving-kbd-pill">{dashSummary}</kbd>
+                </div>
+                <div className="diving-cmd-row">
+                  <span>Action</span>
+                  <kbd className="diving-kbd-pill">{interactSummary}</kbd>
+                </div>
+                <div className="diving-cmd-row">
+                  <span>Boutique</span>
+                  <kbd className="diving-kbd-pill">{shopKeyLabel}</kbd>
+                </div>
+              </div>
             </div>
-          </div>
+          </aside>
         )}
       </div>
 
@@ -436,6 +464,7 @@ function DivingGame({
       <DivingKeybindingsModal isOpen={isKeysOpen} onClose={handleCloseKeys} />
       <DivingPauseModal
         isOpen={isPaused}
+        isMultiplayer={isMultiplayer}
         onResume={handleClosePause}
         onOpenShop={() => {
           setIsPaused(false);

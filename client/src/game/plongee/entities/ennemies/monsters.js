@@ -119,8 +119,8 @@ export function spawnBossRequin(k, startX, startY, player) {
     k.scale(4.2), // Boss Géant impressionnant
     k.anchor("center"),
     k.rotate(0),
-    // Hitbox resserrée sur le torse du boss requin
-    k.area({ shape: new k.Rect(k.vec2(0, 0), 48, 22) }),
+    // Hitbox calibrée sur le corps opaque du Boss Requin (64x46 px, offsetY -1)
+    k.area({ shape: new k.Rect(k.vec2(0, 0), 54, 34), offset: k.vec2(0, -1) }),
     k.body({ isStatic: true }),
     k.health(600),
     k.state("patrol", ["patrol", "chase", "charge", "attack", "hurt", "death"]),
@@ -381,6 +381,9 @@ function createZone3Shark(k, startX, startY, player, config) {
     patrolSpeed,
     chaseSpeed,
     aggroDist,
+    hitboxW = 52,
+    hitboxH = 26,
+    hitboxOffsetY = -1,
   } = config;
   const MIN_Y = 7050;
   const MAX_Y = 11800;
@@ -391,7 +394,7 @@ function createZone3Shark(k, startX, startY, player, config) {
     k.scale(2.4),
     k.anchor("center"),
     k.rotate(0),
-    k.area({ shape: new k.Rect(k.vec2(0, 0), 40, 18) }),
+    k.area({ shape: new k.Rect(k.vec2(0, 0), hitboxW, hitboxH), offset: k.vec2(0, hitboxOffsetY) }),
     k.body({ isStatic: true }),
     k.health(hp),
     k.state("patrol", ["patrol", "chase", "attack", "hurt", "death"]),
@@ -550,6 +553,9 @@ export function spawnRequinMarteau(k, startX, startY, player) {
     patrolSpeed: 85,
     chaseSpeed: 175,
     aggroDist: 600,
+    hitboxW: 52,
+    hitboxH: 26,
+    hitboxOffsetY: -1,
   });
 }
 
@@ -573,6 +579,9 @@ export function spawnRequinTigre(k, startX, startY, player) {
     patrolSpeed: 125,
     chaseSpeed: 255,
     aggroDist: 650,
+    hitboxW: 52,
+    hitboxH: 24,
+    hitboxOffsetY: -3,
   });
 }
 
@@ -601,8 +610,8 @@ export function spawnSireneEpee(k, startX, startY, player) {
     k.pos(startX, startY),
     k.scale(2.2),
     k.anchor("center"),
-    // Hitbox ajustée à la sirène (16x30 px réels)
-    k.area({ shape: new k.Rect(k.vec2(0, 0), 16, 30) }),
+    // Hitbox calibrée sur le buste et la queue de la sirène guerrière (25x42 px)
+    k.area({ shape: new k.Rect(k.vec2(0, 0), 22, 38) }),
     k.body({ isStatic: true }),
     k.health(80), // Protégée par son bouclier
     k.state("idle", ["idle", "walk", "chase", "attack", "hurt", "death"]),
@@ -821,8 +830,8 @@ export function spawnSireneMage(k, startX, startY, player) {
     k.pos(startX, startY),
     k.scale(2.2),
     k.anchor("center"),
-    // Hitbox resserrée (16x30 px réels)
-    k.area({ shape: new k.Rect(k.vec2(0, 0), 16, 30) }),
+    // Hitbox calibrée sur le buste et la queue de la sirène mage (23x42 px)
+    k.area({ shape: new k.Rect(k.vec2(0, 0), 20, 38) }),
     k.body({ isStatic: true }),
     k.health(42), // Fragile en PV
     k.state("idle", ["idle", "walk", "chase", "attack", "hurt", "death"]),
@@ -987,8 +996,8 @@ export function spawnPoissonExplosif(k, startX, startY, player) {
     k.pos(startX, startY),
     k.scale(2),
     k.anchor("center"),
-    // Hitbox resserrée (16x12 px réels)
-    k.area({ shape: new k.Rect(k.vec2(0, 0), 16, 12) }),
+    // Hitbox calibrée sur le poisson explosif (19x15 px, offsetY -1)
+    k.area({ shape: new k.Rect(k.vec2(0, 0), 18, 14), offset: k.vec2(0, -1) }),
     k.body({ isStatic: true }),
     k.health(25), // Très fragile : neutralisable avant qu'il n'explose
     k.state("drift", ["drift", "chase", "explode", "hurt", "death"]),
@@ -1126,8 +1135,8 @@ export function spawnMonstreLance(k, startX, startY, player) {
     k.pos(startX, startY),
     k.scale(2.2),
     k.anchor("center"),
-    // Hitbox resserrée (20x26 px réels)
-    k.area({ shape: new k.Rect(k.vec2(0, 0), 20, 26) }),
+    // Hitbox calibrée sur tout le corps du lancier y compris les jambes (37x36 px, offsetY +5)
+    k.area({ shape: new k.Rect(k.vec2(0, 0), 28, 34), offset: k.vec2(0, 5) }),
     k.body({ isStatic: true }),
     k.health(95),
     k.state("idle", ["idle", "walk", "chase", "attack", "hurt", "death"]),
@@ -1286,8 +1295,8 @@ export function spawnPieuvre(k, startX, startY, player) {
     k.pos(startX, startY),
     k.scale(2.2),
     k.anchor("center"),
-    // Hitbox resserrée (22x20 px réels)
-    k.area({ shape: new k.Rect(k.vec2(0, 0), 22, 20) }),
+    // Hitbox calibrée sur le corps et les tentacules de la pieuvre (35x32 px, offsetY +1)
+    k.area({ shape: new k.Rect(k.vec2(0, 0), 30, 28), offset: k.vec2(0, 1) }),
     k.body({ isStatic: true }),
     k.health(115), // Gros réservoir de points de vie
     k.state("idle", ["idle", "walk", "chase", "attack", "hurt", "death"]),
@@ -1445,8 +1454,8 @@ export function spawnPoissonLanterne(k, startX, startY, player) {
     k.pos(startX, startY),
     k.scale(2),
     k.anchor("center"),
-    // Hitbox resserrée (20x14 px réels)
-    k.area({ shape: new k.Rect(k.vec2(0, 0), 20, 14) }),
+    // Hitbox calibrée sur le corps du poisson-lanterne (30x20 px, offsetY +1.5)
+    k.area({ shape: new k.Rect(k.vec2(0, 0), 26, 18), offset: k.vec2(0, 1.5) }),
     k.body({ isStatic: true }),
     k.health(45),
     k.state("idle", ["idle", "walk", "chase", "attack", "hurt", "death"]),

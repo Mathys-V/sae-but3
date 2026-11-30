@@ -42,9 +42,9 @@ function UserProfileBadge({ user, isGuest, role, avatar }) {
 }
 
 const BACKGROUND_BY_ROUTE = {
-  "/evil": "/assets/ui/fonds_site/bg_accueil.jpg",
-  "/evil/jeux": "/assets/ui/fonds_site/bg_catalogue_jeux.jpg",
-  "/evil/admin": "/assets/ui/fonds_site/bg_admin_moderation.jpg",
+  "/evil": "/assets/ui/fonds_site/bg_accueil.png",
+  "/evil/jeux": "/assets/ui/fonds_site/bg_catalogue_jeux.png",
+  "/evil/admin": "/assets/ui/fonds_site/bg_admin_moderation.png",
   "/evil/parametres": "/assets/ui/fonds_site/bg_parametres_options.png",
   "/evil/jeux/ihm-clash": "/assets/ui/fonds_site/bg_jeu_oeil_critique.png",
   "/evil/jeux/plongee": "/assets/ui/fonds_site/bg_jeu_odyssee.png",

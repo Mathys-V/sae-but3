@@ -93,7 +93,22 @@ export function setupPlayer(k, startX, startY) {
   const unsubscribeKeys = useKeybindingsStore.subscribe((state) => {
     cachedKeys = buildCachedKeys(state.bindings);
   });
-  player.onDestroy(() => unsubscribeKeys());
+
+  // Coordonnée X réelle de la souris dans l'espace canvas (0..1024), même si le canvas est redimensionné en CSS
+  let lastCanvasMouseX = null;
+  const updateCanvasMouseX = (e) => {
+    const rect = k.canvas?.getBoundingClientRect?.();
+    if (!rect || rect.width <= 0) return;
+    lastCanvasMouseX = ((e.clientX - rect.left) / rect.width) * k.width();
+  };
+  k.canvas?.addEventListener("pointermove", updateCanvasMouseX, { passive: true });
+  k.canvas?.addEventListener("pointerdown", updateCanvasMouseX, { passive: true });
+
+  player.onDestroy(() => {
+    unsubscribeKeys();
+    k.canvas?.removeEventListener("pointermove", updateCanvasMouseX);
+    k.canvas?.removeEventListener("pointerdown", updateCanvasMouseX);
+  });
 
   const isActionHeld = (actionName) => {
     return cachedKeys[actionName].some((key) => k.isKeyDown(key));
@@ -455,9 +470,11 @@ export function setupPlayer(k, startX, startY) {
     playDiveSfx(k, "sfx-attack", 0.65);
 
     if (aimWithMouse) {
-      const mousePos = k.toWorld ? k.toWorld(k.mousePos()) : k.mousePos();
-      if (mousePos.x !== player.pos.x) {
-        setFacing(mousePos.x < player.pos.x);
+      const playerScreenX = k.toScreen ? k.toScreen(player.pos).x : k.width() / 2;
+      const targetScreenX =
+        lastCanvasMouseX !== null ? lastCanvasMouseX : (k.mousePos?.()?.x ?? playerScreenX);
+      if (Math.abs(targetScreenX - playerScreenX) > 0.5) {
+        setFacing(targetScreenX < playerScreenX);
       }
     }
 
@@ -479,7 +496,7 @@ export function setupPlayer(k, startX, startY) {
     const hitTargets = new Set();
 
     const harpoonHitbox = k.add([
-      k.rect(40, 20),
+      k.rect(46, 28),
       k.pos(hitCenter),
       k.anchor("center"),
       k.area(),
