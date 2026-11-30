@@ -105,11 +105,11 @@ export default function DivingBestiaryModal({ isOpen, onClose }) {
                   discovered ? "" : "opacity-75"
                 }`}
               >
-                <div className="w-14 h-14 bg-slate-950 border-2 border-cyan-900/70 flex items-center justify-center shrink-0">
+                <div className="w-16 h-16 bg-slate-950 border-2 border-cyan-900/70 flex items-center justify-center shrink-0 p-1">
                   <img
                     src={creature.sprite}
                     alt={discovered ? creature.name : "Espèce inconnue"}
-                    className={`w-10 h-10 object-contain pixelated ${
+                    className={`w-14 h-14 object-contain pixelated ${
                       discovered ? "" : "brightness-0 opacity-60"
                     }`}
                   />
@@ -128,11 +128,21 @@ export default function DivingBestiaryModal({ isOpen, onClose }) {
                       ? creature.description
                       : "Explorez cette zone et récoltez son butin pour débloquer sa fiche."}
                   </p>
-                  <div className="mt-2 flex flex-wrap gap-2 text-xs text-slate-300">
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-300">
                     <span>❤️ {discovered ? `${creature.hp} PV` : "?? PV"}</span>
                     <span>•</span>
-                    <span>
-                      🪙 {discovered ? `${creature.lootName} (${creature.lootValue} Or)` : "???"}
+                    <span className="inline-flex items-center gap-1">
+                      {discovered && creature.lootSprite ? (
+                        <img
+                          src={creature.lootSprite}
+                          alt=""
+                          aria-hidden="true"
+                          className="w-4 h-4 object-contain pixelated"
+                        />
+                      ) : (
+                        <span>🪙</span>
+                      )}
+                      {discovered ? `${creature.lootName} (${creature.lootValue} Or)` : "???"}
                     </span>
                     {discovered && (
                       <>

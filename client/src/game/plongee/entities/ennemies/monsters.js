@@ -305,9 +305,9 @@ export function spawnBossRequin(k, startX, startY, player) {
       k.destroy(boss);
 
       if (dropPos) {
-        spawnLootItem(k, dropPos, "shark_king_tooth");
-        spawnLootItem(k, dropPos.add(-40, 20), "shark_tooth");
-        spawnLootItem(k, dropPos.add(40, -20), "shark_tooth");
+        spawnLootItem(k, dropPos, "shark_king_tooth", "requin-boss");
+        spawnLootItem(k, dropPos.add(-40, 20), "shark_tooth", false);
+        spawnLootItem(k, dropPos.add(40, -20), "shark_tooth", false);
       }
 
       // Événement victoire vers React
@@ -490,7 +490,7 @@ function createZone3Shark(k, startX, startY, player, config) {
       destroyed = true;
       const dropPos = requin.pos ? k.vec2(requin.pos.x, requin.pos.y) : null;
       k.destroy(requin);
-      if (dropPos) spawnLootItem(k, dropPos, "shark_tooth");
+      if (dropPos) spawnLootItem(k, dropPos, "shark_tooth", speciesTag);
     };
 
     let deathTimer = 0;

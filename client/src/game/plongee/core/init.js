@@ -71,7 +71,6 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
   k.loadSprite("trans-z1-z2", "/assets/plongee/env/transitions/trans_z1_z2.png");
   k.loadSprite("trans-z2-z3", "/assets/plongee/env/transitions/trans_z2_z3.png");
   k.loadSprite("seabed-subsoil", "/assets/plongee/env/transitions/seabed_subsoil.png");
-  k.loadSprite("cliff-border", "/assets/plongee/env/transitions/cliff_border.png");
   k.loadSprite("abyss-light-mask", "/assets/plongee/ui/abyss_light_mask.png");
 
   // Musiques adaptatives & Effets sonores (100 % libres de droit CC0)

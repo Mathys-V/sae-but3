@@ -95,10 +95,12 @@ export const ITEMS_INFO = {
  * @param {import("kaplay").KaplayCtx} k - Instance du contexte Kaplay.
  * @param {import("kaplay").Vec2} pos - Position d'apparition dans l'espace monde.
  * @param {string} lootType - Identifiant de l'objet (clé dans ITEMS_INFO).
+ * @param {string|null} [creatureId=null] - Identifiant optionnel de l'espèce tuée pour le bestiaire.
  * @returns {import("kaplay").GameObj} L'entité de loot instanciée.
  */
-export function spawnLootItem(k, pos, lootType) {
-  const isNewSpecies = recordBestiaryDiscovery(lootType);
+export function spawnLootItem(k, pos, lootType, creatureId = null) {
+  const isNewSpecies =
+    creatureId === false ? false : recordBestiaryDiscovery(creatureId || lootType);
   if (isNewSpecies) {
     playDiveSfx(k, "sfx-bestiary", 0.65);
   }

@@ -1,7 +1,7 @@
 /**
  * Construit les obstacles physiques et visuels de délimitation du terrain :
- * bouées flottantes, chaîne d'ancre acier haute lisibilité, falaises sous-marines
- * naturelles côté hors-map, murs invisibles et fond marin organique sans couture.
+ * bouées flottantes, chaîne d'ancre acier haute lisibilité, murs invisibles
+ * (laissant l'océan continuer visuellement) et fond marin organique sans couture.
  *
  * @param {import("kaplay").KaplayCtx} k - Instance du contexte Kaplay.
  * @param {number} waterLevel - Niveau Y de la surface de l'eau (0).
@@ -18,45 +18,18 @@ export function setupTerrain(k, waterLevel, oceanDepth) {
   const FLOOR_RAISE = 90;
 
   const CHAIN_SCALE = 1.45;
-  const CHAIN_Y_OFFSET = -8;
-  const CLIFF_SCALE = 2;
+  const CHAIN_Y_OFFSET = -38;
 
   const BORDER_LEFT = -PLAYABLE_WIDTH / 2;
   const BORDER_RIGHT = PLAYABLE_WIDTH / 2;
   const wallHeight = oceanDepth - WALL_TOP + 1000;
 
   const buildBorder = (x, side) => {
-    // side : -1 = gauche (falaise côté gauche), +1 = droite (falaise côté droite)
-
-    // 1. Paroi de falaise sous-marine naturelle côté hors-map (ferme l'océan sans élément artificiel)
-    const cliffWidth = 160 * CLIFF_SCALE;
-    const cliffX = side === -1 ? x - cliffWidth + 24 : x - 24;
-    k.add([
-      k.sprite("cliff-border", {
-        width: 160,
-        height: oceanDepth / CLIFF_SCALE,
-        tiled: true,
-        flipX: side === 1,
-      }),
-      k.scale(CLIFF_SCALE),
-      k.pos(cliffX, waterLevel),
-      k.anchor("topleft"),
-      k.z(4),
-    ]);
-
-    // Masse rocheuse sombre prolongeant la falaise vers l'extérieur pour les écrans larges
-    k.add([
-      k.rect(1400, oceanDepth + 400),
-      k.pos(side === -1 ? cliffX - 1396 : cliffX + cliffWidth - 4, waterLevel),
-      k.color(6, 11, 20),
-      k.z(3),
-    ]);
-
-    // 2. Grosse chaîne d'ancre acier pixel art descendant de la bouée jusqu'au fond
+    // 1. Grosse chaîne d'ancre acier pixel art partant directement sous la bouée jusqu'au fond
     k.add([
       k.sprite("chain-heavy", {
         width: 24,
-        height: oceanDepth / CHAIN_SCALE,
+        height: (oceanDepth + 50) / CHAIN_SCALE,
         tiled: true,
       }),
       k.scale(CHAIN_SCALE),
@@ -65,7 +38,7 @@ export function setupTerrain(k, waterLevel, oceanDepth) {
       k.z(6),
     ]);
 
-    // 3. Bouée flottante en surface
+    // 2. Bouée flottante en surface
     k.add([
       k.sprite("bouee"),
       k.scale(BUOY_SCALE),
@@ -74,7 +47,7 @@ export function setupTerrain(k, waterLevel, oceanDepth) {
       k.z(7),
     ]);
 
-    // 4. Hitbox multi-étages de la bouée
+    // 3. Hitbox multi-étages de la bouée
     const BUOY_PARTS = [
       { w: 250, h: 95, up: 0 },
       { w: 160, h: 55, up: 95 },
@@ -94,7 +67,7 @@ export function setupTerrain(k, waterLevel, oceanDepth) {
       ]);
     }
 
-    // 5. Mur solide invisible côté extérieur
+    // 4. Mur solide invisible côté extérieur (l'océan continue visuellement au-delà)
     k.add([
       k.rect(WALL_THICKNESS, wallHeight),
       k.pos(x + side * (WALL_THICKNESS / 2), WALL_TOP),
