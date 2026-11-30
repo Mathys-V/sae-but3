@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   createDeck,
@@ -8,17 +8,24 @@ import {
   settleHand,
   STARTING_BANKROLL,
 } from "../game/casino/blackjackLogic.js";
+import { useAuthStore } from "../store/authStore.js";
+import {
+  pushProgressToServer,
+  readAccountJson,
+  writeAccountJson,
+} from "../utils/accountStorage.js";
+import {
+  getPersonalRecord,
+  recordPersonalBest,
+} from "../utils/personalRecords.js";
 import "./BlackjackGame.css";
 
 function readBankroll() {
-  try {
-    const stored = window.localStorage.getItem("blackjack-bankroll");
-    if (stored === null) return STARTING_BANKROLL;
-    const saved = Number(stored);
-    return Number.isFinite(saved) && saved >= 0 ? saved : STARTING_BANKROLL;
-  } catch {
-    return STARTING_BANKROLL;
+  const stored = readAccountJson("blackjack", null);
+  if (stored && Number.isFinite(Number(stored.bankroll)) && Number(stored.bankroll) >= 0) {
+    return Number(stored.bankroll);
   }
+  return STARTING_BANKROLL;
 }
 
 function Card({ card, hidden = false }) {
@@ -41,7 +48,11 @@ function Card({ card, hidden = false }) {
 }
 
 export default function BlackjackGame() {
+  const { userId, isGuest, guestSessionId } = useAuthStore();
   const [bankroll, setBankroll] = useState(readBankroll);
+  const [bestBankroll, setBestBankroll] = useState(
+    () => getPersonalRecord("blackjack")?.bestScore ?? STARTING_BANKROLL,
+  );
   const [wagerInput, setWagerInput] = useState("20");
   const wager = Number(wagerInput);
   const [roundWager, setRoundWager] = useState(0);
@@ -53,12 +64,28 @@ export default function BlackjackGame() {
     "Choisissez votre mise et distribuez.",
   );
 
+  useEffect(() => {
+    const reload = () => {
+      const next = readBankroll();
+      setBankroll(next);
+      setBestBankroll(getPersonalRecord("blackjack")?.bestScore ?? next);
+    };
+    reload();
+    window.addEventListener("evil-account-progress-synced", reload);
+    return () => window.removeEventListener("evil-account-progress-synced", reload);
+  }, [userId, isGuest, guestSessionId]);
+
   function updateBankroll(amount) {
     setBankroll(amount);
-    try {
-      window.localStorage.setItem("blackjack-bankroll", String(amount));
-    } catch {
-      // The round still works when browser storage is unavailable.
+    const payload = { bankroll: amount };
+    writeAccountJson("blackjack", payload);
+    pushProgressToServer("blackjack", payload);
+    const { record } = recordPersonalBest("blackjack", {
+      score: amount,
+      mode: "score_desc",
+    });
+    if (record?.bestScore !== undefined) {
+      setBestBankroll(record.bestScore);
     }
   }
 
@@ -229,7 +256,7 @@ export default function BlackjackGame() {
         aria-label="Commandes de la partie"
       >
         <label className="blackjack-balance">
-          Jetons <b>{bankroll}</b>
+          Jetons <b>{bankroll}</b> <small>(Record : {bestBankroll})</small>
         </label>
         <label className="blackjack-bet">
           Mise

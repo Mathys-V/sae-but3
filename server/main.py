@@ -4,23 +4,26 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect, text
 
 from database import engine
+from models.progression import UserGameProgress
 
 # NOUVEAU : Import de nos fichiers de routes
 from routers import admin, auth, gameplay, leaderboard
 
 
 def _ensure_user_settings_schema() -> None:
-    """Ajoute la colonne keybindings_json de façon idempotente sur les bases existantes."""
+    """Ajoute la colonne keybindings_json et la table user_game_progress de façon idempotente."""
     try:
         inspector = inspect(engine)
-        if "user_settings" not in inspector.get_table_names():
-            return
-        columns = {col["name"] for col in inspector.get_columns("user_settings")}
-        if "keybindings_json" not in columns:
-            with engine.begin() as conn:
-                conn.execute(text("ALTER TABLE user_settings ADD COLUMN keybindings_json TEXT"))
+        table_names = set(inspector.get_table_names())
+        if "user_settings" in table_names:
+            columns = {col["name"] for col in inspector.get_columns("user_settings")}
+            if "keybindings_json" not in columns:
+                with engine.begin() as conn:
+                    conn.execute(text("ALTER TABLE user_settings ADD COLUMN keybindings_json TEXT"))
+        if "users" in table_names and "user_game_progress" not in table_names:
+            UserGameProgress.__table__.create(bind=engine, checkfirst=True)
     except Exception as exc:
-        print(f"[DB] Vérification colonne keybindings_json ignorée : {exc}")
+        print(f"[DB] Vérification schéma auto-migré ignorée : {exc}")
 
 
 _ensure_user_settings_schema()

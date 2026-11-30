@@ -1,6 +1,48 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ressourcesBUT } from "../data/ressources.js";
+import { fetchMyRecordsSummary } from "../services/api.js";
+import { useAuthStore } from "../store/authStore.js";
+import {
+  formatSpeedrunTime,
+  loadPersonalRecords,
+} from "../utils/personalRecords.js";
+
+const COURSE_TO_GAME_KEY = {
+  "R1.06": "casino",
+  "R3.01": "ihm-clash",
+  "R5.A.06": "plongee",
+};
+
+function formatCourseRecordBadge(courseId, serverSummary, localRecords) {
+  const gameKey = COURSE_TO_GAME_KEY[courseId];
+  if (!gameKey) return "Bientôt disponible";
+
+  const srv = serverSummary?.[gameKey] || null;
+  const loc = localRecords?.[gameKey] || null;
+
+  if (gameKey === "plongee") {
+    const bestTime =
+      typeof srv?.best_time_seconds === "number"
+        ? srv.best_time_seconds
+        : typeof loc?.bestTimeSeconds === "number"
+          ? loc.bestTimeSeconds
+          : null;
+    if (bestTime === null) return "Aucun record";
+    const rankSuffix = srv?.rank ? ` (#${srv.rank})` : "";
+    return `⏱️ Record : ${formatSpeedrunTime(bestTime)}${rankSuffix}`;
+  }
+
+  const bestScore =
+    typeof srv?.best_score === "number"
+      ? srv.best_score
+      : typeof loc?.bestScore === "number"
+        ? loc.bestScore
+        : null;
+  if (bestScore === null) return "Aucun record";
+  const rankSuffix = srv?.rank ? ` (#${srv.rank})` : "";
+  return `🏆 Record : ${bestScore} pts${rankSuffix}`;
+}
 
 const THEME_CLASSES = {
   casino: {
@@ -48,7 +90,7 @@ function themeKeyFor(cours) {
  * Composant de carte de ressource / mini-jeu (le profil du bloc de jeu).
  * Met en valeur les jeux dotés d'assets dédiés (fond d'ambiance, sprite pixel art, tag).
  */
-function CourseCard({ cours }) {
+function CourseCard({ cours, recordLabel }) {
   const hasGame = Boolean(cours.path);
   const theme = themeKeyFor(cours);
   const isCasino = theme === "casino";
@@ -115,9 +157,11 @@ function CourseCard({ cours }) {
         </div>
       </div>
 
-      {/* Bas de carte : Progression & Bouton d'accès */}
+      {/* Bas de carte : Record personnel & Bouton d'accès */}
       <div className={`flex justify-between items-center mt-3 pt-2 border-t -mx-3.5 -mb-3.5 px-3.5 pb-2.5 rounded-b-lg relative z-10 backdrop-blur-[2px] ${hasGame ? themeClasses.bottomBar : "border-gray-700/60 bg-slate-950/40"}`}>
-        <span className="text-xs text-gray-200 font-medium drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">0 % terminé</span>
+        <span className="text-xs text-amber-200 font-semibold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+          {recordLabel}
+        </span>
         <Link
           to={cours.path ? cours.path : `/evil/jeux/${cours.id}`}
           style={hasGame ? { color: "#ffffff" } : undefined}
@@ -136,6 +180,16 @@ function CourseCard({ cours }) {
 }
 
 function EvilGames() {
+  const { token, isGuest, userId, guestSessionId } = useAuthStore();
+  const [serverSummary, setServerSummary] = useState(null);
+  const [recordTick, setRecordTick] = useState(0);
+
+  const localRecords = useMemo(
+    () => loadPersonalRecords(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [userId, isGuest, guestSessionId, recordTick],
+  );
+
   // Ressources BUT 1
   const jeuxBUT1 = ressourcesBUT.BUT1.slice(0, 6);
 
@@ -151,6 +205,33 @@ function EvilGames() {
     document.title = "EvilJV | Mes Jeux";
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadSummary() {
+      if (!token || isGuest) {
+        if (!cancelled) setServerSummary(null);
+        return;
+      }
+      const res = await fetchMyRecordsSummary(token);
+      if (!cancelled) {
+        setServerSummary(res?.records || null);
+      }
+    }
+
+    void loadSummary();
+    const handleSync = () => setRecordTick((t) => t + 1);
+    window.addEventListener("evil-account-progress-synced", handleSync);
+    window.addEventListener("evil-personal-record-updated", handleSync);
+    window.addEventListener("evil-account-changed", handleSync);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("evil-account-progress-synced", handleSync);
+      window.removeEventListener("evil-personal-record-updated", handleSync);
+      window.removeEventListener("evil-account-changed", handleSync);
+    };
+  }, [token, isGuest, userId, guestSessionId]);
+
   return (
     <main className="space-y-8">
       <div className="bg-blue-900 text-white p-6 text-center rounded shadow-lg">
@@ -164,7 +245,11 @@ function EvilGames() {
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {jeuxBUT1.map((cours) => (
-            <CourseCard key={cours.id} cours={cours} />
+            <CourseCard
+              key={cours.id}
+              cours={cours}
+              recordLabel={formatCourseRecordBadge(cours.id, serverSummary, localRecords)}
+            />
           ))}
         </div>
       </section>
@@ -181,7 +266,11 @@ function EvilGames() {
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {jeuxBUT2.map((cours) => (
-            <CourseCard key={cours.id} cours={cours} />
+            <CourseCard
+              key={cours.id}
+              cours={cours}
+              recordLabel={formatCourseRecordBadge(cours.id, serverSummary, localRecords)}
+            />
           ))}
         </div>
       </section>
@@ -198,7 +287,11 @@ function EvilGames() {
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {jeuxBUT3.map((cours) => (
-            <CourseCard key={cours.id} cours={cours} />
+            <CourseCard
+              key={cours.id}
+              cours={cours}
+              recordLabel={formatCourseRecordBadge(cours.id, serverSummary, localRecords)}
+            />
           ))}
         </div>
       </section>

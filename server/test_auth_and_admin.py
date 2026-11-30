@@ -26,9 +26,14 @@ from routers.admin import (
     toggle_ban_user,
 )
 from routers.auth import login, register
-from routers.gameplay import record_game_session
-from routers.leaderboard import get_leaderboard
-from schemas.gameplay import RecordGameSessionRequest
+from routers.gameplay import (
+    delete_game_progress,
+    get_all_game_progress,
+    record_game_session,
+    save_game_progress,
+)
+from routers.leaderboard import get_leaderboard, get_my_records_summary
+from schemas.gameplay import GameProgressUpdate, RecordGameSessionRequest
 from schemas.user import BanUserRequest, ChangeRoleRequest, UserLogin, UserRegister
 
 # Configurer SQLite en mémoire pour les tests
@@ -214,12 +219,65 @@ def run_tests():
     assert rec2.winner_flag is False
     print(f"Session réelle 2 (invité abandon) : score={rec2.score}, joueur={rec2.user_pseudo}")
 
-    # Leaderboard réel
-    lb = get_leaderboard("plongee", db=db)
-    print(f"Leaderboard réel : {len(lb.scores)} entrées")
+    # Alice rejoue et bat son propre record de temps (120s < 180s)
+    record_game_session(
+        req=RecordGameSessionRequest(
+            game_name="plongee",
+            score=410,
+            time_seconds=120,
+            completed=True,
+        ),
+        db=db,
+        current_user=alice_user,
+    )
+
+    # Prof gagne plus vite qu'Alice (95s) -> doit être #1 au speedrun
+    record_game_session(
+        req=RecordGameSessionRequest(
+            game_name="plongee",
+            score=380,
+            time_seconds=95,
+            completed=True,
+        ),
+        db=db,
+        current_user=prof_user,
+    )
+
+    # Leaderboard réel (dédupliqué par compte, trié par temps croissant, sans abandons/invités)
+    lb = get_leaderboard("plongee", db=db, current_user=alice_user)
+    print(f"Leaderboard réel : {len(lb.scores)} entrées (mode={lb.ranking_mode})")
+    assert lb.ranking_mode == "time_asc"
     assert len(lb.scores) == 2
-    assert lb.scores[0].pseudo == "alice"
-    assert lb.scores[0].score == 350
+    assert lb.scores[0].pseudo == "prof"
+    assert lb.scores[0].time_seconds == 95
+    assert lb.scores[1].pseudo == "alice"
+    assert lb.scores[1].time_seconds == 120
+    assert lb.personal_best is not None
+    assert lb.personal_best.rank == 2
+    assert lb.personal_best.time_seconds == 120
+
+    # Résumé personnel multi-jeux
+    summary = get_my_records_summary(db=db, current_user=alice_user)
+    assert "plongee" in summary.records
+    assert summary.records["plongee"].rank == 2
+    assert summary.records["plongee"].best_time_seconds == 120
+
+    # Vérification isolation et persistance de la progression par compte
+    save_game_progress(
+        game_key="plongee_meta",
+        payload=GameProgressUpdate(data={"coins": 250, "damage": 35}),
+        db=db,
+        current_user=prof_user,
+    )
+    prof_progress = get_all_game_progress(db=db, current_user=prof_user)
+    alice_progress = get_all_game_progress(db=db, current_user=alice_user)
+    assert prof_progress.progress["plongee_meta"]["coins"] == 250
+    assert "plongee_meta" not in alice_progress.progress
+
+    delete_game_progress(game_key="plongee_meta", db=db, current_user=prof_user)
+    prof_after_reset = get_all_game_progress(db=db, current_user=prof_user)
+    assert "plongee_meta" not in prof_after_reset.progress
+    print("Progression isolée par compte & reset vérifiés avec succès.")
 
     # Vérification que get_games_stats reflète les vraies parties
     games_after = get_games_stats(db=db, current_admin=prof_user)
@@ -228,10 +286,10 @@ def run_tests():
         f"Stats jeu réelles : Jouées={plongee_stat.total_played}, "
         f"Finies={plongee_stat.completed}, Abandons={plongee_stat.abandoned} ({plongee_stat.abandon_rate}%)"
     )
-    assert plongee_stat.total_played == 2
-    assert plongee_stat.completed == 1
+    assert plongee_stat.total_played == 4
+    assert plongee_stat.completed == 3
     assert plongee_stat.abandoned == 1
-    assert plongee_stat.abandon_rate == 50.0
+    assert plongee_stat.abandon_rate == 25.0
 
     db.close()
 

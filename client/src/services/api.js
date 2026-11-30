@@ -2,16 +2,37 @@
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
-// Récupération des scores d'un mini-jeu
-export const fetchLeaderboard = async (gameId) => {
+// Récupération des scores d'un mini-jeu (avec record personnel si connecté)
+export const fetchLeaderboard = async (gameId, token = null) => {
   try {
-    const response = await fetch(`${API_URL}/leaderboard/${gameId}`);
+    const headers = {};
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+    const response = await fetch(`${API_URL}/leaderboard/${encodeURIComponent(gameId)}`, {
+      headers,
+    });
     if (!response.ok) {
       throw new Error("Erreur lors de la récupération des scores");
     }
     return await response.json();
   } catch (error) {
     console.error("Erreur API Leaderboard :", error);
+    return null;
+  }
+};
+
+// Résumé des records personnels du joueur connecté pour tous les jeux
+export const fetchMyRecordsSummary = async (token) => {
+  if (!token) return null;
+  try {
+    const response = await fetch(`${API_URL}/leaderboard/me/summary`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) return null;
+    return await response.json();
+  } catch (error) {
+    console.warn("Erreur fetchMyRecordsSummary :", error);
     return null;
   }
 };
@@ -278,5 +299,63 @@ export const recordGameSession = async (
   } catch (error) {
     console.warn("Erreur réseau enregistrement session jeu :", error);
     return { success: false, error: "Impossible de joindre le serveur." };
+  }
+};
+
+// Sauvegarde de progression liée au compte : lecture globale
+export const fetchAllGameProgress = async (token) => {
+  if (!token) return null;
+  try {
+    const response = await fetch(`${API_URL}/games/progress`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) return null;
+    return await response.json();
+  } catch (error) {
+    console.warn("Erreur fetchAllGameProgress :", error);
+    return null;
+  }
+};
+
+// Sauvegarde de progression liée au compte : écriture par clé de jeu
+export const saveGameProgress = async (token, gameKey, data) => {
+  if (!token || !gameKey) return { success: false, offline: true };
+  try {
+    const response = await fetch(
+      `${API_URL}/games/progress/${encodeURIComponent(gameKey)}`,
+      {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ data }),
+      },
+    );
+    if (!response.ok) {
+      return { success: false, error: "Erreur sauvegarde progression serveur" };
+    }
+    return { success: true, data: await response.json() };
+  } catch (error) {
+    console.warn("Erreur saveGameProgress :", error);
+    return { success: false, offline: true };
+  }
+};
+
+// Sauvegarde de progression liée au compte : suppression (ex: reset après victoire)
+export const deleteGameProgress = async (token, gameKey) => {
+  if (!token || !gameKey) return { success: false, offline: true };
+  try {
+    const response = await fetch(
+      `${API_URL}/games/progress/${encodeURIComponent(gameKey)}`,
+      {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    );
+    return { success: response.ok };
+  } catch (error) {
+    console.warn("Erreur deleteGameProgress :", error);
+    return { success: false, offline: true };
   }
 };

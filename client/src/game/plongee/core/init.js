@@ -13,6 +13,7 @@ import {
   loadProgression,
   saveActiveRun,
   loadActiveRun,
+  clearActiveRun,
 } from "./statsStorage.js";
 import { createDiveMusicController, playDiveSfx } from "./audio.js";
 
@@ -244,6 +245,9 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
       if (Array.isArray(activeRun.inventory)) stats.inventory = activeRun.inventory;
       if (typeof activeRun.gameTimer === "number") stats.gameTimer = activeRun.gameTimer;
     }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("plongee-hud-sync"));
+    }
 
     setupOceanBoundaries(k);
 
@@ -365,9 +369,13 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
   k.go("dive");
   return () => {
     try {
-      saveProgression(stats);
-      if (localPlayerRef?.pos) {
-        saveActiveRun(stats, localPlayerRef.pos);
+      if (stats.bossDefeated || stats.skipSaveOnExit) {
+        clearActiveRun();
+      } else {
+        saveProgression(stats);
+        if (localPlayerRef?.pos) {
+          saveActiveRun(stats, localPlayerRef.pos);
+        }
       }
     } catch {
       /* ignore */

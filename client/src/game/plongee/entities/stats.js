@@ -65,7 +65,46 @@ export const stats = {
   bossActive: false,
   bossPos: { x: 0, y: 10500 },
   dashCooldownRemaining: 0,
+  isUserPaused: false,
+  skipSaveOnExit: false,
 };
+
+/**
+ * Réinitialise intégralement l'objet global stats à ses valeurs neuves (début de partie sur la barque).
+ * Empêche toute fuite de progression entre comptes ou après une Victoire Royale.
+ */
+export function resetStatsToDefaults() {
+  stats.speed = 250;
+  stats.maxO2 = 60;
+  stats.o2 = 60;
+  stats.maxHp = 100;
+  stats.hp = 100;
+  stats.damage = 15;
+  stats.coins = 0;
+  stats.inventory = [];
+  stats.barrelInventory = [];
+  stats.isPlayerOnBoat = true;
+  stats.currentInteraction = null;
+  stats.notification = null;
+  stats.weapon = "harpon";
+  stats.upgrades = {
+    damageLevel: 1,
+    speedLevel: 1,
+    o2Level: 1,
+    hpLevel: 1,
+  };
+  stats.gameTimer = 0;
+  stats.isTimerRunning = true;
+  stats.bossDefeated = false;
+  stats.finalTime = null;
+  stats.bossHp = 600;
+  stats.bossMaxHp = 600;
+  stats.bossActive = false;
+  stats.bossPos = { x: 0, y: 10500 };
+  stats.dashCooldownRemaining = 0;
+  stats.isUserPaused = false;
+  stats.skipSaveOnExit = false;
+}
 
 /**
  * Déclenche une bannière de notification visuelle au centre de l'écran du joueur.

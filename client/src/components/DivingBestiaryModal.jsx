@@ -22,9 +22,16 @@ export default function DivingBestiaryModal({ isOpen, onClose }) {
 
   useEffect(() => {
     const sync = () => setProgress(loadBestiaryProgress());
+    sync();
     window.addEventListener("plongee-bestiary-updated", sync);
-    return () => window.removeEventListener("plongee-bestiary-updated", sync);
-  }, []);
+    window.addEventListener("evil-account-changed", sync);
+    window.addEventListener("evil-account-progress-synced", sync);
+    return () => {
+      window.removeEventListener("plongee-bestiary-updated", sync);
+      window.removeEventListener("evil-account-changed", sync);
+      window.removeEventListener("evil-account-progress-synced", sync);
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return undefined;

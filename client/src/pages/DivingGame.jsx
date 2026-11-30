@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { initDivingGame } from "../game/plongee/core/init.js";
 import DivingShopModal from "../components/DivingShopModal.jsx";
 import DivingIntroModal from "../components/DivingIntroModal.jsx";
@@ -6,7 +7,9 @@ import DivingBestiaryModal from "../components/DivingBestiaryModal.jsx";
 import DivingAudioControls from "../components/DivingAudioControls.jsx";
 import DivingKeybindingsModal from "../components/DivingKeybindingsModal.jsx";
 import DivingPauseModal from "../components/DivingPauseModal.jsx";
-import { stats } from "../game/plongee/entities/stats.js";
+import Leaderboard from "../components/Leaderboard.jsx";
+import { resetStatsToDefaults, stats } from "../game/plongee/entities/stats.js";
+import { clearAllRunProgress } from "../game/plongee/core/statsStorage.js";
 import { recordGameSession } from "../services/api.js";
 import { useAuthStore } from "../store/authStore.js";
 import { useAudioSettingsStore } from "../store/audioSettingsStore.js";
@@ -17,6 +20,15 @@ import {
   useKeybindingsStore,
 } from "../store/keybindingsStore.js";
 import { PixelTrophy } from "../components/DivingPixelDecor.jsx";
+import {
+  readAccountItem,
+  syncAllProgressFromServer,
+  writeAccountItem,
+} from "../utils/accountStorage.js";
+import {
+  formatSpeedrunTime,
+  recordPersonalBest,
+} from "../utils/personalRecords.js";
 
 import "./DivingGame.css";
 
@@ -56,27 +68,48 @@ function DivingGame({
   isMultiplayer = false,
   enableMockTeammate = false,
 } = {}) {
-  const { token } = useAuthStore();
+  const navigate = useNavigate();
+  const { token, userId, isGuest, guestSessionId } = useAuthStore();
   const bindings = useKeybindingsStore((s) => s.bindings);
   const toggleMute = useAudioSettingsStore((s) => s.toggleMute);
+
+  const accountScopeKey = isGuest
+    ? `guest_${guestSessionId || "tmp"}`
+    : `user_${userId || "anon"}`;
 
   const sessionRecordedRef = useRef(false);
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
-  const [canvasSessionKey] = useState(() => Date.now());
+  const [runInstanceKey, setRunInstanceKey] = useState(0);
+  const canvasSessionKey = `${accountScopeKey}_${runInstanceKey}`;
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isShopOpen, setIsShopOpen] = useState(false);
   const [isBestiaryOpen, setIsBestiaryOpen] = useState(false);
   const [isKeysOpen, setIsKeysOpen] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [inventoryTick, setInventoryTick] = useState(0);
+  const [leaderboardRefreshKey, setLeaderboardRefreshKey] = useState(0);
   const [isIntroOpen, setIsIntroOpen] = useState(() => {
-    return !localStorage.getItem("plongee_intro_seen");
+    return !readAccountItem("plongee_intro_seen");
   });
   const [victoryData, setVictoryData] = useState(null);
 
   useEffect(() => {
     document.title = "EvilJV | L'Odyssée (R5.A.06)";
+  }, []);
+
+  useEffect(() => {
+    const handleAccountChanged = () => {
+      setIsIntroOpen(!readAccountItem("plongee_intro_seen"));
+      setVictoryData(null);
+      setIsPaused(false);
+      setIsShopOpen(false);
+      setIsBestiaryOpen(false);
+    };
+    window.addEventListener("evil-account-changed", handleAccountChanged);
+    return () => {
+      window.removeEventListener("evil-account-changed", handleAccountChanged);
+    };
   }, []);
 
   const refocusCanvas = useCallback(() => {
@@ -86,10 +119,44 @@ function DivingGame({
   }, []);
 
   const handleCloseIntro = useCallback(() => {
-    localStorage.setItem("plongee_intro_seen", "true");
+    writeAccountItem("plongee_intro_seen", "true");
     setIsIntroOpen(false);
     refocusCanvas();
   }, [refocusCanvas]);
+
+  const handleStartNewRun = useCallback(() => {
+    stats.skipSaveOnExit = true;
+    sessionRecordedRef.current = true;
+    clearAllRunProgress();
+    resetStatsToDefaults();
+    setVictoryData(null);
+    setIsPaused(false);
+    setIsShopOpen(false);
+    setIsBestiaryOpen(false);
+    setInventoryTick((t) => t + 1);
+    setRunInstanceKey((n) => n + 1);
+  }, []);
+
+  const handlePauseRestart = useCallback(() => {
+    if (
+      !window.confirm(
+        "Recommencer une nouvelle partie à zéro sur la barque ? (Votre Bestiaire et votre Meilleur temps seront conservés.)",
+      )
+    ) {
+      return;
+    }
+    handleStartNewRun();
+  }, [handleStartNewRun]);
+
+  const handleReturnToMenu = useCallback(() => {
+    if (victoryData || stats.bossDefeated) {
+      stats.skipSaveOnExit = true;
+      sessionRecordedRef.current = true;
+      clearAllRunProgress();
+      resetStatsToDefaults();
+    }
+    navigate("/evil/jeux");
+  }, [victoryData, navigate]);
 
   const handleCloseShop = useCallback(() => {
     setIsShopOpen(false);
@@ -143,12 +210,25 @@ function DivingGame({
 
   useEffect(() => {
     let quitGame = null;
-    try {
-      quitGame = initDivingGame(canvasRef.current, optionsRef.current);
-    } catch (err) {
-      console.error("Erreur initialisation plongee :", err);
+    let isCancelled = false;
+    sessionRecordedRef.current = false;
+
+    async function bootGame() {
+      if (token && !isGuest && runInstanceKey === 0) {
+        await syncAllProgressFromServer();
+      }
+      if (isCancelled || !canvasRef.current) return;
+      try {
+        quitGame = initDivingGame(canvasRef.current, optionsRef.current);
+      } catch (err) {
+        console.error("Erreur initialisation plongee :", err);
+      }
     }
+
+    void bootGame();
+
     return () => {
+      isCancelled = true;
       if (typeof quitGame === "function") {
         try {
           quitGame();
@@ -159,7 +239,12 @@ function DivingGame({
       if (document.fullscreenElement) {
         document.exitFullscreen().catch(() => {});
       }
-      if (!sessionRecordedRef.current && (stats.gameTimer > 5 || stats.coins > 0)) {
+      if (
+        !sessionRecordedRef.current &&
+        !stats.bossDefeated &&
+        !stats.skipSaveOnExit &&
+        (stats.gameTimer > 5 || stats.coins > 0)
+      ) {
         void recordGameSession(token, {
           game: "plongee",
           score: (stats.coins || 0) * 5,
@@ -169,7 +254,7 @@ function DivingGame({
         });
       }
     };
-  }, [token]);
+  }, [token, isGuest, accountScopeKey, runInstanceKey]);
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -200,15 +285,36 @@ function DivingGame({
     const handleVictory = (e) => {
       sessionRecordedRef.current = true;
       window.dispatchEvent(new CustomEvent("plongee-play-sound", { detail: "sfx-victory" }));
-      const timeVal = Math.floor(e.detail?.time || stats.gameTimer || 60);
-      const scoreVal = (stats.coins || 0) * 10 + 350;
-      setVictoryData(e.detail || { time: timeVal });
+      const timeVal = Math.max(1, Math.floor(e.detail?.time || stats.gameTimer || 60));
+      const coinsVal = stats.coins || 0;
+      const scoreVal = coinsVal * 10 + 350;
+
+      const { isNewRecord, record } = recordPersonalBest("plongee", {
+        score: scoreVal,
+        timeSeconds: timeVal,
+        mode: "time_asc",
+      });
+
+      // Purge la sauvegarde de run terminée (la prochaine partie repartira proprement sur la barque à 00:00)
+      stats.skipSaveOnExit = true;
+      clearAllRunProgress();
+
+      setVictoryData({
+        time: timeVal,
+        coins: coinsVal,
+        score: scoreVal,
+        isNewRecord,
+        bestTime: record?.bestTimeSeconds ?? timeVal,
+      });
+
       void recordGameSession(token, {
         game: "plongee",
         score: scoreVal,
         timeSeconds: timeVal,
         completed: true,
         status: "finished",
+      }).then(() => {
+        setLeaderboardRefreshKey((k) => k + 1);
       });
     };
 
@@ -246,12 +352,12 @@ function DivingGame({
 
       if (e.key === "Escape" || matchesDomKey(e, bindings.general.pause)) {
         e.preventDefault();
+        if (victoryData) return;
         if (isIntroOpen) {
           handleCloseIntro();
-        } else if (isShopOpen || isBestiaryOpen || victoryData) {
+        } else if (isShopOpen || isBestiaryOpen) {
           setIsShopOpen(false);
           setIsBestiaryOpen(false);
-          setVictoryData(null);
         } else {
           setIsPaused((prev) => !prev);
         }
@@ -260,12 +366,14 @@ function DivingGame({
 
     window.addEventListener("plongee-open-shop", handleOpenShop);
     window.addEventListener("plongee-inventory-updated", handleInventoryUpdate);
+    window.addEventListener("plongee-hud-sync", handleInventoryUpdate);
     window.addEventListener("plongee-victory", handleVictory);
     window.addEventListener("keydown", handleKeyDown);
 
     return () => {
       window.removeEventListener("plongee-open-shop", handleOpenShop);
       window.removeEventListener("plongee-inventory-updated", handleInventoryUpdate);
+      window.removeEventListener("plongee-hud-sync", handleInventoryUpdate);
       window.removeEventListener("plongee-victory", handleVictory);
       window.removeEventListener("keydown", handleKeyDown);
     };
@@ -482,43 +590,75 @@ function DivingGame({
           setIsPaused(false);
           setIsIntroOpen(true);
         }}
+        onRestartNewRun={handlePauseRestart}
+        onReturnToMenu={handleReturnToMenu}
       />
 
       {victoryData && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-fade-in">
-          <div className="pixel-gold-frame p-6 sm:p-8 max-w-lg w-full text-center text-white space-y-6">
+          <div className="pixel-gold-frame p-5 sm:p-7 max-w-xl w-full max-h-[92vh] overflow-y-auto text-center text-white space-y-5">
             <div className="flex justify-center" aria-hidden="true">
-              <PixelTrophy width={96} height={96} />
+              <PixelTrophy width={84} height={84} />
             </div>
-            <h2 className="text-xl sm:text-2xl font-bold text-yellow-300 pixel-font-title tracking-wider leading-tight">
-              VICTOIRE ROYALE !
-            </h2>
-            <p className="text-amber-100/90 text-xs sm:text-sm pixel-font leading-relaxed">
-              Tu as terrassé le redoutable <b>Boss Requin</b> et conquis les abysses !
-            </p>
 
-            <div className="grid grid-cols-2 gap-3 py-3">
+            <div className="space-y-1.5">
+              <h2 className="text-xl sm:text-2xl font-bold text-yellow-300 pixel-font-title tracking-wider leading-tight">
+                VICTOIRE ROYALE !
+              </h2>
+              {victoryData.isNewRecord && (
+                <div className="inline-block px-3 py-1 rounded bg-emerald-950/90 border border-emerald-400 text-emerald-300 text-xs font-bold font-mono">
+                  🏆 NOUVEAU RECORD PERSONNEL !
+                </div>
+              )}
+              <p className="text-amber-100/90 text-xs sm:text-sm pixel-font leading-relaxed">
+                Tu as terrassé le redoutable <b>Boss Requin</b> et conquis les abysses !
+              </p>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5 py-1">
               <div className="pixel-card-gold p-3 flex flex-col items-center justify-center">
                 <div className="text-[10px] sm:text-xs text-amber-200 pixel-font">Temps du Run</div>
-                <div className="text-lg sm:text-xl font-bold text-yellow-300 pixel-font mt-1">
+                <div className="text-base sm:text-lg font-bold text-yellow-300 pixel-font mt-1">
                   ⏱️ {formatTime(victoryData.time)}
                 </div>
               </div>
+              <div className="pixel-card-gold p-3 flex flex-col items-center justify-center">
+                <div className="text-[10px] sm:text-xs text-amber-200 pixel-font">Mon Record</div>
+                <div className="text-base sm:text-lg font-bold text-emerald-300 pixel-font mt-1">
+                  🏅 {formatSpeedrunTime(victoryData.bestTime)}
+                </div>
+              </div>
               <div className="pixel-card-amber p-3 flex flex-col items-center justify-center">
-                <div className="text-[10px] sm:text-xs text-amber-200 pixel-font">Trésor récolté</div>
-                <div className="text-lg sm:text-xl font-bold text-amber-300 pixel-font mt-1">
-                  🪙 {stats.coins || 0}
+                <div className="text-[10px] sm:text-xs text-amber-200 pixel-font">Or récolté</div>
+                <div className="text-base sm:text-lg font-bold text-amber-300 pixel-font mt-1">
+                  🪙 {victoryData.coins ?? 0}
                 </div>
               </div>
             </div>
 
-            <div className="pt-2">
+            <div className="text-left font-sans">
+              <Leaderboard
+                gameId="plongee"
+                title="Classement Mondial — L'Odyssée"
+                compact
+                refreshKey={leaderboardRefreshKey}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <button
                 type="button"
-                onClick={() => window.location.reload()}
+                onClick={handleStartNewRun}
                 className="stone-plaque-btn btn-gold w-full justify-center py-3 text-xs sm:text-sm font-bold"
               >
-                Recommencer 🔄
+                🔄 Nouvelle partie
+              </button>
+              <button
+                type="button"
+                onClick={handleReturnToMenu}
+                className="stone-plaque-btn w-full justify-center py-3 text-xs sm:text-sm font-bold"
+              >
+                🏠 Retour au menu
               </button>
             </div>
           </div>

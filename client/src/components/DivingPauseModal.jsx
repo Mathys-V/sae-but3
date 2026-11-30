@@ -12,6 +12,8 @@ export default function DivingPauseModal({
   onOpenBestiary,
   onOpenKeys,
   onOpenGuide,
+  onRestartNewRun,
+  onReturnToMenu,
 }) {
   const resumeRef = useRef(null);
 
@@ -78,6 +80,27 @@ export default function DivingPauseModal({
           >
             📜 Guide & Règles
           </button>
+
+          <div className="pt-2 mt-1 border-t border-slate-700/70 flex flex-col gap-2">
+            {!isMultiplayer && typeof onRestartNewRun === "function" && (
+              <button
+                type="button"
+                onClick={onRestartNewRun}
+                className="stone-plaque-btn justify-center py-2 text-xs text-amber-200"
+              >
+                🔄 Nouvelle partie (à zéro)
+              </button>
+            )}
+            {typeof onReturnToMenu === "function" && (
+              <button
+                type="button"
+                onClick={onReturnToMenu}
+                className="stone-plaque-btn justify-center py-2 text-xs text-red-200"
+              >
+                🏠 Retour au menu
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </dialog>

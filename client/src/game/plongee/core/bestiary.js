@@ -1,4 +1,10 @@
-const BESTIARY_STORAGE_KEY = "plongee_bestiary_v1";
+import {
+  pushProgressToServer,
+  readAccountJson,
+  writeAccountJson,
+} from "../../../utils/accountStorage.js";
+
+const BESTIARY_STORAGE_KEY = "plongee_bestiary";
 
 /**
  * Catalogue complet des créatures marines de L'Odyssée par zone d'habitat.
@@ -165,20 +171,16 @@ const LOOT_TO_CREATURE = {
 };
 
 /**
- * Lit l'état persisté du bestiaire ({ [creatureId]: killCount }).
+ * Lit l'état persisté du bestiaire ({ [creatureId]: killCount }) pour le compte actif.
  * @returns {Record<string, number>}
  */
 export function loadBestiaryProgress() {
-  try {
-    const raw = localStorage.getItem(BESTIARY_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
+  const data = readAccountJson(BESTIARY_STORAGE_KEY, {});
+  return data && typeof data === "object" ? data : {};
 }
 
 /**
- * Enregistre la découverte / capture d'une créature dans le bestiaire.
+ * Enregistre la découverte / capture d'une créature dans le bestiaire du compte actif.
  * @param {string} creatureId - Identifiant de créature ou de loot.
  * @returns {boolean} true s'il s'agit de la toute première découverte de l'espèce.
  */
@@ -190,11 +192,8 @@ export function recordBestiaryDiscovery(creatureId) {
   const progress = loadBestiaryProgress();
   const isFirstDiscovery = !progress[resolvedId];
   progress[resolvedId] = (progress[resolvedId] || 0) + 1;
-  try {
-    localStorage.setItem(BESTIARY_STORAGE_KEY, JSON.stringify(progress));
-  } catch {
-    /* ignore */
-  }
+  writeAccountJson(BESTIARY_STORAGE_KEY, progress);
+  pushProgressToServer(BESTIARY_STORAGE_KEY, progress);
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("plongee-bestiary-updated"));
   }

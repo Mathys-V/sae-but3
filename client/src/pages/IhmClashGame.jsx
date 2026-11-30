@@ -17,6 +17,8 @@ import {
   useIhmKeyboardShortcuts,
 } from "../game/ihm";
 import { recordGameSession } from "../services/api";
+import Leaderboard from "../components/Leaderboard";
+import { recordPersonalBest } from "../utils/personalRecords";
 
 const TIMER_TOTAL_MS = 15000;
 
@@ -86,10 +88,16 @@ function awardMultiResult(myResult, totalTimeMs, earnCoins, addWinnings, token) 
   if (typeof awardCoins === "function") {
     awardCoins(myResult.coinsWon);
   }
+  const timeSeconds = Math.round(totalTimeMs / 1000);
+  recordPersonalBest("ihm-clash", {
+    score: myResult.score,
+    timeSeconds,
+    mode: "score_desc",
+  });
   void recordGameSession(token, {
     game: "L'Oeil Critique",
     score: myResult.score,
-    timeSeconds: Math.round(totalTimeMs / 1000),
+    timeSeconds,
     completed: true,
     status: "finished",
   });
@@ -126,6 +134,8 @@ export default function IhmClashGame() {
   const [multiPlayers, setMultiPlayers] = useState([]);
   const [multiRankings, setMultiRankings] = useState(null);
   const [showXRay, setShowXRay] = useState(true);
+  const [isNewRecord, setIsNewRecord] = useState(false);
+  const [leaderboardRefreshKey, setLeaderboardRefreshKey] = useState(0);
 
   // Filtre d'analyse pour la revue finale des 20 cas d'audit
   const [reviewFilter, setReviewFilter] = useState("all"); // "all" | "correct" | "incorrect"
@@ -195,12 +205,20 @@ export default function IhmClashGame() {
         awardCoins(coinsEarned);
       }
       const totalSeconds = Math.max(10, Math.round((Date.now() - sessionStartTimeRef.current) / 1000));
+      const { isNewRecord: achievedNewRecord } = recordPersonalBest("ihm-clash", {
+        score,
+        timeSeconds: totalSeconds,
+        mode: "score_desc",
+      });
+      setIsNewRecord(achievedNewRecord);
       void recordGameSession(token, {
         game: "L'Oeil Critique",
         score,
         timeSeconds: totalSeconds,
         completed: true,
         status: "finished",
+      }).then(() => {
+        setLeaderboardRefreshKey((k) => k + 1);
       });
     }
   }, [isGameOver, coinsEarned, earnCoins, addWinnings, score, token]);
@@ -212,6 +230,7 @@ export default function IhmClashGame() {
   const handleStartSolo = () => {
     playIhmSfx("click");
     hasRecordedRef.current = false;
+    setIsNewRecord(false);
     startSoloGame();
     sessionStartTimeRef.current = Date.now();
     setGameState("playing");
@@ -416,6 +435,13 @@ export default function IhmClashGame() {
                 )}
               </div>
             </div>
+
+            <Leaderboard
+              gameId="ihm-clash"
+              title="Classement Mondial — L'Œil Critique"
+              compact
+              refreshKey={leaderboardRefreshKey}
+            />
           </div>
         )}
 
@@ -597,6 +623,11 @@ export default function IhmClashGame() {
                 <h2 className="text-2xl font-bold text-amber-400 uppercase tracking-widest font-sans">
                   L'OEIL CRITIQUE TERMINÉ !
                 </h2>
+                {isNewRecord && !isReviewMode && (
+                  <div className="inline-block mt-2 px-3 py-1 rounded bg-emerald-950/90 border border-emerald-400 text-emerald-300 text-xs font-bold font-mono">
+                    🏆 NOUVEAU RECORD PERSONNEL !
+                  </div>
+                )}
                 <p className="text-xs text-gray-300 mt-1">
                   Félicitations, vous avez complété l'ensemble des 20 cas d'études ergonomiques de S3 !
                 </p>
@@ -638,6 +669,15 @@ export default function IhmClashGame() {
                 isReviewMode={isReviewMode}
                 onReviewMistakes={handleReviewMistakes}
               />
+
+              <div className="text-left">
+                <Leaderboard
+                  gameId="ihm-clash"
+                  title="Classement Mondial — L'Œil Critique"
+                  compact
+                  refreshKey={leaderboardRefreshKey}
+                />
+              </div>
 
               <EndNavButtons
                 onRestart={() => {

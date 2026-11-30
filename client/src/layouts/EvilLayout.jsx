@@ -3,6 +3,12 @@ import { Outlet, Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { useEconomyStore } from "../game/casino/economyStore";
 import { useKeybindingsStore } from "../store/keybindingsStore";
+import { useIhmStore } from "../game/ihm/store/ihmStore";
+import { resetStatsToDefaults } from "../game/plongee/entities/stats";
+import {
+  clearLegacyGlobalGameKeys,
+  syncAllProgressFromServer,
+} from "../utils/accountStorage";
 import rouletteBackground from "../assets/backgrounds/roulettebg.png";
 import flamingoBackground from "../assets/backgrounds/flamingobg.png";
 import tableBackground from "../assets/backgrounds/tablebg.png";
@@ -66,18 +72,31 @@ function EvilLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const isDiving = location.pathname.includes("/plongee");
-  const { user, token, role, isGuest, avatar, logout } = useAuthStore();
-  const { coins } = useEconomyStore();
+  const { user, userId, token, role, isGuest, guestSessionId, avatar, logout } = useAuthStore();
+  const { coins, reloadForCurrentAccount } = useEconomyStore();
   const syncKeybindingsFromServer = useKeybindingsStore((s) => s.syncFromServer);
 
+  // Isolation complète par compte : reset des états en mémoire + hydratation BDD si connecté
   useEffect(() => {
+    clearLegacyGlobalGameKeys();
+    resetStatsToDefaults();
+    reloadForCurrentAccount();
+    useIhmStore.getState().resetGame();
+
     if (token && !isGuest) {
       void syncKeybindingsFromServer(token);
+      void syncAllProgressFromServer().then((synced) => {
+        if (synced) {
+          reloadForCurrentAccount();
+        }
+      });
     }
-  }, [token, isGuest, syncKeybindingsFromServer]);
+  }, [userId, token, isGuest, guestSessionId, syncKeybindingsFromServer, reloadForCurrentAccount]);
 
   const handleLogout = () => {
+    resetStatsToDefaults();
     logout();
+    reloadForCurrentAccount();
     navigate("/connexionMCJV");
   };
 
