@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { LayoutGroup, motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { ressourcesBUT } from "../data/ressources.js";
-import cadenas from "../assets/icons/cadenas.png";
 import { fetchAchievements } from "../services/api.js";
 import { useAuthStore } from "../store/authStore.js";
 import "./SuccessPage.css";
@@ -70,11 +69,10 @@ function TrophyCard({
 
 function SuccessPage() {
   const [foundDucks, setFoundDucks] = useState(readFoundDucks);
-  const [skillsRevealed, setSkillsRevealed] = useState(false);
   const [achievements, setAchievements] = useState([]);
   const [achievementsError, setAchievementsError] = useState("");
   const [selectedAchievementId, setSelectedAchievementId] = useState(null);
-  const [detailIconUnavailable, setDetailIconUnavailable] = useState(false);
+  const [failedDetailIconId, setFailedDetailIconId] = useState(null);
   const token = useAuthStore((state) => state.token);
   const developedCourses = useMemo(
     () =>
@@ -118,13 +116,12 @@ function SuccessPage() {
     };
   }, [token]);
 
-  useEffect(() => {
-    setDetailIconUnavailable(false);
-  }, [selectedAchievementId]);
-
   const selectedAchievement = achievements.find(
     (achievement) => achievement.achievement_id === selectedAchievementId,
   );
+  const detailIconUnavailable =
+    selectedAchievementId !== null &&
+    failedDetailIconId === selectedAchievementId;
   const getCourseAchievements = (course) =>
     achievements.filter((achievement) =>
       course.path === "/casino"
@@ -247,7 +244,9 @@ function SuccessPage() {
                   <img
                     src={selectedAchievement.icon_url}
                     alt=""
-                    onError={() => setDetailIconUnavailable(true)}
+                    onError={() =>
+                      setFailedDetailIconId(selectedAchievement.achievement_id)
+                    }
                   />
                 )}
                 {(!selectedAchievement.icon_url || detailIconUnavailable) && (
