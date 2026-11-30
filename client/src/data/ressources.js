@@ -1,5 +1,6 @@
 // Liste complète des ressources du BUT Informatique (Parcours A)
 // 1 ressource = 1 mini-jeu potentiel
+
 export const ressourcesBUT = {
   BUT1: [
     // Semestre 1
@@ -12,7 +13,14 @@ export const ressourcesBUT = {
     },
     { id: "R1.04", nom: "Introduction aux systèmes d'exploitation", sem: 1 },
     { id: "R1.05", nom: "Introduction aux bases de données et SQL", sem: 1 },
-    { id: "R1.06", nom: "Mathématiques discrètes", sem: 1 , path: "/evil/jeux/casino"},
+    {
+      id: "R1.06",
+      nom: "Mathématiques discrètes",
+      sem: 1,
+      path: "/casino",
+      bgImage: "/assets/casino/casinobg.jpg",
+      tag: "Casino des probas",
+    },
     { id: "R1.07", nom: "Outils mathématiques fondamentaux", sem: 1 },
     { id: "R1.08", nom: "Introduction à la gestion des organisations", sem: 1 },
     {
@@ -40,7 +48,14 @@ export const ressourcesBUT = {
   ],
   BUT2: [
     // Semestre 3
-    { id: "R3.01", nom: "Développement web", sem: 3 },
+    {
+      id: "R3.01",
+      nom: "Développement Web",
+      sem: 3,
+      path: "/evil/jeux/ihm-clash",
+      bgImage: "/assets/ui/fonds_site/atelier_architecte_ihm.png",
+      tag: "L'Oeil Critique",
+    },
     { id: "R3.02", nom: "Développement efficace", sem: 3 },
     { id: "R3.03", nom: "Analyse", sem: 3 },
     { id: "R3.04", nom: "Qualité de développement", sem: 3 },
@@ -75,7 +90,14 @@ export const ressourcesBUT = {
     { id: "R5.03", nom: "Politique de communication", sem: 5 },
     { id: "R5.A.04", nom: "Qualité algorithmique", sem: 5 },
     { id: "R5.A.05", nom: "Programmation avancée", sem: 5 },
-    { id: "R5.A.06", nom: "Programmation multimédia", sem: 5 },
+    {
+      id: "R5.A.06",
+      nom: "Programmation multimédia",
+      sem: 5,
+      path: "/evil/jeux/plongee",
+      bgImage: "/assets/plongee/env/backgrounds/surface_ocean_jour.png",
+      tag: "L'Odyssée",
+    },
     { id: "R5.A.07", nom: "Automatisation (CI/CD, DevOps)", sem: 5 },
     { id: "R5.A.08", nom: "Qualité de développement", sem: 5 },
     { id: "R5.A.09", nom: "Virtualisation avancée et Cloud", sem: 5 },

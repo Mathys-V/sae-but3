@@ -4,9 +4,12 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "predev": "node scripts/patch-kaplay.js",
     "dev": "vite",
+    "prebuild": "node scripts/patch-kaplay.js",
     "build": "vite build",
     "lint": "eslint .",
+    "test": "node --test",
     "preview": "vite preview",
     "postinstall": "node scripts/patch-kaplay.js"
   },

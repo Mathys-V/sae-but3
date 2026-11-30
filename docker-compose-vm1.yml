@@ -10,8 +10,15 @@ services:
     environment:
       DATABASE_URL: postgresql://evil_user:evil_password@db:5432/evil_mescours_db
       JWT_SECRET_KEY: evil-mescours-jwt-super-secret-key-at-least-32-chars-long!
+<<<<<<< HEAD:docker-compose-vm1.yml
     expose:
       - "8000"
+=======
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+>>>>>>> origin/develop:docker-compose.yml
     networks:
       - evil_network
 
