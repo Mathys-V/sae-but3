@@ -37,6 +37,8 @@ function spawnShipwreckDebris(k, x, y, spriteName, scaleVal, angleDeg) {
     k.z(2),
     "solid",
     "obstacle-debris",
+    "indestructible",
+    { lastIndestructibleAt: -10 },
   ]);
 }
 
@@ -52,7 +54,8 @@ function spawnHazardObstacle(k, x, y, spriteName, damage, label) {
     k.area({ scale: 0.66 }),
     k.z(4),
     "hazard",
-    { damage, hazardLabel: label },
+    "indestructible",
+    { damage, hazardLabel: label, lastIndestructibleAt: -10 },
   ]);
 
   const baseY = y;
@@ -149,6 +152,8 @@ function spawnAirGeyser(k, player, x, y) {
     k.area({ shape: new k.Rect(k.vec2(0, -42), 54, 96) }),
     k.z(4),
     "air-geyser",
+    "indestructible",
+    { lastIndestructibleAt: -10 },
   ]);
 
   // Deux colonnes empilées de bulles animées au-dessus de l'évent

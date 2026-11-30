@@ -58,20 +58,29 @@ function buildLegacyBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2End, o
 function buildDistinctZoneBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2End, oceanDepth) {
   const halfW = -oceanWidth / 2;
 
-  // --- ZONE 1 (0 -> 3 000 m) : RÉCIFS ENSOLEILLÉS (Ansimuz Underwater Fantasy) ---
+  // --- ZONE 1 (0 -> 3 000 m) : EAU CONTINUE SANS COUTURE + RÉCIF EN BAS DE ZONE ---
+  // Dégradé vertical unique partant exactement de la couleur de l'eau de surface (0 ligne interne)
   k.add([
-    k.rect(oceanWidth, zone1End),
+    k.sprite("zone1-water-grad", { width: oceanWidth, height: zone1End }),
     k.pos(halfW, waterLevel),
-    k.color(58, 126, 190),
     k.z(-100),
   ]);
 
+  // Rayons de soleil doux inclinés dans le haut de la Zone 1 (tuilés en X uniquement)
   k.add([
-    k.sprite("bg-zone1-far", { width: oceanWidth / 3, height: zone1End / 3, tiled: true }),
+    k.sprite("zone1-sunrays", { width: oceanWidth / 3, height: 360, tiled: true }),
     k.scale(3),
     k.pos(halfW, waterLevel),
-    k.opacity(0.78),
-    k.z(-99),
+    k.z(-98),
+  ]);
+
+  // Récif lointain affiché UNE SEULE FOIS en bas de Zone 1 (fondu doux en haut, jamais répété en Y)
+  k.add([
+    k.sprite("bg-zone1-far-soft", { width: oceanWidth / 3, height: 192, tiled: true }),
+    k.scale(3),
+    k.pos(halfW, zone1End - 720),
+    k.opacity(0.85),
+    k.z(-97),
   ]);
 
   k.add([
@@ -79,7 +88,7 @@ function buildDistinctZoneBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2
     k.scale(3),
     k.pos(halfW, zone1End - 576),
     k.opacity(0.85),
-    k.z(-98),
+    k.z(-96),
   ]);
 
   k.add([
@@ -87,14 +96,7 @@ function buildDistinctZoneBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2
     k.scale(3),
     k.pos(halfW, zone1End - 576),
     k.opacity(0.9),
-    k.z(-97),
-  ]);
-
-  // Dégradé fluide Surface -> Zone 1 (raccord exact avec la teinte d'eau de surface_ocean_jour.png)
-  k.add([
-    k.sprite("trans-surface-z1", { width: oceanWidth, height: 520, tiled: true }),
-    k.pos(halfW, waterLevel),
-    k.z(-92),
+    k.z(-95),
   ]);
 
   // --- ZONE 2 (3 000 -> 7 000 m) : CAVERNES & CITÉS CORALLIENNES ---
@@ -129,38 +131,32 @@ function buildDistinctZoneBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2
     k.z(-94),
   ]);
 
-  // --- ZONE 3 (7 000 -> 12 000 m) : ABYSSES, GROTTES SOMBRES & ÉPAVE DU LÉVIATHAN ---
+  // --- ZONE 3 (7 000 -> 12 000 m) : ABYSSES CONTINUES & GROTTE SANS COUTURE ---
   const zone3Height = oceanDepth - zone2End;
   k.add([
-    k.rect(oceanWidth, zone3Height),
+    k.sprite("zone3-abyss-grad", { width: oceanWidth, height: zone3Height }),
     k.pos(halfW, zone2End),
-    k.color(4, 10, 24),
     k.z(-100),
   ]);
 
-  // Partie haute de la Zone 3 : grotte abyssale bleue sombre
+  // Grotte abyssale sans couture verticale sur toute la Zone 3 (fini le bateau échoué répété)
   k.add([
-    k.sprite("bg-zone3-cave", { width: oceanWidth / 3, height: 900, tiled: true }),
+    k.sprite("bg-zone3-cave-seamless", {
+      width: oceanWidth / 3,
+      height: zone3Height / 3,
+      tiled: true,
+    }),
     k.scale(3),
     k.pos(halfW, zone2End),
-    k.opacity(0.72),
+    k.opacity(0.68),
     k.z(-99),
-  ]);
-
-  // Partie basse de la Zone 3 (antre du Boss) : épave de galion & silhouette de requin
-  k.add([
-    k.sprite("bg-zone3", { width: oceanWidth / 3, height: 800, tiled: true }),
-    k.scale(3),
-    k.pos(halfW, zone2End + 2600),
-    k.opacity(0.75),
-    k.z(-98),
   ]);
 
   k.add([
     k.rect(oceanWidth, zone3Height),
     k.pos(halfW, zone2End),
     k.color(3, 8, 22),
-    k.opacity(0.56),
+    k.opacity(0.42),
     k.z(-94),
   ]);
 
@@ -168,7 +164,6 @@ function buildDistinctZoneBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2
   const fadeBands = [
     { sprite: "trans-z1-z2", y: zone1End - 380, h: 760 },
     { sprite: "trans-z2-z3", y: zone2End - 420, h: 840 },
-    { sprite: "trans-z3-wreck", y: zone2End + 2280, h: 640 },
   ];
   for (const band of fadeBands) {
     k.add([

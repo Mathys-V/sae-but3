@@ -153,8 +153,8 @@ function createLowAirAlertOverlay(k) {
  */
 export function setupAtmosphereFX(k, player) {
   const bannerBg = k.add([
-    k.rect(580, 74, { radius: 4 }),
-    k.pos(k.width() / 2, 112),
+    k.rect(680, 88, { radius: 4 }),
+    k.pos(k.width() / 2, 185),
     k.anchor("center"),
     k.color(8, 16, 30),
     k.outline(3, k.rgb(56, 189, 248)),
@@ -164,8 +164,8 @@ export function setupAtmosphereFX(k, player) {
   ]);
 
   const bannerTitle = k.add([
-    k.text("", { size: 20, font: "Silkscreen" }),
-    k.pos(k.width() / 2, 99),
+    k.text("", { size: 24, font: "Silkscreen" }),
+    k.pos(k.width() / 2, 169),
     k.anchor("center"),
     k.color(56, 189, 248),
     k.fixed(),
@@ -174,8 +174,8 @@ export function setupAtmosphereFX(k, player) {
   ]);
 
   const bannerSub = k.add([
-    k.text("", { size: 13, font: "Silkscreen" }),
-    k.pos(k.width() / 2, 127),
+    k.text("", { size: 15, font: "Silkscreen" }),
+    k.pos(k.width() / 2, 204),
     k.anchor("center"),
     k.color(226, 232, 240),
     k.fixed(),

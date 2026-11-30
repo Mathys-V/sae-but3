@@ -56,17 +56,17 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
 
   // Environnements (3 zones distinctes + transitions fluides + assets legacy de secours)
   k.loadSprite("bg-surface", "/assets/plongee/env/backgrounds/surface_ocean_jour.png");
-  k.loadSprite("bg-zone1-far", "/assets/plongee/env/backgrounds/zone1_far.png");
+  k.loadSprite("bg-zone1-far-soft", "/assets/plongee/env/backgrounds/zone1_far_soft.png");
   k.loadSprite("bg-zone1-sand", "/assets/plongee/env/backgrounds/zone1_sand.png");
   k.loadSprite("bg-zone1-reef", "/assets/plongee/env/backgrounds/zone1_reef.png");
   k.loadSprite("bg-zone2", "/assets/plongee/env/backgrounds/background_profondeur2.png");
   k.loadSprite("midground-zone2", "/assets/plongee/env/backgrounds/midground_profondeur2.png");
-  k.loadSprite("bg-zone3", "/assets/plongee/env/backgrounds/orig_profondeur3.png");
-  k.loadSprite("bg-zone3-cave", "/assets/plongee/env/backgrounds/zone3_bluecave_cc0.png");
-  k.loadSprite("trans-surface-z1", "/assets/plongee/env/transitions/trans_surface_z1.png");
+  k.loadSprite("bg-zone3-cave-seamless", "/assets/plongee/env/backgrounds/zone3_cave_seamless.png");
+  k.loadSprite("zone1-water-grad", "/assets/plongee/env/transitions/zone1_water_gradient.png");
+  k.loadSprite("zone1-sunrays", "/assets/plongee/env/transitions/zone1_sunrays.png");
+  k.loadSprite("zone3-abyss-grad", "/assets/plongee/env/transitions/zone3_abyss_gradient.png");
   k.loadSprite("trans-z1-z2", "/assets/plongee/env/transitions/trans_z1_z2.png");
   k.loadSprite("trans-z2-z3", "/assets/plongee/env/transitions/trans_z2_z3.png");
-  k.loadSprite("trans-z3-wreck", "/assets/plongee/env/transitions/trans_z3_wreck.png");
   k.loadSprite("abyss-light-mask", "/assets/plongee/ui/abyss_light_mask.png");
 
   // Musiques adaptatives & Effets sonores (100 % libres de droit CC0)

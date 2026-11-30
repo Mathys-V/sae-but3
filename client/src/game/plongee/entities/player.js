@@ -338,11 +338,36 @@ export function setupPlayer(k, startX, startY) {
     updateMovementAnimation();
   };
 
+  const handleIndestructibleHit = (target) => {
+    if (!target?.exists?.()) return;
+    const now = k.time();
+    if (now - (target.lastIndestructibleAt ?? -10) < 0.6) return;
+    target.lastIndestructibleAt = now;
+    playDiveSfx(k, "sfx-crate-hit", 0.42);
+    spawnFloatingText(k, target.pos, "INDESTRUCTIBLE", [203, 213, 225]);
+    const spark = k.add([
+      k.circle(6),
+      k.pos(target.pos.add(k.rand(-10, 10), k.rand(-10, 10))),
+      k.anchor("center"),
+      k.color(226, 232, 240),
+      k.opacity(0.9),
+      k.z(62),
+    ]);
+    spark.onUpdate(() => {
+      spark.opacity -= 5.5 * k.dt();
+      if (spark.opacity <= 0) k.destroy(spark);
+    });
+  };
+
   // Fonctions d'assistance pour le combat de mêlée (réduction de la complexité cognitive Sonar S3776)
   const applyDamageToTarget = (target) => {
     const dmg = stats.damage || 15;
     if (typeof target.hitByHarpoon === "function") {
       target.hitByHarpoon(dmg);
+      return;
+    }
+    if (target.is("indestructible")) {
+      handleIndestructibleHit(target);
       return;
     }
     if (!target.hurt) return;
@@ -411,7 +436,9 @@ export function setupPlayer(k, startX, startY) {
     const hitTarget = (target) => {
       if (!target || hitTargets.has(target)) return;
       hitTargets.add(target);
-      playDiveSfx(k, "sfx-hit", 0.75);
+      if (!target.is("indestructible")) {
+        playDiveSfx(k, "sfx-hit", 0.75);
+      }
       applyDamageToTarget(target);
     };
 
@@ -419,9 +446,15 @@ export function setupPlayer(k, startX, startY) {
     harpoonHitbox.onCollide("npc", hitTarget);
     harpoonHitbox.onCollide("breakable", hitTarget);
     harpoonHitbox.onCollide("treasure-chest", hitTarget);
+    harpoonHitbox.onCollide("indestructible", hitTarget);
     harpoonHitbox.onCollide("enemy-projectile", destroyEnemyProjectile);
 
-    hitNearbyTargets(["enemy", "npc", "breakable", "treasure-chest"], hitCenter, 38, hitTarget);
+    hitNearbyTargets(
+      ["enemy", "npc", "breakable", "treasure-chest", "indestructible"],
+      hitCenter,
+      38,
+      hitTarget,
+    );
 
     k.wait(0.2, () => {
       if (harpoonHitbox.exists()) {
