@@ -30,7 +30,7 @@ const GAME_STEPS = [
 const CONTROLS = [
   { key: "Z Q S D", label: "Nager / Bouger", color: "text-cyan-300" },
   { key: "Clic Gauche", label: "Harpon / Caisses", color: "text-amber-300" },
-  { key: "Espace / Shift", label: "Dash (5s)", color: "text-sky-300" },
+  { key: "Espace / Shift", label: "Dash (10s)", color: "text-sky-300" },
   { key: "Touche E / B", label: "Tonneau / Boutique", color: "text-emerald-300" },
 ];
 

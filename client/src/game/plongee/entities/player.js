@@ -42,8 +42,8 @@ export function setupPlayer(k, startX, startY) {
   let isDying = false;
   let currentAnim = initialIsUnderwater ? "idle" : "idle-boat";
 
-  // Dash sous-marin (cooldown strict de 5 secondes)
-  const DASH_COOLDOWN = 5;
+  // Dash sous-marin (cooldown strict de 10 secondes)
+  const DASH_COOLDOWN = 10;
   const DASH_DURATION = 0.22;
   const DASH_SPEED_MULT = 2.6;
   let dashTimer = 0;

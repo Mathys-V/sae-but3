@@ -58,12 +58,20 @@ function buildLegacyBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2End, o
 function buildDistinctZoneBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2End, oceanDepth) {
   const halfW = -oceanWidth / 2;
 
-  // --- ZONE 1 (0 -> 3 000 m) : EAU CONTINUE SANS COUTURE + RÉCIF EN BAS DE ZONE ---
-  // Dégradé vertical unique partant exactement de la couleur de l'eau de surface (0 ligne interne)
+  // --- ZONE 1 (0 -> 3 000 m) : PARALLAXE MULTI-COUCHES STYLE TERRARIA + LIGNE D'EAU ---
+  // Dégradé vertical continu de l'eau (0 couture horizontale)
   k.add([
     k.sprite("zone1-water-grad", { width: oceanWidth, height: zone1End }),
     k.pos(halfW, waterLevel),
     k.z(-100),
+  ]);
+
+  // Ligne de flottaison / vaguelettes pixel art à cheval sur y = 0 pour une transition naturelle
+  k.add([
+    k.sprite("surface-waterline", { width: oceanWidth / 2, height: 44, tiled: true }),
+    k.scale(2),
+    k.pos(halfW, waterLevel - 16),
+    k.z(5),
   ]);
 
   // Rayons de soleil doux inclinés dans le haut de la Zone 1 (tuilés en X uniquement)
@@ -74,30 +82,43 @@ function buildDistinctZoneBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2
     k.z(-98),
   ]);
 
-  // Récif lointain affiché UNE SEULE FOIS en bas de Zone 1 (fondu doux en haut, jamais répété en Y)
-  k.add([
-    k.sprite("bg-zone1-far-soft", { width: oceanWidth / 3, height: 192, tiled: true }),
-    k.scale(3),
-    k.pos(halfW, zone1End - 720),
-    k.opacity(0.85),
-    k.z(-97),
-  ]);
+  // Couches de parallaxe horizontale (largeur élargie pour ne jamais exposer de bord)
+  const parallaxWidth = oceanWidth + 6000;
+  const parallaxBaseX = -parallaxWidth / 2;
+  const parallaxLayers = [];
 
-  k.add([
-    k.sprite("bg-zone1-sand", { width: oceanWidth / 3, height: 192, tiled: true }),
-    k.scale(3),
-    k.pos(halfW, zone1End - 576),
-    k.opacity(0.85),
-    k.z(-96),
-  ]);
+  const addParallaxBand = (sprite, yPos, spriteH, scaleVal, zIdx, opacityVal, factor) => {
+    const obj = k.add([
+      k.sprite(sprite, { width: parallaxWidth / scaleVal, height: spriteH, tiled: true }),
+      k.scale(scaleVal),
+      k.pos(parallaxBaseX, yPos),
+      k.opacity(opacityVal),
+      k.z(zIdx),
+    ]);
+    parallaxLayers.push({ obj, factor });
+  };
 
-  k.add([
-    k.sprite("bg-zone1-reef", { width: oceanWidth / 3, height: 192, tiled: true }),
-    k.scale(3),
-    k.pos(halfW, zone1End - 576),
-    k.opacity(0.9),
-    k.z(-95),
-  ]);
+  // Plan 1 (lointain) : montagnes/crêtes sous-marines & bancs de poissons dans la brume
+  addParallaxBand("zone1-parallax-far", 220, 360, 3, -99, 0.72, 0.18);
+  addParallaxBand("zone1-parallax-far", 1320, 360, 3, -99, 0.65, 0.18);
+
+  // Plan 2 (intermédiaire) : forêts de kelp / algues géantes & reliefs moyens
+  addParallaxBand("zone1-parallax-mid", 560, 420, 3, -97, 0.78, 0.34);
+  addParallaxBand("zone1-parallax-mid", 1620, 420, 3, -97, 0.78, 0.34);
+
+  // Plan 3 (proche d'arrière-plan) : récifs & statues englouties Ansimuz en bas de Zone 1
+  addParallaxBand("bg-zone1-far-soft", zone1End - 720, 192, 3, -96, 0.85, 0.12);
+  addParallaxBand("bg-zone1-sand", zone1End - 576, 192, 3, -95, 0.85, 0.08);
+  addParallaxBand("bg-zone1-reef", zone1End - 576, 192, 3, -95, 0.9, 0.08);
+
+  // Mise à jour douce de la parallaxe selon la caméra X (effet Terraria)
+  k.onUpdate(() => {
+    const cam = k.camPos?.();
+    if (!cam || !Number.isFinite(cam.x)) return;
+    for (const layer of parallaxLayers) {
+      layer.obj.pos.x = parallaxBaseX + cam.x * layer.factor;
+    }
+  });
 
   // --- ZONE 2 (3 000 -> 7 000 m) : CAVERNES & CITÉS CORALLIENNES ---
   const zone2Height = zone2End - zone1End;

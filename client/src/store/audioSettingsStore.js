@@ -3,8 +3,8 @@ import { create } from "zustand";
 const STORAGE_KEY = "evil_mescours_audio_settings";
 
 const DEFAULT_SETTINGS = {
-  volumeMaster: 80,
-  volumeSFX: 100,
+  volumeMaster: 65,
+  volumeSFX: 85,
   musicEnabled: true,
   sfxEnabled: true,
   muted: false,

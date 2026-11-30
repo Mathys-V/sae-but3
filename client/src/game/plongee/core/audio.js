@@ -21,8 +21,8 @@ export function sanitizeKaplayText(text) {
  * @param {string} soundName - Clé du son chargé dans Kaplay.
  * @param {number} [baseScale=0.75] - Volume nominal (0..1) avant application des réglages utilisateur.
  */
-export function playDiveSfx(k, soundName, baseScale = 0.75) {
-  const vol = getEffectiveSfxVolume(baseScale);
+export function playDiveSfx(k, soundName, baseScale = 0.55) {
+  const vol = getEffectiveSfxVolume(baseScale * 0.72);
   if (!soundName || vol <= 0) return;
   try {
     k.play(soundName, { volume: vol });
@@ -32,10 +32,10 @@ export function playDiveSfx(k, soundName, baseScale = 0.75) {
 }
 
 const TRACK_CONFIG = {
-  "bgm-zone1": { baseScale: 0.42 },
-  "bgm-dive": { baseScale: 0.5 },
-  "bgm-zone3": { baseScale: 0.52 },
-  "bgm-boss": { baseScale: 0.36 },
+  "bgm-zone1": { baseScale: 0.28 },
+  "bgm-dive": { baseScale: 0.34 },
+  "bgm-zone3": { baseScale: 0.35 },
+  "bgm-boss": { baseScale: 0.24 },
 };
 
 function resolveDesiredTrack(playerY) {

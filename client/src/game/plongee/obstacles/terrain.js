@@ -20,9 +20,11 @@ export function setupTerrain(k, waterLevel, oceanDepth) {
   const WALL_THICKNESS = 400;
   const WALL_TOP = -3000; // jusqu'où le mur monte dans le ciel (< -1296)
 
-  // Chaîne
+  // Chaîne (haute visibilité sur toutes les zones, y compris dans les abysses)
   const CHAIN_WIDTH = 16;
+  const CHAIN_SCALE = 1.85;
   const CHAIN_Y_OFFSET = -8;
+  const BEACON_SPACING = 450;
 
   // Le sol invisible
   const FLOOR_RAISE = 90; // px dont on remonte le sol invisible (+ = plus haut)
@@ -35,17 +37,49 @@ export function setupTerrain(k, waterLevel, oceanDepth) {
   const buildBorder = (x, side) => {
     // side : -1 = gauche, +1 = droite
 
-    // 1. Chaîne (centrée sur x)
+    // 1. Chaîne haute visibilité centrée sur x (devant le fond, teinte métal clair)
     k.add([
       k.sprite("chain", {
         width: CHAIN_WIDTH,
-        height: oceanDepth,
+        height: oceanDepth / CHAIN_SCALE,
         tiled: true,
       }),
+      k.scale(CHAIN_SCALE),
+      k.color(205, 224, 242),
       k.pos(x, waterLevel + BUOY_Y_OFFSET + CHAIN_Y_OFFSET),
       k.anchor("top"),
-      k.z(-50),
+      k.z(8),
     ]);
+
+    // 1b. Balises lumineuses de limite de map espacées régulièrement le long de la chaîne
+    const beacons = [];
+    for (let by = 320; by < oceanDepth - 180; by += BEACON_SPACING) {
+      const glow = k.add([
+        k.circle(22),
+        k.pos(x, by),
+        k.anchor("center"),
+        k.color(251, 146, 60),
+        k.opacity(0.24),
+        k.z(8),
+      ]);
+      const lamp = k.add([
+        k.rect(14, 18, { radius: 3 }),
+        k.pos(x, by),
+        k.anchor("center"),
+        k.color(254, 215, 170),
+        k.outline(2, k.rgb(220, 38, 38)),
+        k.z(9),
+      ]);
+      beacons.push({ glow, lamp, phase: by * 0.01 });
+    }
+    k.onUpdate(() => {
+      const t = k.time() * 3.2;
+      for (const b of beacons) {
+        const pulse = 0.65 + 0.35 * Math.sin(t + b.phase);
+        b.glow.opacity = 0.28 * pulse;
+        b.lamp.opacity = 0.78 + 0.22 * pulse;
+      }
+    });
 
     // 2. Bouée (visuel seul, sans area)
     k.add([
@@ -130,33 +164,40 @@ function setupSeabed(k, oceanDepth) {
 
   const left = -SEABED_WIDTH / 2;
 
-  // 1. Fond sombre de secours (au cas où une texture ne couvre pas tout)
+  // 1. Fond rocheux abyssal opaque sous la carte (raccord exact avec seabed_depth_fade.png)
   k.add([
     k.rect(SEABED_WIDTH, UNDER_DEPTH),
     k.pos(left, oceanDepth),
-    k.color(10, 10, 15),
+    k.color(6, 10, 16),
     k.z(-50),
   ]);
 
-  // 2. Sous la map : sous-map1 répétée vers le bas
-  const UNDER1_H = 39; // hauteur réelle du PNG sous-map1
+  // 2. Sous-sol rocheux en quinconce (alterne rock-under1 & rock-under2 avec décalage X pour casser la grille)
+  const UNDER_H = 39;
+  const UNDER_ROW_H = UNDER_H * SCALE;
+  const VISIBLE_UNDER_ROWS = 4;
 
-  for (
-    let y = oceanDepth;
-    y < oceanDepth + UNDER_DEPTH;
-    y += UNDER1_H * SCALE
-  ) {
+  for (let rowIdx = 0; rowIdx < VISIBLE_UNDER_ROWS; rowIdx++) {
+    const spriteName = rowIdx % 2 === 0 ? "rock-under1" : "rock-under2";
+    const xShift = (rowIdx % 2) * 92 + (rowIdx % 3) * 43;
     k.add([
-      k.sprite("rock-under1", {
-        width: SEABED_WIDTH / SCALE,
-        height: UNDER1_H,
+      k.sprite(spriteName, {
+        width: (SEABED_WIDTH + 400) / SCALE,
+        height: UNDER_H,
         tiled: true,
       }),
       k.scale(SCALE),
-      k.pos(left, y),
+      k.pos(left - xShift, oceanDepth + rowIdx * UNDER_ROW_H),
       k.z(-49),
     ]);
   }
+
+  // 2b. Dégradé d'enfouissement vers les ténèbres (efface toute ligne de répétition sous la 1re couche)
+  k.add([
+    k.sprite("seabed-depth-fade", { width: SEABED_WIDTH, height: 260 }),
+    k.pos(left, oceanDepth - 6),
+    k.z(-48.5),
+  ]);
 
   // 3. Bordure : rochers posés sur la ligne du fond, choisis au hasard
   //    Générateur avec graine fixe -> même fond chez tous les joueurs (multi)

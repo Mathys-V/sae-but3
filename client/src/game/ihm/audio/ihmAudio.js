@@ -21,7 +21,7 @@ let bgmWanted = false;
 
 function syncBgmVolume() {
   if (!bgmAudio) return;
-  const vol = getEffectiveMusicVolume(0.28);
+  const vol = getEffectiveMusicVolume(0.2);
   bgmAudio.volume = vol;
   if (vol <= 0 && !bgmAudio.paused) {
     bgmAudio.pause();
@@ -50,7 +50,7 @@ export function startIhmBgm() {
     bgmAudio.loop = true;
   }
 
-  const vol = getEffectiveMusicVolume(0.28);
+  const vol = getEffectiveMusicVolume(0.2);
   bgmAudio.volume = vol;
   if (vol > 0) {
     bgmAudio.play().catch(() => {
@@ -83,7 +83,7 @@ export function playIhmSfx(name) {
   const src = SFX_MAP[name];
   if (!src) return;
 
-  const vol = getEffectiveSfxVolume(0.55);
+  const vol = getEffectiveSfxVolume(0.4);
   if (vol <= 0) return;
 
   try {
