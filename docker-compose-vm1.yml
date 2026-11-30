@@ -9,9 +9,19 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://evil_user:evil_password@db:5432/evil_mescours_db
+<<<<<<< HEAD
       JWT_SECRET_KEY: evil-mescours-jwt-super-secret-key-at-least-32-chars-long!
     expose:
       - "8000"
+=======
+      JWT_SECRET_KEY: evil-mescours-jwt-super-secret-key-at-least-32-chars-long
+    expose:
+      - "8000"
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+>>>>>>> 3fe362a673795fff942e187f4d825cbe50dd85eb
     networks:
       - evil_network
 
