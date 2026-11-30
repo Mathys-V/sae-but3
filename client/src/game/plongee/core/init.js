@@ -70,7 +70,8 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
   k.loadSprite("zone3-abyss-grad", "/assets/plongee/env/transitions/zone3_abyss_gradient.png");
   k.loadSprite("trans-z1-z2", "/assets/plongee/env/transitions/trans_z1_z2.png");
   k.loadSprite("trans-z2-z3", "/assets/plongee/env/transitions/trans_z2_z3.png");
-  k.loadSprite("seabed-depth-fade", "/assets/plongee/env/transitions/seabed_depth_fade.png");
+  k.loadSprite("seabed-subsoil", "/assets/plongee/env/transitions/seabed_subsoil.png");
+  k.loadSprite("cliff-border", "/assets/plongee/env/transitions/cliff_border.png");
   k.loadSprite("abyss-light-mask", "/assets/plongee/ui/abyss_light_mask.png");
 
   // Musiques adaptatives & Effets sonores (100 % libres de droit CC0)
@@ -111,6 +112,7 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
     ["mine-big", "/assets/plongee/enemies/monsters/mine-big.png"],
     ["bouee", "/assets/plongee/items/bouee_de_mer.png"],
     ["chain", "/assets/plongee/items/chain.png"],
+    ["chain-heavy", "/assets/plongee/items/chain_heavy.png"],
     ["rock-fond1", "/assets/plongee/items/rocher-fond1.png"],
     ["rock-fond2", "/assets/plongee/items/rocher-fond2.png"],
     ["rock-fond3", "/assets/plongee/items/rocher-fond3.png"],
@@ -269,9 +271,28 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
     const MIN_X = -PLAYABLE_WIDTH / 2 + MARGIN;
     const MAX_X = PLAYABLE_WIDTH / 2 - MARGIN;
     const MAX_Y = OCEAN_DEPTH - FLOOR_RAISE - MARGIN; // au-dessus du sol invisible
+    let lastBorderNoticeAt = -10;
 
     k.onUpdate(() => {
       musicController.update(localPlayer.pos.y);
+      if (localPlayer.pos.y > 40 && (localPlayer.pos.x <= MIN_X + 2 || localPlayer.pos.x >= MAX_X - 2)) {
+        const now = k.time();
+        if (now - lastBorderNoticeAt > 3.5) {
+          lastBorderNoticeAt = now;
+          const bubble = k.add([
+            k.circle(5),
+            k.pos(localPlayer.pos.add(k.rand(-12, 12), k.rand(-12, 12))),
+            k.color(165, 243, 252),
+            k.opacity(0.8),
+            k.z(35),
+          ]);
+          bubble.onUpdate(() => {
+            bubble.pos.y -= 42 * k.dt();
+            bubble.opacity -= 2.0 * k.dt();
+            if (bubble.opacity <= 0) k.destroy(bubble);
+          });
+        }
+      }
       localPlayer.pos.x = k.clamp(localPlayer.pos.x, MIN_X, MAX_X);
       if (localPlayer.pos.y > MAX_Y) {
         localPlayer.pos.y = MAX_Y;
