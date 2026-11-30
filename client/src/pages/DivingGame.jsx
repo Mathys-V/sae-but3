@@ -58,7 +58,7 @@ function DivingGame({
 } = {}) {
   const { token } = useAuthStore();
   const bindings = useKeybindingsStore((s) => s.bindings);
-  const toggleMuted = useAudioSettingsStore((s) => s.toggleMuted);
+  const toggleMute = useAudioSettingsStore((s) => s.toggleMute);
 
   const sessionRecordedRef = useRef(false);
   const canvasRef = useRef(null);
@@ -223,7 +223,7 @@ function DivingGame({
 
       if (matchesDomKey(e, bindings.general.mute)) {
         e.preventDefault();
-        toggleMuted();
+        toggleMute();
         return;
       }
 
@@ -276,7 +276,7 @@ function DivingGame({
     victoryData,
     token,
     bindings,
-    toggleMuted,
+    toggleMute,
     handleCloseIntro,
   ]);
 
@@ -397,36 +397,33 @@ function DivingGame({
           />
         </div>
 
-        {/* Barre inférieure minimaliste (niveaux + rappel dynamique des touches) */}
+        {/* Barre inférieure minimaliste (niveaux + rappel compact des touches) */}
         {!isFullscreen && (
           <div className="diving-status-bar" aria-label="Équipement et raccourcis actifs">
             <div className="diving-equip-list">
               <span className="diving-equip-chip" title="Niveau du Harpon">
-                Harpon <span className="diving-equip-lvl">N.{damageLvl}</span>
+                Harpon <span className="diving-equip-lvl">{damageLvl}</span>
               </span>
               <span className="diving-equip-chip" title="Niveau des Palmes">
-                Palmes <span className="diving-equip-lvl">N.{speedLvl}</span>
+                Palmes <span className="diving-equip-lvl">{speedLvl}</span>
               </span>
               <span className="diving-equip-chip" title="Bouteilles d'Air">
-                Air <span className="diving-equip-lvl">N.{o2Lvl}</span>
+                Air <span className="diving-equip-lvl">{o2Lvl}</span>
               </span>
               <span className="diving-equip-chip" title="Combinaison (PV)">
-                PV <span className="diving-equip-lvl">N.{hpLvl}</span>
+                PV <span className="diving-equip-lvl">{hpLvl}</span>
               </span>
             </div>
 
-            <div className="diving-hints-list hidden lg:flex">
+            <div className="diving-hints-list hidden xl:flex">
               <span className="diving-hint-item">
-                <kbd className="diving-kbd-pill">{moveSummary}</kbd> Nager
+                <kbd className="diving-kbd-pill">{moveSummary}</kbd>
               </span>
               <span className="diving-hint-item">
                 <kbd className="diving-kbd-pill">{attackSummary}</kbd> Harpon
               </span>
               <span className="diving-hint-item">
                 <kbd className="diving-kbd-pill">{dashSummary}</kbd> Dash
-              </span>
-              <span className="diving-hint-item">
-                <kbd className="diving-kbd-pill">{interactSummary}</kbd> Action
               </span>
             </div>
           </div>

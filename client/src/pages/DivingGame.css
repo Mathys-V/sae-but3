@@ -32,7 +32,7 @@
   justify-content: center;
   position: relative;
   z-index: 10;
-  width: min(calc((100vh - 10.5rem) * 4 / 3), 94vw, 960px);
+  width: min(calc((100dvh - 13rem) * 4 / 3), 94vw, 920px);
   margin: auto;
   border-radius: 0;
   overflow: hidden;
@@ -41,7 +41,7 @@
   box-shadow:
     inset 2px 2px 0 #1d4f68,
     inset -2px -2px 0 #03090f,
-    0 8px 0 rgba(0, 0, 0, 0.7);
+    0 6px 0 rgba(0, 0, 0, 0.7);
 }
 
 /* ============================================================

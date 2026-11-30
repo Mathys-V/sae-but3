@@ -135,7 +135,7 @@ function spawnImpactRing(k, pos, colorRgb) {
  * flash du sprite, recul directionnel, onde d'impact, secousse calibrée, barre de PV et combo.
  */
 export function applyEnemyImpactFeedback(k, target, dirX, dmg, isCrit) {
-  if (!target?.exists?.() || !target.pos) return;
+  if (!target?.exists?.() || !target.pos || target.state === "death") return;
 
   const hitPos = k.vec2(target.pos.x, target.pos.y);
 

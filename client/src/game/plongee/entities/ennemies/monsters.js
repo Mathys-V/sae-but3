@@ -58,6 +58,20 @@ export function spawnDamageHitFX(k, pos) {
  * @param {string} [animName] - Nom de l'animation à jouer.
  * @param {boolean} [forcedFlipX] - Orientation horizontale forcée (ex: face au joueur).
  */
+const DEATH_COLLISION_IGNORE = ["player", "harpoon", "enemy", "enemy-projectile", "solid", "loot"];
+
+/**
+ * Désactive les collisions d'une créature mourante sans appeler `unuse("area")` en plein milieu
+ * de la boucle de collision Kaplay `yn()`, ce qui prévient le crash `worldArea is not a function`.
+ *
+ * @param {import("kaplay").GameObj} entity - Créature entrant dans l'état "death".
+ */
+export function disableEntityCollisions(entity) {
+  if (!entity?.exists?.()) return;
+  entity.untag("enemy");
+  entity.collisionIgnore = DEATH_COLLISION_IGNORE;
+}
+
 export function setEntitySprite(obj, k, spriteName, animName, forcedFlipX = undefined) {
   if (!obj?.exists()) return;
   const targetFlip = forcedFlipX !== undefined ? forcedFlipX : obj.flipX;
@@ -290,8 +304,7 @@ export function spawnBossRequin(k, startX, startY, player) {
   // ÉTAT : MORT DU BOSS FINAL -> VICTOIRE !
   boss.on("death", () => boss.enterState("death"));
   boss.onStateEnter("death", () => {
-    boss.untag("enemy");
-    boss.unuse("area");
+    disableEntityCollisions(boss);
     k.shake(16);
     spawnDamageHitFX(k, boss.pos);
 
@@ -483,8 +496,7 @@ function createZone3Shark(k, startX, startY, player, config) {
 
   requin.on("death", () => requin.enterState("death"));
   requin.onStateEnter("death", () => {
-    requin.untag("enemy");
-    requin.unuse("area");
+    disableEntityCollisions(requin);
     k.shake(6);
     spawnDamageHitFX(k, requin.pos);
 
@@ -699,9 +711,8 @@ export function spawnSireneEpee(k, startX, startY, player) {
 
   sirene.on("death", () => sirene.enterState("death"));
   sirene.onStateEnter("death", () => {
-    sirene.untag("enemy");
+    disableEntityCollisions(sirene);
     setEntitySprite(sirene, k, "sirene-epee-death", "death");
-    sirene.unuse("area");
 
     let destroyed = false;
     const finishDeath = () => {
@@ -929,9 +940,8 @@ export function spawnSireneMage(k, startX, startY, player) {
 
   mage.on("death", () => mage.enterState("death"));
   mage.onStateEnter("death", () => {
-    mage.untag("enemy");
+    disableEntityCollisions(mage);
     setEntitySprite(mage, k, "sirene-mage-death", "death");
-    mage.unuse("area");
 
     let destroyed = false;
     const finishDeath = () => {
@@ -1229,9 +1239,8 @@ export function spawnMonstreLance(k, startX, startY, player) {
 
   lancier.on("death", () => lancier.enterState("death"));
   lancier.onStateEnter("death", () => {
-    lancier.untag("enemy");
+    disableEntityCollisions(lancier);
     setEntitySprite(lancier, k, "monstre-lance-death", "death");
-    lancier.unuse("area");
 
     let destroyed = false;
     const finishDeath = () => {
@@ -1389,9 +1398,8 @@ export function spawnPieuvre(k, startX, startY, player) {
 
   pieuvre.on("death", () => pieuvre.enterState("death"));
   pieuvre.onStateEnter("death", () => {
-    pieuvre.untag("enemy");
+    disableEntityCollisions(pieuvre);
     setEntitySprite(pieuvre, k, "pieuvre-death", "death");
-    pieuvre.unuse("area");
 
     let destroyed = false;
     const finishDeath = () => {
@@ -1548,9 +1556,8 @@ export function spawnPoissonLanterne(k, startX, startY, player) {
 
   lanterne.on("death", () => lanterne.enterState("death"));
   lanterne.onStateEnter("death", () => {
-    lanterne.untag("enemy");
+    disableEntityCollisions(lanterne);
     setEntitySprite(lanterne, k, "lanterne-death", "death");
-    lanterne.unuse("area");
 
     let destroyed = false;
     const finishDeath = () => {

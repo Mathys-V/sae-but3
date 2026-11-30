@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { useEconomyStore } from "../game/casino/economyStore";
-import { useAudioSettingsStore } from "../store/audioSettingsStore";
+import { useAudioSettingsStore, getEffectiveSfxVolume } from "../store/audioSettingsStore";
 import KeybindingsEditor from "../components/KeybindingsEditor";
 
 const AVATAR_COST = 50;
@@ -323,7 +323,7 @@ function EvilSettings() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <button
                   type="button"
                   onClick={toggleMusic}
@@ -337,6 +337,23 @@ function EvilSettings() {
                   className={`pixel-btn text-xs font-bold ${sfxEnabled ? "!border-emerald-600 !text-emerald-300" : "!border-gray-700 !text-gray-400"}`}
                 >
                   {sfxEnabled ? "EFFETS SONORES : ACTIVÉS" : "EFFETS SONORES : COUPÉS"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const vol = getEffectiveSfxVolume(0.75);
+                    if (vol <= 0) {
+                      setFeedbackMsg("Le son ou les effets sonores sont actuellement coupés.");
+                      setTimeout(() => setFeedbackMsg(""), 2200);
+                      return;
+                    }
+                    const audio = new Audio("/assets/plongee/sounds/sfx_gold.wav");
+                    audio.volume = vol;
+                    audio.play().catch(() => {});
+                  }}
+                  className="pixel-btn text-xs font-bold !border-amber-600 !text-amber-300"
+                >
+                  🔔 TESTER LE SON
                 </button>
               </div>
             </div>

@@ -42,12 +42,12 @@ function UserProfileBadge({ user, isGuest, role, avatar }) {
 }
 
 const BACKGROUND_BY_ROUTE = {
-  "/evil": "/assets/ui/fonds_site/exterieur_chateau.jpg",
-  "/evil/jeux": "/assets/ui/fonds_site/interieur_chateau.jpg",
-  "/evil/admin": "/assets/ui/fonds_site/salle_trone_chateau_admin.jpg",
-  "/evil/parametres": "/assets/ui/fonds_site/alchimiste_chateau_option.jpg",
-  "/evil/jeux/ihm-clash": "/assets/ui/fonds_site/atelier_architecte_ihm.png",
-  "/evil/jeux/plongee": "/assets/ui/fonds_site/odyssee.png",
+  "/evil": "/assets/ui/fonds_site/bg_accueil.jpg",
+  "/evil/jeux": "/assets/ui/fonds_site/bg_catalogue_jeux.jpg",
+  "/evil/admin": "/assets/ui/fonds_site/bg_admin_moderation.jpg",
+  "/evil/parametres": "/assets/ui/fonds_site/bg_parametres_options.png",
+  "/evil/jeux/ihm-clash": "/assets/ui/fonds_site/bg_jeu_oeil_critique.png",
+  "/evil/jeux/plongee": "/assets/ui/fonds_site/bg_jeu_odyssee.png",
 };
 
 function getCastleBackgroundStyle(pathname) {

@@ -30,7 +30,7 @@ Tous les fichiers audio et visuels listés ci-dessous proviennent de créateurs 
 | `sounds/sfx_victory.wav` | *512 Sound Effects 8-bit (`sfx_sounds_fanfare3.wav`)* | **Juhani Junkala** (SubspaceAudio) | CC0 1.0 | https://opengameart.org/content/512-sound-effects-8-bit-style |
 | `sounds/sfx_bestiary.wav` | *512 Sound Effects 8-bit (`sfx_sounds_powerup16.wav`)* | **Juhani Junkala** (SubspaceAudio) | CC0 1.0 | https://opengameart.org/content/512-sound-effects-8-bit-style |
 | `sounds/sfx_ui_click.wav` | *51 UI Sound Effects (`click3.wav`)* | **Kenney** (Kenney Vleugels) | CC0 1.0 | https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks |
-| `env/backgrounds/zone1_far.png`, `zone1_sand.png`, `zone1_reef.png` | *Underwater Fantasy Pixel Art Environment* | **Ansimuz (Luis Zuno)** | CC-BY 3.0 | https://opengameart.org/content/underwater-fantasy |
-| `env/backgrounds/zone3_bluecave_cc0.png` | *Blue Cave Background* | **OpenGameArt Contributor** | CC0 1.0 | https://opengameart.org/content/blue-cave-background |
+| `env/backgrounds/zone1_far_soft.png`, `zone1_sand.png`, `zone1_reef.png` | *Underwater Fantasy Pixel Art Environment* | **Ansimuz (Luis Zuno)** | CC-BY 3.0 | https://opengameart.org/content/underwater-fantasy |
+| `env/backgrounds/zone3_cave_seamless.png` | *Blue Cave Background (adapté sans couture)* | **OpenGameArt Contributor** | CC0 1.0 | https://opengameart.org/content/blue-cave-background |
 | `obstacles/bubbles.png` | *Underwater Diving Pack (`bubbles.png`)* | **Ansimuz (Luis Zuno)** | CC0 1.0 | https://opengameart.org/content/underwater-diving-pack |
 | `fonts/Silkscreen-Regular.ttf` | *Silkscreen Pixel Font* | **Jason Kottke** | SIL OFL 1.1 | https://fonts.google.com/specimen/Silkscreen |

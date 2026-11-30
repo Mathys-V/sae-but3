@@ -53,7 +53,7 @@ export const ressourcesBUT = {
       nom: "Développement Web",
       sem: 3,
       path: "/evil/jeux/ihm-clash",
-      bgImage: "/assets/ui/fonds_site/atelier_architecte_ihm.png",
+      bgImage: "/assets/ui/fonds_site/bg_jeu_oeil_critique.png",
       tag: "L'Oeil Critique",
     },
     { id: "R3.02", nom: "Développement efficace", sem: 3 },

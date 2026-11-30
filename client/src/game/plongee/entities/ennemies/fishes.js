@@ -1,5 +1,5 @@
 import { spawnLootItem } from "../items.js";
-import { setEntitySprite, spawnDamageHitFX } from "./monsters.js";
+import { disableEntityCollisions, setEntitySprite, spawnDamageHitFX } from "./monsters.js";
 
 // Limites d'habitat de la Zone 1 (Surface à 3 000 m)
 const ZONE1_MIN_Y = 60;
@@ -119,9 +119,8 @@ export function spawnAnguille(k, startX, startY, player) {
 
   anguille.on("death", () => anguille.enterState("death"));
   anguille.onStateEnter("death", () => {
-    anguille.untag("enemy");
+    disableEntityCollisions(anguille);
     setEntitySprite(anguille, k, "anguille-death", "death");
-    anguille.unuse("area");
 
     let destroyed = false;
     const finishDeath = () => {
@@ -243,9 +242,8 @@ export function spawnMeduse(k, startX, startY, player) {
 
   meduse.on("death", () => meduse.enterState("death"));
   meduse.onStateEnter("death", () => {
-    meduse.untag("enemy");
+    disableEntityCollisions(meduse);
     setEntitySprite(meduse, k, "meduse-death", "death");
-    meduse.unuse("area");
 
     let destroyed = false;
     const finishDeath = () => {
@@ -359,9 +357,8 @@ export function spawnTortue(k, startX, startY, player) {
 
   tortue.on("death", () => tortue.enterState("death"));
   tortue.onStateEnter("death", () => {
-    tortue.untag("enemy");
+    disableEntityCollisions(tortue);
     setEntitySprite(tortue, k, "tortue-death", "death");
-    tortue.unuse("area");
 
     let destroyed = false;
     const finishDeath = () => {

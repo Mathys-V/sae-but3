@@ -1,11 +1,32 @@
 import { useEffect, useState } from "react";
 import {
+  KEYBINDING_PRESETS,
   KEYBINDING_SCHEMA,
   formatKeyLabel,
   normalizeKeyboardEvent,
   useKeybindingsStore,
 } from "../store/keybindingsStore.js";
 import { useAuthStore } from "../store/authStore.js";
+
+function bindingsMatchPreset(bindings, preset) {
+  for (const section of KEYBINDING_SCHEMA) {
+    const cat = section.category;
+    for (const act of section.actions) {
+      const a = bindings?.[cat]?.[act.id];
+      const b = preset?.[cat]?.[act.id];
+      if ((a?.primary ?? null) !== (b?.primary ?? null)) return false;
+      if ((a?.secondary ?? null) !== (b?.secondary ?? null)) return false;
+    }
+  }
+  return true;
+}
+
+function detectActivePreset(bindings) {
+  for (const key of ["azerty", "keyboardOnly", "qwerty"]) {
+    if (bindingsMatchPreset(bindings, KEYBINDING_PRESETS[key])) return key;
+  }
+  return "custom";
+}
 
 function findConflictsInSection(sectionBindings, actions) {
   const counts = {};
@@ -57,6 +78,12 @@ export default function KeybindingsEditor({ initialCategory = "all", compact = f
     selectedCategory === "all"
       ? KEYBINDING_SCHEMA
       : KEYBINDING_SCHEMA.filter((s) => s.category === selectedCategory);
+  const activePreset = detectActivePreset(bindings);
+
+  const presetBtnClass = (presetId) =>
+    activePreset === presetId
+      ? "px-2.5 py-1 text-xs font-semibold bg-cyan-950/80 border border-cyan-500 text-cyan-100 transition cursor-pointer"
+      : "px-2.5 py-1 text-xs font-semibold bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 transition cursor-pointer";
 
   const handleAssignMouse = (mouseKey) => {
     if (!listening) return;
@@ -90,7 +117,8 @@ export default function KeybindingsEditor({ initialCategory = "all", compact = f
               applyPreset("azerty", token);
               showFeedback("Préréglage AZERTY + Souris appliqué.");
             }}
-            className="px-2.5 py-1 text-xs font-semibold bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 transition cursor-pointer"
+            aria-pressed={activePreset === "azerty"}
+            className={presetBtnClass("azerty")}
           >
             AZERTY + Souris
           </button>
@@ -100,7 +128,8 @@ export default function KeybindingsEditor({ initialCategory = "all", compact = f
               applyPreset("keyboardOnly", token);
               showFeedback("Mode 100 % Clavier (Sans souris) appliqué !");
             }}
-            className="px-2.5 py-1 text-xs font-semibold bg-cyan-950/70 hover:bg-cyan-900/70 border border-cyan-700/70 text-cyan-200 transition cursor-pointer"
+            aria-pressed={activePreset === "keyboardOnly"}
+            className={presetBtnClass("keyboardOnly")}
           >
             ⌨️ 100 % Clavier (Sans souris)
           </button>
@@ -110,10 +139,16 @@ export default function KeybindingsEditor({ initialCategory = "all", compact = f
               applyPreset("qwerty", token);
               showFeedback("Préréglage QWERTY appliqué.");
             }}
-            className="px-2.5 py-1 text-xs font-semibold bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 transition cursor-pointer"
+            aria-pressed={activePreset === "qwerty"}
+            className={presetBtnClass("qwerty")}
           >
             QWERTY
           </button>
+          {activePreset === "custom" && (
+            <span className="px-2 py-1 text-[11px] font-semibold bg-amber-950/70 border border-amber-600/70 text-amber-200">
+              Personnalisé
+            </span>
+          )}
           <button
             type="button"
             onClick={() => {
