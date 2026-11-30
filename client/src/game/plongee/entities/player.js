@@ -76,23 +76,36 @@ export function setupPlayer(k, startX, startY) {
     });
   };
 
-  const isActionHeld = (category, actionId) => {
-    const keys = getActionKaplayKeys(useKeybindingsStore.getState().bindings, category, actionId);
-    return keys.some((key) => k.isKeyDown(key));
-  };
+  // Cache réactif des touches Kaplay (évite les allocations répétées à 60 FPS)
+  const buildCachedKeys = (b) => ({
+    moveLeft: getActionKaplayKeys(b, "general", "moveLeft"),
+    moveRight: getActionKaplayKeys(b, "general", "moveRight"),
+    moveUp: getActionKaplayKeys(b, "general", "moveUp"),
+    moveDown: getActionKaplayKeys(b, "general", "moveDown"),
+    attack: getActionKaplayKeys(b, "plongee", "attack"),
+    dash: getActionKaplayKeys(b, "plongee", "dash"),
+    interact: getActionKaplayKeys(b, "plongee", "interact"),
+    attackMouseLeft: actionUsesMouse(b, "plongee", "attack", "MouseLeft"),
+    attackMouseRight: actionUsesMouse(b, "plongee", "attack", "MouseRight"),
+  });
 
-  const isKeyAssignedTo = (pressedKey, category, actionId) => {
-    const keys = getActionKaplayKeys(useKeybindingsStore.getState().bindings, category, actionId);
-    return keys.includes(pressedKey);
+  let cachedKeys = buildCachedKeys(useKeybindingsStore.getState().bindings);
+  const unsubscribeKeys = useKeybindingsStore.subscribe((state) => {
+    cachedKeys = buildCachedKeys(state.bindings);
+  });
+  player.onDestroy(() => unsubscribeKeys());
+
+  const isActionHeld = (actionName) => {
+    return cachedKeys[actionName].some((key) => k.isKeyDown(key));
   };
 
   const getCurrentInputVector = () => {
     let dx = 0;
     let dy = 0;
-    if (isActionHeld("general", "moveLeft")) dx -= 1;
-    if (isActionHeld("general", "moveRight")) dx += 1;
-    if (isActionHeld("general", "moveUp")) dy -= 1;
-    if (isActionHeld("general", "moveDown")) dy += 1;
+    if (isActionHeld("moveLeft")) dx -= 1;
+    if (isActionHeld("moveRight")) dx += 1;
+    if (isActionHeld("moveUp")) dy -= 1;
+    if (isActionHeld("moveDown")) dy += 1;
     if (dx === 0 && dy === 0) return k.vec2(facingLeft ? -1 : 1, 0);
     return k.vec2(dx, dy).unit();
   };
@@ -130,10 +143,10 @@ export function setupPlayer(k, startX, startY) {
 
   const isMoving = () => {
     return (
-      isActionHeld("general", "moveLeft") ||
-      isActionHeld("general", "moveRight") ||
-      isActionHeld("general", "moveUp") ||
-      isActionHeld("general", "moveDown")
+      isActionHeld("moveLeft") ||
+      isActionHeld("moveRight") ||
+      isActionHeld("moveUp") ||
+      isActionHeld("moveDown")
     );
   };
 
@@ -335,11 +348,11 @@ export function setupPlayer(k, startX, startY) {
     updateInvulnerability(dt);
     updateDash(dt);
 
-    // Déplacements lus dynamiquement depuis keybindingsStore (2 colonnes configurables)
-    if (isActionHeld("general", "moveLeft")) handleMovement(-stats.speed, 0);
-    if (isActionHeld("general", "moveRight")) handleMovement(stats.speed, 0);
-    if (isActionHeld("general", "moveDown")) handleMovement(0, stats.speed);
-    if (isActionHeld("general", "moveUp")) {
+    // Déplacements lus dynamiquement depuis le cache keybindingsStore (2 colonnes configurables)
+    if (isActionHeld("moveLeft")) handleMovement(-stats.speed, 0);
+    if (isActionHeld("moveRight")) handleMovement(stats.speed, 0);
+    if (isActionHeld("moveDown")) handleMovement(0, stats.speed);
+    if (isActionHeld("moveUp")) {
       handleMovement(0, -stats.speed);
       if (player.pos.y > WATER_LEVEL && player.pos.y < WATER_LEVEL + 40) {
         player.jump(650);
@@ -436,7 +449,7 @@ export function setupPlayer(k, startX, startY) {
 
   // ÉTAPE 1 : COMBAT DE MÊLÉE (COUP DE HARPON / ESTOC — SOURIS OU 100 % CLAVIER)
   const attack = ({ aimWithMouse = false } = {}) => {
-    if (isAttacking || isDying) return;
+    if (isAttacking || isDying || stats.isUserPaused) return;
     isAttacking = true;
 
     playDiveSfx(k, "sfx-attack", 0.65);
@@ -523,12 +536,14 @@ export function setupPlayer(k, startX, startY) {
   });
 
   k.onMousePress("left", () => {
-    if (actionUsesMouse(useKeybindingsStore.getState().bindings, "plongee", "attack", "MouseLeft")) {
+    if (stats.isUserPaused) return;
+    if (cachedKeys.attackMouseLeft) {
       attack({ aimWithMouse: true });
     }
   });
   k.onMousePress("right", () => {
-    if (actionUsesMouse(useKeybindingsStore.getState().bindings, "plongee", "attack", "MouseRight")) {
+    if (stats.isUserPaused) return;
+    if (cachedKeys.attackMouseRight) {
       attack({ aimWithMouse: true });
     }
   });
@@ -580,13 +595,14 @@ export function setupPlayer(k, startX, startY) {
 
   // ÉCOUTEUR CLAVIER DYNAMIQUE (Attaque sans souris, Dash, Interaction — 2 colonnes configurables)
   k.onKeyPress((key) => {
-    if (isKeyAssignedTo(key, "plongee", "attack")) {
+    if (stats.isUserPaused) return;
+    if (cachedKeys.attack.includes(key)) {
       attack({ aimWithMouse: false });
     }
-    if (isKeyAssignedTo(key, "plongee", "dash")) {
+    if (cachedKeys.dash.includes(key)) {
       triggerDash();
     }
-    if (isKeyAssignedTo(key, "plongee", "interact")) {
+    if (cachedKeys.interact.includes(key)) {
       triggerBoatInteraction();
     }
   });

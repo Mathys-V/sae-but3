@@ -370,7 +370,7 @@ function DivingGame({
                 aria-label="Configurer les touches"
               >
                 <span aria-hidden="true">⌨️</span>
-                <span className="hidden md:inline">Touches</span>
+                <span className="hidden xl:inline">Touches</span>
               </button>
 
               <button
@@ -415,7 +415,7 @@ function DivingGame({
               </span>
             </div>
 
-            <div className="diving-hints-list hidden sm:flex">
+            <div className="diving-hints-list hidden lg:flex">
               <span className="diving-hint-item">
                 <kbd className="diving-kbd-pill">{moveSummary}</kbd> Nager
               </span>

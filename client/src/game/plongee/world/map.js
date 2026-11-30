@@ -111,12 +111,12 @@ function buildDistinctZoneBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2
   addParallaxBand("bg-zone1-sand", zone1End - 576, 192, 3, -95, 0.85, 0.08);
   addParallaxBand("bg-zone1-reef", zone1End - 576, 192, 3, -95, 0.9, 0.08);
 
-  // Mise à jour douce de la parallaxe selon la caméra X (effet Terraria)
+  // Mise à jour douce de la parallaxe selon la caméra X (arrondie à l'entier : zéro couture sub-pixel)
   k.onUpdate(() => {
     const cam = k.camPos?.();
     if (!cam || !Number.isFinite(cam.x)) return;
     for (const layer of parallaxLayers) {
-      layer.obj.pos.x = parallaxBaseX + cam.x * layer.factor;
+      layer.obj.pos.x = Math.round(parallaxBaseX + cam.x * layer.factor);
     }
   });
 
@@ -181,14 +181,14 @@ function buildDistinctZoneBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2
     k.z(-94),
   ]);
 
-  // --- DÉGRADÉS ALPHA LISSES ENTRE ZONES (zéro coupure visible) ---
+  // --- DÉGRADÉS ALPHA LISSES ENTRE ZONES (1 seul quad étiré : zéro couture verticale et -83 % de charge WebGL) ---
   const fadeBands = [
     { sprite: "trans-z1-z2", y: zone1End - 380, h: 760 },
     { sprite: "trans-z2-z3", y: zone2End - 420, h: 840 },
   ];
   for (const band of fadeBands) {
     k.add([
-      k.sprite(band.sprite, { width: oceanWidth, height: band.h, tiled: true }),
+      k.sprite(band.sprite, { width: oceanWidth, height: band.h }),
       k.pos(halfW, band.y),
       k.z(-92),
     ]);

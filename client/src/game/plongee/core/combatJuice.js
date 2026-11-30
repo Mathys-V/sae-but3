@@ -1,27 +1,6 @@
 import { stats } from "../entities/stats.js";
 import { spawnFloatingText, triggerScreenShake } from "./effects.js";
 
-let hitstopTimerId = null;
-
-/**
- * Déclenche un micro-gel d'impact (hitstop) de quelques millisecondes pour donner du poids
- * aux coups critiques et éliminations, sans jamais interférer avec la Pause utilisateur.
- *
- * @param {import("kaplay").KaplayCtx} k
- * @param {number} [durationMs=36]
- */
-export function triggerHitstop(k, durationMs = 36) {
-  if (!k?.debug || stats.isUserPaused) return;
-  k.debug.paused = true;
-  if (hitstopTimerId) clearTimeout(hitstopTimerId);
-  hitstopTimerId = setTimeout(() => {
-    hitstopTimerId = null;
-    if (!stats.isUserPaused && k?.debug) {
-      k.debug.paused = false;
-    }
-  }, durationMs);
-}
-
 /**
  * Affiche une traînée lumineuse d'estoc devant le harpon pour rendre la portée lisible et nerveuse.
  *
@@ -30,6 +9,7 @@ export function triggerHitstop(k, durationMs = 36) {
  * @param {number} dirX - -1 (gauche) ou +1 (droite)
  */
 export function spawnHarpoonSlashFX(k, playerPos, dirX) {
+  if (!playerPos) return;
   const slashCenter = k.vec2(playerPos.x + dirX * 34, playerPos.y);
   const slash = k.add([
     k.rect(34, 6),
@@ -54,18 +34,20 @@ export function spawnHarpoonSlashFX(k, playerPos, dirX) {
     age += k.dt();
     const t = Math.min(1, age / 0.12);
     slash.pos.x += dirX * 65 * k.dt();
-    tip.pos.x = slash.pos.x + dirX * 14;
+    if (tip.exists()) {
+      tip.pos.x = slash.pos.x + dirX * 14;
+      tip.opacity = 0.95 * (1 - t);
+    }
     slash.opacity = 0.9 * (1 - t);
-    tip.opacity = 0.95 * (1 - t);
     if (t >= 1) {
-      k.destroy(slash);
-      k.destroy(tip);
+      if (slash.exists()) k.destroy(slash);
+      if (tip.exists()) k.destroy(tip);
     }
   });
 }
 
 /**
- * Attache une mini barre de vie contextuelle (28×4 px) au-dessus d'un monstre blessé.
+ * Attache une mini barre de vie contextuelle (30×4 px) au-dessus d'un monstre blessé.
  * Le Boss possède déjà sa grande barre dédiée dans le HUD.
  */
 export function ensureEnemyHealthBar(k, target) {
@@ -100,18 +82,20 @@ export function ensureEnemyHealthBar(k, target) {
 
   bg.onUpdate(() => {
     if (!target.exists() || target.state === "death" || target.hp() <= 0) {
-      k.destroy(bg);
-      k.destroy(fill);
+      if (bg.exists()) k.destroy(bg);
+      if (fill.exists()) k.destroy(fill);
       return;
     }
     const ratio = Math.max(0, Math.min(1, target.hp() / target._maxHpSnapshot));
     const yOffset = target.is("requin-marteau") || target.is("requin-tigre") ? 42 : 28;
     bg.pos.x = target.pos.x;
     bg.pos.y = target.pos.y - yOffset;
-    fill.pos.x = target.pos.x - BAR_W / 2;
-    fill.pos.y = target.pos.y - yOffset;
-    fill.width = Math.max(1, Math.round(BAR_W * ratio));
-    fill.color = ratio > 0.5 ? k.rgb(248, 113, 113) : k.rgb(239, 68, 68);
+    if (fill.exists()) {
+      fill.pos.x = target.pos.x - BAR_W / 2;
+      fill.pos.y = target.pos.y - yOffset;
+      fill.width = Math.max(1, Math.round(BAR_W * ratio));
+      fill.color = ratio > 0.5 ? k.rgb(248, 113, 113) : k.rgb(239, 68, 68);
+    }
   });
 }
 
@@ -128,12 +112,32 @@ export function rollHarpoonDamage(baseDamage) {
   };
 }
 
+function spawnImpactRing(k, pos, colorRgb) {
+  const ring = k.add([
+    k.circle(10),
+    k.pos(pos.x, pos.y),
+    k.anchor("center"),
+    k.color(colorRgb[0], colorRgb[1], colorRgb[2]),
+    k.opacity(0.65),
+    k.z(62),
+  ]);
+  ring.onUpdate(() => {
+    ring.radius += 125 * k.dt();
+    ring.opacity -= 4.4 * k.dt();
+    if (ring.opacity <= 0 && ring.exists()) {
+      k.destroy(ring);
+    }
+  });
+}
+
 /**
- * Applique un retour sensoriel riche lorsqu'un ennemi est touché au harpon :
- * flash du sprite, recul directionnel, particules, barre de PV, combo et hitstop.
+ * Applique un retour sensoriel fluide et non-bloquant lorsqu'un ennemi est touché au harpon :
+ * flash du sprite, recul directionnel, onde d'impact, secousse calibrée, barre de PV et combo.
  */
 export function applyEnemyImpactFeedback(k, target, dirX, dmg, isCrit) {
-  if (!target?.exists?.()) return;
+  if (!target?.exists?.() || !target.pos) return;
+
+  const hitPos = k.vec2(target.pos.x, target.pos.y);
 
   // Snapshot du maxHp avant réduction pour la mini barre de PV
   if (!target._maxHpSnapshot && typeof target.hp === "function") {
@@ -142,60 +146,41 @@ export function applyEnemyImpactFeedback(k, target, dirX, dmg, isCrit) {
 
   target.hurt(dmg);
 
-  // Flash rouge/clair sur le sprite du monstre
-  target.color = isCrit ? k.rgb(254, 240, 138) : k.rgb(255, 120, 120);
-  k.wait(0.095, () => {
-    if (target?.exists?.()) {
-      target.color = k.rgb(255, 255, 255);
-    }
-  });
-
-  // Recul directionnel calibré selon le gabarit
-  if (target.pos && target.state !== "death") {
-    const pushDist = target.is("boss") ? 6 : 16;
-    target.pos.x += dirX * pushDist;
-  }
-
-  // Texte de dégâts flottant
-  if (isCrit) {
-    spawnFloatingText(k, target.pos.add(0, -10), `CRIT -${dmg}!`, [253, 224, 71]);
-    triggerScreenShake(k, 4.5);
-    triggerHitstop(k, 38);
-  } else {
-    spawnFloatingText(k, target.pos, `-${dmg}`, [255, 224, 102]);
-    if (target.is("boss")) {
-      triggerScreenShake(k, 3);
-    } else {
-      triggerScreenShake(k, 1.8);
-    }
-  }
-
-  // Onde d'impact circulaire rapide sur coup critique
-  if (isCrit) {
-    const ring = k.add([
-      k.circle(10),
-      k.pos(target.pos),
-      k.anchor("center"),
-      k.color(254, 240, 138),
-      k.opacity(0.65),
-      k.z(62),
-    ]);
-    ring.onUpdate(() => {
-      ring.radius += 120 * k.dt();
-      ring.opacity -= 4.2 * k.dt();
-      if (ring.opacity <= 0) k.destroy(ring);
+  // Flash couleur sur le sprite du monstre (si encore vivant)
+  if (target.exists()) {
+    target.color = isCrit ? k.rgb(254, 240, 138) : k.rgb(255, 120, 120);
+    k.wait(0.095, () => {
+      if (target?.exists?.()) {
+        target.color = k.rgb(255, 255, 255);
+      }
     });
+
+    // Recul directionnel calibré selon le gabarit
+    if (target.state !== "death") {
+      const pushDist = target.is("boss") ? 6 : 16;
+      target.pos.x = k.clamp(target.pos.x + dirX * pushDist, -7850, 7850);
+    }
   }
 
-  const diedFromHit = typeof target.hp === "function" && target.hp() <= 0;
+  // Texte de dégâts flottant + onde + secousse calibrée (zéro pause moteur)
+  if (isCrit) {
+    spawnFloatingText(k, hitPos.add(0, -10), `CRIT -${dmg}!`, [253, 224, 71]);
+    spawnImpactRing(k, hitPos, [254, 240, 138]);
+    triggerScreenShake(k, 4.2);
+  } else {
+    spawnFloatingText(k, hitPos, `-${dmg}`, [255, 224, 102]);
+    triggerScreenShake(k, target.is?.("boss") ? 3 : 1.6);
+  }
+
+  const diedFromHit = !target.exists() || (typeof target.hp === "function" && target.hp() <= 0);
   if (diedFromHit) {
     stats.huntCombo = Math.min(5, (stats.huntCombo || 0) + 1);
-    triggerHitstop(k, 42);
+    spawnImpactRing(k, hitPos, [103, 232, 249]);
     if (stats.huntCombo >= 2) {
       const bonusPct = Math.min(25, (stats.huntCombo - 1) * 6 + 4);
       spawnFloatingText(
         k,
-        target.pos.add(0, -24),
+        hitPos.add(0, -24),
         `COMBO x${stats.huntCombo} (+${bonusPct}% OR)`,
         [103, 232, 249],
       );

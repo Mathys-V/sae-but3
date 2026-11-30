@@ -32,7 +32,7 @@
   justify-content: center;
   position: relative;
   z-index: 10;
-  width: min(calc((100vh - 11.5rem) * 4 / 3), 94vw, 960px);
+  width: min(calc((100vh - 10.5rem) * 4 / 3), 94vw, 960px);
   margin: auto;
   border-radius: 0;
   overflow: hidden;
@@ -42,36 +42,37 @@
     inset 2px 2px 0 #1d4f68,
     inset -2px -2px 0 #03090f,
     0 8px 0 rgba(0, 0, 0, 0.7);
-  image-rendering: pixelated;
 }
 
 /* ============================================================
-   3. BARRE D'OUTILS SUPÉRIEURE — PIXEL ART ÉPURÉ
+   3. BARRE D'OUTILS SUPÉRIEURE — PIXEL ART ÉPURÉ (1 LIGNE STRICTE)
    ============================================================ */
 .diving-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 6px 10px;
+  gap: 6px;
+  padding: 5px 8px;
   background: #091826;
   border-bottom: 2px solid #000000;
   box-shadow: inset 0 -1px 0 #163b50;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 
 .diving-toolbar-group {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 5px;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .diving-tool-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
+  gap: 5px;
+  padding: 4px 8px;
   border-radius: 0;
   background: #0e2438;
   border: 2px solid #000000;
@@ -81,8 +82,8 @@
     0 2px 0 #000000;
   color: #e2f1fc;
   font-family: "Silkscreen", "VCR_OSD", monospace;
-  font-size: 0.74rem;
-  letter-spacing: 0.03em;
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
   text-shadow: 1px 1px 0 #000000;
   cursor: pointer;
   transition: background-color 0.08s steps(2);
@@ -186,12 +187,13 @@
 }
 
 /* ============================================================
-   4. VIEWPORT DU JEU 4:3 (ZÉRO BANDE NOIRE)
+   4. VIEWPORT DU JEU 4:3 STRICT (ZÉRO COMPRESSION, ZÉRO BANDE NOIRE)
    ============================================================ */
 .diving-viewport {
   position: relative;
   width: 100%;
   aspect-ratio: 4 / 3;
+  flex-shrink: 0;
   background: #04101d;
   overflow: hidden;
 }
@@ -200,34 +202,38 @@
   width: 100% !important;
   height: 100% !important;
   display: block;
+  image-rendering: auto !important;
   background-color: #04101d;
 }
 
 /* ============================================================
-   5. BARRE INFÉRIEURE PIXEL ART ÉPURÉE
+   5. BARRE INFÉRIEURE PIXEL ART ÉPURÉE (1 LIGNE STRICTE)
    ============================================================ */
 .diving-status-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 6px 10px;
+  gap: 8px;
+  padding: 5px 8px;
   background: #081522;
   border-top: 2px solid #000000;
   box-shadow: inset 0 1px 0 #163b50;
   font-family: "Silkscreen", "VCR_OSD", monospace;
-  font-size: 0.68rem;
+  font-size: 0.64rem;
   color: #cbd5e1;
   text-shadow: 1px 1px 0 #000000;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  overflow: hidden;
 }
 
 .diving-equip-list,
 .diving-hints-list {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 6px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 
 .diving-equip-chip {

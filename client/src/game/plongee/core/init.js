@@ -44,11 +44,11 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
     height: 768,
     background: [25, 116, 186],
     global: false,
+    debug: false,
     font: "Silkscreen",
   });
 
   k.setGravity(1400);
-  k.debug.inspect = false; // pour le debug : montre les hitboxes et les points d'ancrage
 
   // ==========================================
   // 1. CHARGEMENT CONFIGURÉ DES ASSETS (Anti-Duplication SonarQube)
@@ -328,16 +328,25 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
     });
   });
 
-  // Synchronisation de la Pause complète depuis l'UI React (modales / menu Pause)
+  // Synchronisation de la Pause propre via l'arbre de scène (sans bloquer l'AudioContext)
   stats.isUserPaused = false;
   const handleSetPaused = (e) => {
     const paused = Boolean(e.detail);
     stats.isUserPaused = paused;
-    if (k?.debug) {
-      k.debug.paused = paused;
+    try {
+      const root = k.getTreeRoot?.();
+      if (root) root.paused = paused;
+    } catch {
+      /* ignore */
     }
   };
   window.addEventListener("plongee-set-paused", handleSetPaused);
+
+  // Garde-fou WebGL : évite un gel silencieux si le navigateur perd brièvement le contexte GPU
+  const handleWebglContextLost = (e) => {
+    e.preventDefault();
+  };
+  canvasElement?.addEventListener("webglcontextlost", handleWebglContextLost, false);
 
   // Écouteur global pour déclencher des effets sonores depuis l'UI React (ex: boutique, victoire)
   const handleGlobalSound = (e) => {
@@ -384,6 +393,7 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
         "plongee-inventory-updated",
         handleInventoryUpdated,
       );
+      canvasElement?.removeEventListener("webglcontextlost", handleWebglContextLost, false);
       stats.isUserPaused = false;
     } catch (err) {
       console.warn("event listener removal error:", err);
