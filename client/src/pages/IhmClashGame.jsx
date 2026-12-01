@@ -5,6 +5,7 @@ import { useAuthStore } from "../store/authStore";
 import { useEconomyStore } from "../game/casino/economyStore";
 import {
   useIhmStore,
+  THEMATIC_AXES,
   IhmViewportSimulator,
   IhmCardViewer,
   IhmMultiLobby,
@@ -18,6 +19,11 @@ import {
 } from "../game/ihm";
 import { recordGameSession } from "../services/api";
 import Leaderboard from "../components/Leaderboard";
+import DivingKeybindingsModal from "../components/DivingKeybindingsModal";
+import {
+  formatKeyLabel,
+  useKeybindingsStore,
+} from "../store/keybindingsStore";
 import { recordPersonalBest } from "../utils/personalRecords";
 
 const TIMER_TOTAL_MS = 15000;
@@ -103,10 +109,169 @@ function awardMultiResult(myResult, totalTimeMs, earnCoins, addWinnings, token) 
   });
 }
 
+function TrainingSection({ onStartThematic }) {
+  return (
+    <div className="pt-4 mt-3 border-t border-gray-800 space-y-2.5 text-left">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-bold text-cyan-300 uppercase tracking-wide font-mono">
+          🎯 Entraînement ciblé par compétence (10 manches — hors classement)
+        </span>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        {THEMATIC_AXES.map((axis) => (
+          <button
+            key={axis.id}
+            type="button"
+            onClick={() => onStartThematic(axis.id)}
+            className="text-left p-3 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 hover:border-cyan-500/70 transition space-y-1 cursor-pointer"
+          >
+            <div className="text-xs sm:text-sm font-bold text-white">{axis.label}</div>
+            <div className="text-[11px] text-slate-300 leading-snug">{axis.desc}</div>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function getChoiceBadgeLabel(item) {
+  if (item.isCorrect) return `✓ Réussi (+${item.pointsEarned} pts)`;
+  if (item.isTimeout) return "⏱️ Temps écoulé (0 pt)";
+  return "✗ Piège rencontré";
+}
+
+function getEndSubtitle({ sessionMode, sessionThemeLabel, totalCount }) {
+  if (sessionMode === "training") {
+    return `Entraînement terminé : ${sessionThemeLabel || "Compétence ciblée"} (${totalCount} manches).`;
+  }
+  if (sessionMode === "review") {
+    return `Session de révision terminée (${totalCount} erreur${totalCount > 1 ? "s" : ""} revue${totalCount > 1 ? "s" : ""}).`;
+  }
+  return `Félicitations, vous avez complété l'ensemble des ${totalCount} manches du jeu !`;
+}
+
+function ReviewHistoryCard({ item, totalQuestions, isExpanded, onToggleExpand }) {
+  const canInspectVisuals = Boolean(item.variantA && item.variantB);
+
+  return (
+    <div
+      className={`p-4 rounded-lg border transition-all space-y-3 ${
+        item.isCorrect
+          ? "bg-emerald-950/20 border-emerald-800/80"
+          : "bg-rose-950/25 border-rose-800/80"
+      }`}
+    >
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-800/60 pb-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-gray-900 border border-gray-700 text-amber-300">
+            Manche {item.round} / {totalQuestions}
+          </span>
+          <span className="text-xs font-mono px-2 py-0.5 rounded bg-purple-950/70 border border-purple-800 text-purple-300">
+            {item.viewportLabel || "Standard"}
+          </span>
+          <span className="text-xs text-gray-400 font-medium">
+            [{item.categoryLabel}]
+          </span>
+          <span
+            className={`text-[10px] font-mono px-2 py-0.5 rounded border uppercase ${(DIFFICULTY_STYLES[item.difficulty] || DIFFICULTY_STYLES.medium).badge}`}
+          >
+            {(DIFFICULTY_STYLES[item.difficulty] || DIFFICULTY_STYLES.medium).label}
+          </span>
+          <h4 className="text-sm font-bold text-white">{item.title}</h4>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <span
+            className={`text-xs font-bold px-2.5 py-0.5 rounded font-mono ${
+              item.isCorrect
+                ? "bg-emerald-900 text-emerald-300 border border-emerald-700"
+                : "bg-rose-900 text-rose-300 border border-rose-700"
+            }`}
+          >
+            {getChoiceBadgeLabel(item)}
+          </span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono">
+        <div
+          className={`p-2 rounded border ${
+            item.isCorrect
+              ? "bg-emerald-950/40 border-emerald-700 text-emerald-200"
+              : "bg-rose-950/40 border-rose-700 text-rose-200"
+          }`}
+        >
+          Votre choix :{" "}
+          <strong className="font-bold">
+            {item.isTimeout
+              ? "⏱️ Temps écoulé (aucun vote)"
+              : `Interface ${item.chosenOption}`}
+          </strong>
+        </div>
+        <div className="p-2 rounded border bg-gray-900/80 border-gray-700 text-gray-200">
+          Bonne réponse :{" "}
+          <strong className="font-bold text-amber-300">
+            Interface {item.correctOption}
+          </strong>
+        </div>
+      </div>
+
+      <div className="text-xs sm:text-sm text-gray-300 leading-relaxed bg-gray-950/80 p-3 rounded border border-gray-800/80">
+        <strong className="text-amber-400 block mb-1 font-bold">
+          💡 EXPLICATION DE LA RÉPONSE :
+        </strong>
+        {item.explanation}
+      </div>
+
+      {canInspectVisuals && (
+        <div>
+          <button
+            type="button"
+            onClick={() => onToggleExpand(item.round)}
+            className="pixel-btn !px-3 !py-1.5 text-xs !font-sans font-bold !border-cyan-700 !text-cyan-200"
+          >
+            👁️ {isExpanded ? "Masquer les maquettes A / B" : "Revoir les maquettes A / B"}
+          </button>
+
+          {isExpanded && (
+            <div className="mt-3 p-3 rounded-lg bg-slate-950/90 border border-cyan-900/60">
+              <IhmViewportSimulator targetViewport={item.targetViewport || "mobile"}>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full items-stretch">
+                  <IhmCardViewer
+                    variant={item.variantA}
+                    targetViewport={item.targetViewport || "mobile"}
+                    optionLabel="A"
+                    onSelect={() => {}}
+                    isSelected={item.chosenOption === "A"}
+                    showResult
+                    isCorrect={item.correctOption === "A"}
+                    showXRay
+                  />
+                  <IhmCardViewer
+                    variant={item.variantB}
+                    targetViewport={item.targetViewport || "mobile"}
+                    optionLabel="B"
+                    onSelect={() => {}}
+                    isSelected={item.chosenOption === "B"}
+                    showResult
+                    isCorrect={item.correctOption === "B"}
+                    showXRay
+                  />
+                </div>
+              </IhmViewportSimulator>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function IhmClashGame() {
   const navigate = useNavigate();
   const { token } = useAuthStore();
   const { coins, addWinnings, earnCoins = addWinnings } = useEconomyStore();
+  const ihmBindings = useKeybindingsStore((s) => s.bindings.ihm);
 
   const {
     questions,
@@ -119,43 +284,47 @@ export default function IhmClashGame() {
     roundFeedback,
     isGameOver,
     isReviewMode,
+    sessionMode,
+    sessionThemeLabel,
+    hintsRemaining,
+    hintUsedThisRound,
     coinsEarned,
     startSoloGame,
+    startThematicTraining,
     startReviewMistakes,
+    useHint,
     submitAnswer,
+    submitTimeout,
     nextRound,
     resetGame,
   } = useIhmStore();
 
-  // États du cycle de jeu : "briefing" (écran d'accueil) | "playing" (en cours)
-  const [gameState, setGameState] = useState("briefing");
+  const [gameState, setGameState] = useState("briefing"); // "briefing" | "playing"
   const [gameMode, setGameMode] = useState("solo"); // "solo" | "multi"
   const [inMultiBattle, setInMultiBattle] = useState(false);
   const [multiPlayers, setMultiPlayers] = useState([]);
   const [multiRankings, setMultiRankings] = useState(null);
   const [showXRay, setShowXRay] = useState(true);
+  const [isKeysOpen, setIsKeysOpen] = useState(false);
   const [isNewRecord, setIsNewRecord] = useState(false);
   const [leaderboardRefreshKey, setLeaderboardRefreshKey] = useState(0);
-
-  // Filtre d'analyse pour la revue finale des 20 cas d'audit
   const [reviewFilter, setReviewFilter] = useState("all"); // "all" | "correct" | "incorrect"
+  const [expandedRounds, setExpandedRounds] = useState({});
 
   const totalRounds = gameMode === "multi" ? 10 : questions.length;
   const isLastRound = currentRoundIndex + 1 >= totalRounds;
 
-  // Chronomètre de manche
   const [timeRemainingMs, setTimeRemainingMs] = useState(TIMER_TOTAL_MS);
   const timerRef = useRef(null);
+  const elapsedBeforePauseRef = useRef(0);
   const sessionStartTimeRef = useRef(0);
   const hasRecordedRef = useRef(false);
-  const isUrgent = timeRemainingMs <= 3000 && selectedOption === null;
+  const isUrgent = timeRemainingMs <= 3000 && selectedOption === null && !isKeysOpen;
 
-  // Titre du document
   useEffect(() => {
     document.title = "EvilJV | L'Oeil Critique - Développement Web";
   }, []);
 
-  // Synchronisation musique & SFX (100 % libres de droit CC0)
   useIhmAudioEffects({
     gameState,
     roundFeedback,
@@ -165,12 +334,23 @@ export default function IhmClashGame() {
     isGameOver,
   });
 
-  // Gestion du chronomètre par manche (actif uniquement quand gameState === "playing")
+  // Fermeture propre de la modale touches avec Échap
+  useEffect(() => {
+    if (!isKeysOpen) return undefined;
+    const handleEsc = (e) => {
+      if (e.key === "Escape") setIsKeysOpen(false);
+    };
+    window.addEventListener("keydown", handleEsc);
+    return () => window.removeEventListener("keydown", handleEsc);
+  }, [isKeysOpen]);
+
+  // Chronomètre par manche avec pause propre quand la modale Touches est ouverte
   useEffect(() => {
     if (
       gameState !== "playing" ||
       selectedOption !== null ||
       isGameOver ||
+      isKeysOpen ||
       (gameMode === "multi" && !inMultiBattle)
     ) {
       if (timerRef.current) clearInterval(timerRef.current);
@@ -178,73 +358,106 @@ export default function IhmClashGame() {
     }
 
     const intervalTime = 100;
+    const initialElapsed = elapsedBeforePauseRef.current;
     const startTime = Date.now();
 
     timerRef.current = setInterval(() => {
-      const elapsed = Date.now() - startTime;
-      const remaining = Math.max(0, TIMER_TOTAL_MS - elapsed);
+      const totalElapsed = initialElapsed + (Date.now() - startTime);
+      elapsedBeforePauseRef.current = totalElapsed;
+      const remaining = Math.max(0, TIMER_TOTAL_MS - totalElapsed);
       setTimeRemainingMs(remaining);
 
       if (remaining <= 0) {
         clearInterval(timerRef.current);
-        submitAnswer("A", 0);
+        submitTimeout();
       }
     }, intervalTime);
 
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [gameState, currentRoundIndex, selectedOption, isGameOver, inMultiBattle, gameMode, submitAnswer]);
+  }, [
+    gameState,
+    currentRoundIndex,
+    selectedOption,
+    isGameOver,
+    isKeysOpen,
+    inMultiBattle,
+    gameMode,
+    submitTimeout,
+  ]);
 
-  // Enregistrement de la télémétrie en fin de partie solo (une seule fois par session terminée)
+  // Enregistrement fin de partie solo (coins pour classic/training, classement mondial en classic uniquement)
   useEffect(() => {
-    if (isGameOver && coinsEarned > 0 && !hasRecordedRef.current) {
-      hasRecordedRef.current = true;
-      const awardCoins = earnCoins || addWinnings;
-      if (typeof awardCoins === "function") {
-        awardCoins(coinsEarned);
-      }
-      const totalSeconds = Math.max(10, Math.round((Date.now() - sessionStartTimeRef.current) / 1000));
-      const { isNewRecord: achievedNewRecord } = recordPersonalBest("ihm-clash", {
-        score,
-        timeSeconds: totalSeconds,
-        mode: "score_desc",
-      });
-      setIsNewRecord(achievedNewRecord);
-      void recordGameSession(token, {
-        game: "L'Oeil Critique",
-        score,
-        timeSeconds: totalSeconds,
-        completed: true,
-        status: "finished",
-      }).then(() => {
-        setLeaderboardRefreshKey((k) => k + 1);
-      });
+    if (!isGameOver || sessionMode === "review" || coinsEarned <= 0 || hasRecordedRef.current) {
+      return;
     }
-  }, [isGameOver, coinsEarned, earnCoins, addWinnings, score, token]);
+    hasRecordedRef.current = true;
+    const awardCoins = earnCoins || addWinnings;
+    if (typeof awardCoins === "function") {
+      awardCoins(coinsEarned);
+    }
+
+    if (sessionMode !== "classic") return;
+
+    const totalSeconds = Math.max(10, Math.round((Date.now() - sessionStartTimeRef.current) / 1000));
+    const { isNewRecord: achievedNewRecord } = recordPersonalBest("ihm-clash", {
+      score,
+      timeSeconds: totalSeconds,
+      mode: "score_desc",
+    });
+    setIsNewRecord(achievedNewRecord);
+    void recordGameSession(token, {
+      game: "L'Oeil Critique",
+      score,
+      timeSeconds: totalSeconds,
+      completed: true,
+      status: "finished",
+    }).then(() => {
+      setLeaderboardRefreshKey((k) => k + 1);
+    });
+  }, [isGameOver, sessionMode, coinsEarned, earnCoins, addWinnings, score, token]);
 
   const currentQ = questions[currentRoundIndex] || questions[0];
   const timerRatio = Math.max(0, timeRemainingMs / TIMER_TOTAL_MS);
 
-  // Démarrage de la partie Solo depuis l'écran de briefing
+  const resetRoundTimer = () => {
+    elapsedBeforePauseRef.current = 0;
+    setTimeRemainingMs(TIMER_TOTAL_MS);
+  };
+
   const handleStartSolo = () => {
     playIhmSfx("click");
     hasRecordedRef.current = false;
     setIsNewRecord(false);
+    setExpandedRounds({});
+    setReviewFilter("all");
+    resetRoundTimer();
     startSoloGame();
     sessionStartTimeRef.current = Date.now();
     setGameState("playing");
   };
 
-  // Choix d'une interface par le joueur
+  const handleStartThematic = (axisId) => {
+    playIhmSfx("click");
+    hasRecordedRef.current = false;
+    setIsNewRecord(false);
+    setExpandedRounds({});
+    setReviewFilter("all");
+    resetRoundTimer();
+    startThematicTraining(axisId);
+    sessionStartTimeRef.current = Date.now();
+    setGameState("playing");
+  };
+
   const handleSelectOption = (opt) => {
-    if (selectedOption !== null) return;
+    if (selectedOption !== null || isKeysOpen) return;
     submitAnswer(opt, timeRemainingMs);
   };
 
-  // Passage à la manche suivante (ou fin de battle multi)
   const handleAdvanceRound = () => {
     playIhmSfx("click");
+    resetRoundTimer();
     if (gameMode === "multi" && currentRoundIndex >= 9) {
       handleFinishMultiBattle();
     } else {
@@ -252,20 +465,24 @@ export default function IhmClashGame() {
     }
   };
 
-  // Relance une mini-session ciblée uniquement sur les erreurs de la partie
   const handleReviewMistakes = (failedSourceIds) => {
     playIhmSfx("click");
-    hasRecordedRef.current = true; // Ne pas re-créditer de coins sur une session de révision
+    hasRecordedRef.current = true;
+    setExpandedRounds({});
+    setReviewFilter("all");
+    resetRoundTimer();
     startReviewMistakes(failedSourceIds);
     sessionStartTimeRef.current = Date.now();
-    setReviewFilter("all");
     setGameState("playing");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Raccourcis clavier configurables (Choix A, Choix B, Suivant, X-Ray)
   useIhmKeyboardShortcuts({
-    enabled: gameState === "playing" && !isGameOver && (gameMode !== "multi" || inMultiBattle),
+    enabled:
+      gameState === "playing" &&
+      !isGameOver &&
+      !isKeysOpen &&
+      (gameMode !== "multi" || inMultiBattle),
     hasVoted: selectedOption !== null,
     onSelectA: () => handleSelectOption("A"),
     onSelectB: () => handleSelectOption("B"),
@@ -273,9 +490,10 @@ export default function IhmClashGame() {
     onToggleXRay: () => setShowXRay((prev) => !prev),
   });
 
-  // Démarrage de la battle multijoueur (2 à 4 joueurs max)
   const handleStartMultiBattle = (players) => {
     hasRecordedRef.current = false;
+    setExpandedRounds({});
+    resetRoundTimer();
     setMultiPlayers(players);
     setInMultiBattle(true);
     startSoloGame();
@@ -283,7 +501,6 @@ export default function IhmClashGame() {
     setGameState("playing");
   };
 
-  // Fin de la battle multijoueur : calcul du classement final des 4 joueurs
   const handleFinishMultiBattle = () => {
     const totalTimeMs = Date.now() - sessionStartTimeRef.current;
     const finalRankings = buildMultiRankings(multiPlayers, score, Math.round(totalTimeMs / 10));
@@ -299,7 +516,10 @@ export default function IhmClashGame() {
     setMultiRankings(finalRankings);
   };
 
-  // Filtrage de la revue des 20 questions
+  const toggleExpandRound = (roundNum) => {
+    setExpandedRounds((prev) => ({ ...prev, [roundNum]: !prev[roundNum] }));
+  };
+
   const filteredHistory = history.filter((item) => {
     if (reviewFilter === "correct") return item.isCorrect;
     if (reviewFilter === "incorrect") return !item.isCorrect;
@@ -307,12 +527,24 @@ export default function IhmClashGame() {
   });
 
   const isActivelyPlaying = gameState === "playing" && !isGameOver;
+  const selectALabel = formatKeyLabel(ihmBindings?.selectA?.primary);
+  const selectBLabel = formatKeyLabel(ihmBindings?.selectB?.primary);
+  const nextRoundLabel = formatKeyLabel(ihmBindings?.nextRound?.primary);
+  const xrayLabel = formatKeyLabel(ihmBindings?.toggleXRay?.primary);
+
+  const feedbackHeadline = roundFeedback
+    ? roundFeedback.isCorrect
+      ? `EXCELLENT CHOIX ! (+${roundFeedback.pointsEarned} PTS)`
+      : roundFeedback.isTimeout
+        ? `⏱️ TEMPS ÉCOULÉ ! (0 PT — Bonne réponse : Interface ${roundFeedback.correctOption})`
+        : `PIÈGE ERGONOMIQUE DÉTECTÉ (Bonne réponse : Interface ${roundFeedback.correctOption})`
+    : "";
 
   return (
     <div className="-m-6 p-4 sm:p-6 min-h-[calc(100vh-64px)] font-sans text-gray-100">
       <main className="max-w-5xl mx-auto space-y-4">
-        {/* Barre supérieure : Retour & Solde de Coins */}
-        <div className="flex items-center justify-between gap-4">
+        {/* Barre supérieure : Retour, Touches, Audio & Coins */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => {
@@ -333,6 +565,14 @@ export default function IhmClashGame() {
           </button>
 
           <div className="flex items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => setIsKeysOpen(true)}
+              className="pixel-btn !font-sans font-bold text-xs"
+              title="Configurer les touches du jeu (met le chrono en pause)"
+            >
+              <span>⌨️ Touches</span>
+            </button>
             <IhmAudioToggle />
             <div className="pixel-pill !font-sans font-bold" title="Pièces démoniaques récoltées">
               <img
@@ -345,12 +585,9 @@ export default function IhmClashGame() {
           </div>
         </div>
 
-        {/* ========================================================
-            1. ÉCRAN INTERMÉDIAIRE : SALLE DE BRIEFING (START SCREEN)
-            ======================================================== */}
+        {/* 1. ÉCRAN D'ACCUEIL (BRIEFING) */}
         {gameState === "briefing" && (
           <div className="space-y-6 animate-fade-in max-w-3xl mx-auto pt-2">
-            {/* Carte de Présentation Épurée & Directe */}
             <div className="pixel-panel p-6 space-y-5 border-2 border-amber-600/80 shadow-lg">
               <div className="text-center space-y-1 border-b border-gray-800 pb-4">
                 <span className="text-3xl">👁️</span>
@@ -362,7 +599,6 @@ export default function IhmClashGame() {
                 </p>
               </div>
 
-              {/* Les 3 Règles Clés Épurées */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-sans">
                 <div className="p-3.5 bg-gray-950/80 border border-gray-800 rounded space-y-1">
                   <div className="font-bold text-amber-300 flex items-center gap-1.5 font-mono">
@@ -395,7 +631,6 @@ export default function IhmClashGame() {
                 </div>
               </div>
 
-              {/* Sélecteur d'Onglets Solo / Multi */}
               <div className="pt-2 border-t border-gray-800">
                 <div className="flex justify-center gap-2 mb-4">
                   <button
@@ -416,7 +651,6 @@ export default function IhmClashGame() {
                   </button>
                 </div>
 
-                {/* Action Mode Solo */}
                 {gameMode === "solo" && (
                   <div className="text-center space-y-3 pt-2">
                     <button
@@ -424,15 +658,16 @@ export default function IhmClashGame() {
                       onClick={handleStartSolo}
                       className="pixel-btn w-full !py-3.5 !bg-red-700 hover:!bg-red-600 !text-white text-base font-bold !font-sans shadow-[0_0_15px_rgba(220,38,38,0.5)]"
                     >
-                      ▶ DÉMARRER LE JEU (20 MANCHES)
+                      ▶ DÉMARRER LE JEU CLASSÉ (20 MANCHES)
                     </button>
                     <p className="text-xs text-gray-400 font-sans">
                       Chaque manche propose 2 interfaces. Identifiez la plus ergonomique sans vous faire piéger !
                     </p>
+
+                    <TrainingSection onStartThematic={handleStartThematic} />
                   </div>
                 )}
 
-                {/* Action Mode Multijoueur */}
                 {gameMode === "multi" && (
                   <IhmMultiLobby onStartBattle={handleStartMultiBattle} />
                 )}
@@ -448,19 +683,20 @@ export default function IhmClashGame() {
           </div>
         )}
 
-        {/* ========================================================
-            2. SCÈNE DE JEU EN COURS (MANCHES SOLO OU MULTI BATTLE)
-            ======================================================== */}
+        {/* 2. SCÈNE DE JEU EN COURS */}
         {gameState === "playing" && !isGameOver && (
           <div className="space-y-4 animate-fade-in font-sans">
-            {/* HUD Arcade & Contexte d'Audit Unifié (Bandeau Unique Épuré) */}
             <div className="pixel-panel p-3.5 space-y-2.5 border-2 border-amber-600/70 shadow-md">
-              {/* Ligne 1 : Statuts de la partie */}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
                   <span className="text-xs font-mono font-bold px-2.5 py-1 rounded bg-gray-900 border border-gray-700 text-amber-300">
-                    MANCHE {currentRoundIndex + 1} / {gameMode === "multi" ? 10 : questions.length}
+                    MANCHE {currentRoundIndex + 1} / {totalRounds}
                   </span>
+                  {sessionMode === "training" && sessionThemeLabel && (
+                    <span className="text-[11px] font-mono font-bold px-2 py-1 rounded bg-cyan-950 border border-cyan-700 text-cyan-200">
+                      {sessionThemeLabel}
+                    </span>
+                  )}
                   <div className="flex items-center gap-1.5 font-mono">
                     <span className="text-xs text-gray-400 uppercase">SCORE :</span>
                     <span className="text-sm font-bold text-emerald-400">{score} PTS</span>
@@ -472,33 +708,53 @@ export default function IhmClashGame() {
                   )}
                 </div>
 
-                {/* Chronomètre et jauge animée (Urgence visuelle < 3s, barre élargie) */}
-                <div
-                  className={`flex items-center gap-3 px-3 py-1 rounded transition-all duration-200 ${
-                    isUrgent
-                      ? "bg-red-950/80 border border-red-500 shadow-[0_0_12px_rgba(239,68,68,0.6)] animate-pulse"
-                      : "bg-gray-900/90 border border-gray-700/80"
-                  }`}
-                >
-                  <span
-                    className={`text-sm sm:text-base font-mono font-black min-w-[50px] text-right ${
+                <div className="flex flex-wrap items-center gap-2">
+                  {selectedOption === null && (
+                    <button
+                      type="button"
+                      onClick={useHint}
+                      disabled={hintsRemaining <= 0 || hintUsedThisRound}
+                      className={`pixel-btn !px-2.5 !py-1 text-xs !font-sans font-bold ${
+                        hintUsedThisRound
+                          ? "!border-cyan-400 !text-cyan-200"
+                          : hintsRemaining > 0
+                            ? "!border-amber-500/70 !text-amber-200"
+                            : "opacity-45 cursor-not-allowed"
+                      }`}
+                      title="Afficher un indice UX (divise par 2 le bonus de rapidité sur cette manche)"
+                    >
+                      💡 Indice UX ({hintsRemaining})
+                    </button>
+                  )}
+
+                  <div
+                    className={`flex items-center gap-3 px-3 py-1 rounded transition-all duration-200 ${
                       isUrgent
-                        ? "text-red-400 font-black animate-pulse"
-                        : "text-amber-400"
+                        ? "bg-red-950/80 border border-red-500 shadow-[0_0_12px_rgba(239,68,68,0.6)] animate-pulse"
+                        : "bg-gray-900/90 border border-gray-700/80"
                     }`}
                   >
-                    {(timeRemainingMs / 1000).toFixed(1)}s
-                  </span>
-                  <div className="w-44 sm:w-64 md:w-80 h-3.5 bg-gray-950 border border-gray-700 rounded overflow-hidden shadow-inner">
-                    <div
-                      className={`h-full transition-all duration-100 ${timerBarClass(timerRatio)}`}
-                      style={{ width: `${timerRatio * 100}%` }}
-                    />
+                    <span
+                      className={`text-sm sm:text-base font-mono font-black min-w-[54px] text-right ${
+                        isKeysOpen
+                          ? "text-cyan-300"
+                          : isUrgent
+                            ? "text-red-400 font-black animate-pulse"
+                            : "text-amber-400"
+                      }`}
+                    >
+                      {isKeysOpen ? "PAUSE" : `${(timeRemainingMs / 1000).toFixed(1)}s`}
+                    </span>
+                    <div className="w-36 sm:w-56 md:w-72 h-3.5 bg-gray-950 border border-gray-700 rounded overflow-hidden shadow-inner">
+                      <div
+                        className={`h-full transition-all duration-100 ${timerBarClass(timerRatio)}`}
+                        style={{ width: `${timerRatio * 100}%` }}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
 
-              {/* Ligne 2 : Contexte d'Audit compact & Consigne */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-gray-800 text-xs">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono font-bold px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-700 uppercase">
@@ -520,7 +776,6 @@ export default function IhmClashGame() {
                 </span>
               </div>
 
-              {/* Ligne 3 : Pastilles de progression des manches */}
               <IhmRoundDots
                 totalRounds={totalRounds}
                 currentRoundIndex={currentRoundIndex}
@@ -528,7 +783,16 @@ export default function IhmClashGame() {
               />
             </div>
 
-            {/* Simulateur avec les 2 Maquettes A et B (Directement visibles sans bloc intermédiaire) */}
+            {hintUsedThisRound && selectedOption === null && (
+              <div className="p-3 rounded-lg bg-cyan-950/85 border border-cyan-500/70 text-xs sm:text-sm text-cyan-100 animate-fade-in">
+                <strong className="text-cyan-300">💡 Indice UX :</strong> vérifiez attentivement{" "}
+                <span className="font-semibold text-white">[{currentQ.categoryLabel}]</span> —{" "}
+                {currentQ.instruction ||
+                  `comparez la lisibilité, les contrastes et la zone d'interaction sur ${currentQ.viewportLabel || "cet écran"}`}
+                .
+              </div>
+            )}
+
             <div key={currentRoundIndex} className="animate-fade-in">
               <IhmViewportSimulator targetViewport={currentQ.targetViewport || "mobile"}>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full items-stretch">
@@ -536,6 +800,7 @@ export default function IhmClashGame() {
                     variant={currentQ.variantA}
                     targetViewport={currentQ.targetViewport || "mobile"}
                     optionLabel="A"
+                    shortcutLabel={selectALabel}
                     onSelect={handleSelectOption}
                     isSelected={selectedOption === "A"}
                     showResult={selectedOption !== null}
@@ -547,6 +812,7 @@ export default function IhmClashGame() {
                     variant={currentQ.variantB}
                     targetViewport={currentQ.targetViewport || "mobile"}
                     optionLabel="B"
+                    shortcutLabel={selectBLabel}
                     onSelect={handleSelectOption}
                     isSelected={selectedOption === "B"}
                     showResult={selectedOption !== null}
@@ -557,7 +823,6 @@ export default function IhmClashGame() {
               </IhmViewportSimulator>
             </div>
 
-            {/* Panneau de Révélation et Feedback Pédagogique (affiché UNIQUEMENT après vote) */}
             {roundFeedback && (
               <div
                 className={`pixel-panel p-5 space-y-3 animate-fade-in border-2 rounded ${
@@ -566,12 +831,12 @@ export default function IhmClashGame() {
               >
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-b border-gray-800 pb-3">
                   <div className="flex items-center gap-3">
-                    <span className="text-3xl">{roundFeedback.isCorrect ? "🎉" : "⚠️"}</span>
+                    <span className="text-3xl">
+                      {roundFeedback.isCorrect ? "🎉" : roundFeedback.isTimeout ? "⏱️" : "⚠️"}
+                    </span>
                     <div>
                       <h3 className={`text-base font-bold ${roundFeedback.isCorrect ? "text-emerald-400" : "text-rose-400"}`}>
-                        {roundFeedback.isCorrect
-                          ? `EXCELLENT CHOIX ! (+${roundFeedback.pointsEarned} PTS)`
-                          : `PIÈGE ERGONOMIQUE DÉTECTÉ (Bonne réponse : Interface ${roundFeedback.correctOption})`}
+                        {feedbackHeadline}
                       </h3>
                       {roundFeedback.isCorrect && roundFeedback.timeBonus > 0 && (
                         <p className="text-xs text-amber-300 font-mono mt-0.5">
@@ -581,7 +846,6 @@ export default function IhmClashGame() {
                     </div>
                   </div>
 
-                  {/* Contrôle Inspecteur X-Ray & Bouton de progression */}
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -591,14 +855,16 @@ export default function IhmClashGame() {
                       }`}
                       title="Afficher ou masquer les diagnostics Rayon X sur les maquettes"
                     >
-                      🔬 X-Ray {showXRay ? "ON" : "OFF"}
+                      🔬 X-Ray {showXRay ? "ON" : "OFF"} [{xrayLabel}]
                     </button>
                     <button
                       type="button"
                       onClick={handleAdvanceRound}
                       className="pixel-btn !bg-red-700 hover:!bg-red-600 !text-white text-sm font-bold !font-sans whitespace-nowrap"
                     >
-                      {isLastRound ? "VOIR LES RÉSULTATS →" : "MANCHE SUIVANTE [ENTRÉE] →"}
+                      {isLastRound
+                        ? "VOIR LES RÉSULTATS →"
+                        : `MANCHE SUIVANTE [${nextRoundLabel}] →`}
                     </button>
                   </div>
                 </div>
@@ -614,25 +880,26 @@ export default function IhmClashGame() {
           </div>
         )}
 
-        {/* ========================================================
-            3. ÉCRAN DE FIN DE PARTIE SOLO (RÉCAPITULATIF & GAINS)
-            ======================================================== */}
+        {/* 3. ÉCRAN DE FIN DE PARTIE SOLO */}
         {gameState === "playing" && isGameOver && (
           <div className="space-y-6 animate-fade-in font-sans">
-            {/* Carte de Résumé des Performances */}
             <div className="pixel-panel p-8 max-w-2xl mx-auto text-center space-y-6 border-4 border-amber-600 shadow-[0_0_30px_rgba(217,119,6,0.5)] rounded">
               <span className="text-4xl">👑</span>
               <div>
                 <h2 className="text-2xl font-bold text-amber-400 uppercase tracking-widest font-sans">
                   L'OEIL CRITIQUE TERMINÉ !
                 </h2>
-                {isNewRecord && !isReviewMode && (
+                {isNewRecord && sessionMode === "classic" && (
                   <div className="inline-block mt-2 px-3 py-1 rounded bg-emerald-950/90 border border-emerald-400 text-emerald-300 text-xs font-bold font-mono">
                     🏆 NOUVEAU RECORD PERSONNEL !
                   </div>
                 )}
                 <p className="text-xs text-gray-300 mt-1">
-                  Félicitations, vous avez complété l'ensemble des 20 cas d'études ergonomiques de S3 !
+                  {getEndSubtitle({
+                    sessionMode,
+                    sessionThemeLabel,
+                    totalCount: questions.length,
+                  })}
                 </p>
               </div>
 
@@ -653,7 +920,7 @@ export default function IhmClashGame() {
                 </div>
               </div>
 
-              {!isReviewMode && (
+              {sessionMode !== "review" && (
                 <div className="p-3 bg-amber-950/70 border border-amber-700 rounded flex items-center justify-center gap-2">
                   <span className="text-sm font-bold text-amber-300">RÉCOMPENSE GAGNÉE :</span>
                   <span className="text-base font-bold text-white flex items-center gap-1 font-mono">
@@ -691,22 +958,19 @@ export default function IhmClashGame() {
               />
             </div>
 
-            {/* ========================================================
-                4. REVUE COMPLÈTE DES 20 MANCHES DU JEU (À TÊTE REPOSÉE)
-                ======================================================== */}
+            {/* 4. REVUE COMPLÈTE DES MANCHES DU JEU */}
             <div className="pixel-panel p-6 space-y-5 border-2 border-gray-700 rounded text-left">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-800 pb-4">
                 <div>
                   <h3 className="text-lg font-bold text-amber-400 flex items-center gap-2 font-sans">
                     <span>📋</span>
-                    <span>REVUE DÉTAILLÉE DES 20 MANCHES DU JEU</span>
+                    <span>REVUE DÉTAILLÉE DES {questions.length} MANCHES DU JEU</span>
                   </h3>
                   <p className="text-xs text-gray-400 mt-0.5">
-                    Analysez à tête reposée chaque cas d'étude, votre vote et l'explication ergonomique détaillée.
+                    Analysez à tête reposée chaque cas d'étude, vos réponses et les maquettes A / B annotées.
                   </p>
                 </div>
 
-                {/* Filtres par statut */}
                 <div className="flex items-center gap-1.5 self-start sm:self-auto font-mono text-xs">
                   <button
                     type="button"
@@ -744,74 +1008,15 @@ export default function IhmClashGame() {
                 </div>
               </div>
 
-              {/* Liste des questions auditées */}
               <div className="space-y-3.5">
                 {filteredHistory.map((item) => (
-                  <div
+                  <ReviewHistoryCard
                     key={item.round}
-                    className={`p-4 rounded-lg border transition-all space-y-3 ${
-                      item.isCorrect
-                        ? "bg-emerald-950/20 border-emerald-800/80"
-                        : "bg-rose-950/25 border-rose-800/80"
-                    }`}
-                  >
-                    {/* En-tête de la question */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-800/60 pb-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-gray-900 border border-gray-700 text-amber-300">
-                          Manche {item.round} / {questions.length}
-                        </span>
-                        <span className="text-xs font-mono px-2 py-0.5 rounded bg-purple-950/70 border border-purple-800 text-purple-300">
-                          {item.viewportLabel || "Standard"}
-                        </span>
-                        <span className="text-xs text-gray-400 font-medium">
-                          [{item.categoryLabel}]
-                        </span>
-                        <span className={`text-[10px] font-mono px-2 py-0.5 rounded border uppercase ${(DIFFICULTY_STYLES[item.difficulty] || DIFFICULTY_STYLES.medium).badge}`}>
-                          {(DIFFICULTY_STYLES[item.difficulty] || DIFFICULTY_STYLES.medium).label}
-                        </span>
-                        <h4 className="text-sm font-bold text-white">
-                          {item.title}
-                        </h4>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span
-                          className={`text-xs font-bold px-2.5 py-0.5 rounded font-mono ${
-                            item.isCorrect
-                              ? "bg-emerald-900 text-emerald-300 border border-emerald-700"
-                              : "bg-rose-900 text-rose-300 border border-rose-700"
-                          }`}
-                        >
-                          {item.isCorrect ? `✓ Réussi (+${item.pointsEarned} pts)` : "✗ Piège rencontré"}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Comparaison Choix Joueur vs Bonne Réponse */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono">
-                      <div
-                        className={`p-2 rounded border ${
-                          item.isCorrect
-                            ? "bg-emerald-950/40 border-emerald-700 text-emerald-200"
-                            : "bg-rose-950/40 border-rose-700 text-rose-200"
-                        }`}
-                      >
-                        Votre choix : <strong className="font-bold">Interface {item.chosenOption}</strong>
-                      </div>
-                      <div className="p-2 rounded border bg-gray-900/80 border-gray-700 text-gray-200">
-                        Bonne réponse : <strong className="font-bold text-amber-300">Interface {item.correctOption}</strong>
-                      </div>
-                    </div>
-
-                    {/* Explication pédagogique */}
-                    <div className="text-xs sm:text-sm text-gray-300 leading-relaxed bg-gray-950/80 p-3 rounded border border-gray-800/80">
-                      <strong className="text-amber-400 block mb-1 font-bold">
-                        💡 EXPLICATION DE LA RÉPONSE :
-                      </strong>
-                      {item.explanation}
-                    </div>
-                  </div>
+                    item={item}
+                    totalQuestions={questions.length}
+                    isExpanded={Boolean(expandedRounds[item.round])}
+                    onToggleExpand={toggleExpandRound}
+                  />
                 ))}
 
                 {filteredHistory.length === 0 && (
@@ -821,7 +1026,6 @@ export default function IhmClashGame() {
                 )}
               </div>
 
-              {/* Boutons de navigation répétés en bas pour éviter de remonter la page */}
               <EndNavButtons
                 className="pt-4 border-t border-gray-800"
                 onRestart={() => {
@@ -835,7 +1039,6 @@ export default function IhmClashGame() {
           </div>
         )}
 
-        {/* Modale de Classement Final Multijoueur */}
         {multiRankings && (
           <IhmRankingModal
             rankings={multiRankings}
@@ -848,6 +1051,13 @@ export default function IhmClashGame() {
             onBackToGames={() => navigate("/evil/jeux")}
           />
         )}
+
+        <DivingKeybindingsModal
+          isOpen={isKeysOpen}
+          onClose={() => setIsKeysOpen(false)}
+          initialCategory="ihm"
+          closeLabel="Reprendre le jeu"
+        />
       </main>
     </div>
   );

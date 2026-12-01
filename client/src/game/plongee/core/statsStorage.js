@@ -21,16 +21,18 @@ export function saveProgression(stats) {
     const data = {
       coins: stats.coins || 0,
       barrelInventory: stats.barrelInventory || [],
-      upgrades: stats.upgrades || {
-        damageLevel: 1,
-        speedLevel: 1,
-        o2Level: 1,
-        hpLevel: 1,
+      upgrades: {
+        damageLevel: stats.upgrades?.damageLevel || 1,
+        speedLevel: stats.upgrades?.speedLevel || 1,
+        o2Level: stats.upgrades?.o2Level || 1,
+        hpLevel: stats.upgrades?.hpLevel || 1,
+        dashLevel: stats.upgrades?.dashLevel || 1,
       },
       damage: stats.damage || 15,
       speed: stats.speed || 250,
       maxO2: stats.maxO2 || 60,
       maxHp: stats.maxHp || 100,
+      dashCooldownMax: stats.dashCooldownMax || 10,
     };
     writeAccountJson(KEY_META, data);
     pushProgressToServer(KEY_META, data);
@@ -63,6 +65,9 @@ export function loadProgression(stats) {
     if (typeof data.maxHp === "number") {
       stats.maxHp = data.maxHp;
       stats.hp = data.maxHp;
+    }
+    if (typeof data.dashCooldownMax === "number") {
+      stats.dashCooldownMax = data.dashCooldownMax;
     }
   } catch (err) {
     console.warn("Erreur chargement progression plongee :", err);

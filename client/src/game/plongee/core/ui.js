@@ -6,6 +6,88 @@ const MAX_DEPTH = 12000;
 const DIVISEUR_PROFONDEUR = 35;
 const ZONE3_GUIDANCE_MIN_Y = 6800;
 const BOSS_RADAR_RANGE = 3800;
+const DEPTH_GAUGE_TOP = 96;
+const DEPTH_GAUGE_SPAN = 292;
+
+function setupDepthMarkers(k) {
+  const markers = [
+    { yWorld: 3000, label: "85m", color: [56, 189, 248], textColor: [186, 230, 253], opacity: 0.72, h: 2 },
+    { yWorld: 7000, label: "200m", color: [129, 140, 248], textColor: [199, 210, 254], opacity: 0.75, h: 2 },
+    { yWorld: 10500, label: "BOSS", color: [248, 113, 113], textColor: [254, 202, 202], opacity: 0.88, h: 3 },
+  ];
+
+  for (const m of markers) {
+    const yScreen = DEPTH_GAUGE_TOP + (m.yWorld / MAX_DEPTH) * DEPTH_GAUGE_SPAN;
+    k.add([
+      k.rect(18, m.h),
+      k.pos(17, yScreen),
+      k.color(...m.color),
+      k.opacity(m.opacity),
+      k.fixed(),
+      k.z(101),
+    ]);
+    k.add([
+      k.text(m.label, { size: 11, font: "Silkscreen" }),
+      k.pos(39, yScreen - 5),
+      k.color(...m.textColor),
+      k.opacity(m.opacity),
+      k.fixed(),
+      k.z(100),
+    ]);
+  }
+}
+
+function createHypoxiaOverlay(k) {
+  const w = k.width();
+  const h = k.height();
+  const thickness = 10;
+  const strips = [
+    k.add([k.rect(w, thickness), k.pos(0, 0), k.color(239, 68, 68), k.opacity(0), k.fixed(), k.z(95)]),
+    k.add([k.rect(w, thickness), k.pos(0, h - thickness), k.color(239, 68, 68), k.opacity(0), k.fixed(), k.z(95)]),
+    k.add([k.rect(thickness, h), k.pos(0, 0), k.color(239, 68, 68), k.opacity(0), k.fixed(), k.z(95)]),
+    k.add([k.rect(thickness, h), k.pos(w - thickness, 0), k.color(239, 68, 68), k.opacity(0), k.fixed(), k.z(95)]),
+  ];
+
+  const warningText = k.add([
+    k.text("AIR CRITIQUE !", { size: 15, font: "Silkscreen" }),
+    k.pos(w / 2, 68),
+    k.anchor("center"),
+    k.color(254, 202, 202),
+    k.opacity(0),
+    k.fixed(),
+    k.z(125),
+  ]);
+
+  let wasActive = false;
+
+  const update = (player, o2Bar) => {
+    const isCritical =
+      Boolean(player?.pos) &&
+      player.pos.y > 0 &&
+      !stats.bossDefeated &&
+      (stats.maxO2 || 0) > 0 &&
+      stats.o2 / stats.maxO2 <= 0.2;
+
+    if (isCritical) {
+      wasActive = true;
+      const borderAlpha = 0.23 + 0.13 * Math.sin(k.time() * 7);
+      for (const strip of strips) {
+        strip.opacity = borderAlpha;
+      }
+      warningText.opacity = 0.65 + 0.35 * Math.sin(k.time() * 9);
+      o2Bar.opacity = 0.55 + 0.45 * Math.sin(k.time() * 9);
+    } else if (wasActive) {
+      wasActive = false;
+      for (const strip of strips) {
+        strip.opacity = 0;
+      }
+      warningText.opacity = 0;
+      o2Bar.opacity = 1;
+    }
+  };
+
+  return { update };
+}
 
 /**
  * Formate un nombre de secondes sous la forme textuelle "MM:SS".
@@ -155,7 +237,7 @@ export function setupUI(k, player) {
   // --- 1. JAUGE DE PROFONDEUR ---
   k.add([
     k.rect(16, 300, { radius: 3 }),
-    k.pos(18, 96),
+    k.pos(18, DEPTH_GAUGE_TOP),
     k.color(8, 16, 28),
     k.opacity(0.75),
     k.outline(2, k.rgb(56, 108, 150)),
@@ -163,22 +245,34 @@ export function setupUI(k, player) {
     k.z(100),
   ]);
 
+  setupDepthMarkers(k);
+
+  const maxDepthMarker = k.add([
+    k.rect(20, 2),
+    k.pos(16, DEPTH_GAUGE_TOP),
+    k.color(250, 204, 21),
+    k.opacity(0),
+    k.fixed(),
+    k.z(101),
+  ]);
+
   const cursor = k.add([
     k.sprite("depth-cursor"),
-    k.pos(15, 96),
+    k.pos(15, DEPTH_GAUGE_TOP),
     k.anchor("right"),
     k.scale(1.6),
     k.fixed(),
-    k.z(101),
+    k.z(103),
   ]);
 
   const depthBg = k.add([
     k.rect(86, 28, { radius: 4 }),
     k.pos(42, 86),
     k.color(8, 16, 28),
-    k.opacity(0.78),
+    k.outline(1, k.rgb(56, 189, 248)),
+    k.opacity(0.88),
     k.fixed(),
-    k.z(99),
+    k.z(103),
   ]);
 
   const depthText = k.add([
@@ -186,8 +280,10 @@ export function setupUI(k, player) {
     k.pos(48, 91),
     k.color(255, 255, 255),
     k.fixed(),
-    k.z(100),
+    k.z(104),
   ]);
+
+  const hypoxiaOverlay = createHypoxiaOverlay(k);
 
   // --- 2. BARRES DE SURVIE (AIR & PV) ---
   addHudPanel(k, 14, 10, 316, 74);
@@ -378,6 +474,7 @@ export function setupUI(k, player) {
   let cachedCoins = -1;
   let cachedItems = "";
   let cachedBossHp = -1;
+  let cachedBossEnraged = null;
 
   const updateChrono = () => {
     if (!stats.isTimerRunning || stats.bossDefeated) return;
@@ -392,10 +489,21 @@ export function setupUI(k, player) {
   const updateDepthGauge = () => {
     if (!player?.pos) return;
     const depthRatio = Math.max(0, Math.min(player.pos.y / MAX_DEPTH, 1));
-    const currentY = 96 + depthRatio * 292;
+    const currentY = DEPTH_GAUGE_TOP + depthRatio * DEPTH_GAUGE_SPAN;
     cursor.pos.y = currentY;
     depthBg.pos.y = currentY - 12;
     depthText.pos.y = currentY - 7;
+
+    if (player.pos.y > 100) {
+      stats.maxDepthReached = Math.max(stats.maxDepthReached || 0, player.pos.y);
+    }
+    if ((stats.maxDepthReached || 0) > 100) {
+      const maxRatio = Math.max(0, Math.min(stats.maxDepthReached / MAX_DEPTH, 1));
+      maxDepthMarker.pos.y = DEPTH_GAUGE_TOP + maxRatio * DEPTH_GAUGE_SPAN;
+      maxDepthMarker.opacity = 0.85;
+    } else if (maxDepthMarker.opacity !== 0) {
+      maxDepthMarker.opacity = 0;
+    }
 
     const displayDepth = Math.max(0, Math.floor(player.pos.y / DIVISEUR_PROFONDEUR));
     if (displayDepth !== cachedDepth) {
@@ -409,6 +517,7 @@ export function setupUI(k, player) {
     const hpFrame = Math.round((stats.hp / stats.maxHp) * 16);
     o2Bar.frame = Math.max(0, Math.min(16, o2Frame));
     hpBar.frame = Math.max(0, Math.min(16, hpFrame));
+    hypoxiaOverlay.update(player, o2Bar);
   };
 
   const updateInventoryHUD = () => {
@@ -469,6 +578,14 @@ export function setupUI(k, player) {
       bossBarBg.opacity = 0.92;
       bossBarFill.opacity = 1;
       bossHpText.opacity = 1;
+
+      const enraged = Boolean(stats.bossEnraged);
+      if (enraged !== cachedBossEnraged) {
+        cachedBossEnraged = enraged;
+        bossTitle.text = enraged ? "LEVIATHAN ENRAGE - PHASE 2" : "BOSS REQUIN - ABYSSES";
+        bossTitle.color = enraged ? k.rgb(253, 186, 116) : k.rgb(255, 95, 95);
+        bossBarFill.color = enraged ? k.rgb(249, 115, 22) : k.rgb(220, 38, 38);
+      }
 
       const curBossHp = Math.max(0, Math.round(stats.bossHp));
       if (curBossHp !== cachedBossHp) {

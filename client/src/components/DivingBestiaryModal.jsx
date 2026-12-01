@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   BESTIARY_CATALOG,
+  getBestiaryMastery,
   loadBestiaryProgress,
 } from "../game/plongee/core/bestiary.js";
 
@@ -41,7 +42,9 @@ export default function DivingBestiaryModal({ isOpen, onClose }) {
 
   if (!isOpen) return null;
 
-  const discoveredCount = BESTIARY_CATALOG.filter((c) => (progress[c.id] || 0) > 0).length;
+  const mastery = getBestiaryMastery(progress);
+  const discoveredCount = mastery.discoveredCount;
+  const masteryPercent = Math.round((discoveredCount / mastery.total) * 100);
   const visibleEntries =
     zoneFilter === "all"
       ? BESTIARY_CATALOG
@@ -83,20 +86,43 @@ export default function DivingBestiaryModal({ isOpen, onClose }) {
           </button>
         </div>
 
-        {/* Filtres par zone */}
-        <div className="px-5 py-3 bg-[#091926] border-b border-cyan-900/60 flex flex-wrap items-center gap-2 shrink-0">
-          {ZONE_FILTERS.map((f) => (
-            <button
-              key={String(f.id)}
-              type="button"
-              onClick={() => setZoneFilter(f.id)}
-              className={`stone-plaque-btn text-xs py-1 px-3 ${
-                zoneFilter === f.id ? "btn-gold" : "opacity-80"
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
+        {/* Palier de Maîtrise & Filtres par zone */}
+        <div className="px-5 py-3 bg-[#091926] border-b border-cyan-900/60 space-y-2.5 shrink-0 font-sans">
+          <div className="bg-slate-950/75 border border-cyan-900/60 rounded px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold text-amber-300">🏅 {mastery.title}</span>
+              <span className="px-2 py-0.5 rounded bg-emerald-950/90 border border-emerald-700 text-emerald-300 font-semibold">
+                {mastery.bonusPct > 0
+                  ? `+${mastery.bonusPct} % sur la revente du tonneau`
+                  : "Bonus de revente : 0 %"}
+              </span>
+            </div>
+            <span className="text-slate-300 font-medium">
+              {mastery.nextAt
+                ? `Prochain bonus (+${mastery.bonusPct + 10} %) à ${mastery.nextAt}/${mastery.total} espèces`
+                : "Maîtrise maximale atteinte !"}
+            </span>
+          </div>
+          <div className="h-1.5 w-full bg-slate-900 rounded overflow-hidden">
+            <div
+              className="h-full bg-amber-400 transition-all"
+              style={{ width: `${masteryPercent}%` }}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {ZONE_FILTERS.map((f) => (
+              <button
+                key={String(f.id)}
+                type="button"
+                onClick={() => setZoneFilter(f.id)}
+                className={`stone-plaque-btn text-xs py-1 px-3 ${
+                  zoneFilter === f.id ? "btn-gold" : "opacity-80"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Grille des créatures */}

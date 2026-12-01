@@ -1,5 +1,6 @@
 import { spawnLootItem } from "../items.js";
-import { stats } from "../stats.js";
+import { stats, triggerNotification } from "../stats.js";
+import { playDiveSfx } from "../../core/audio.js";
 
 // ==========================================
 // EFFETS VISUELS D'IMPACT / DÉGÂTS UNIVERSELS PIXEL ART
@@ -87,10 +88,32 @@ export function setEntitySprite(obj, k, spriteName, animName, forcedFlipX = unde
 // Sprite : requin-boss (64x64, 9 frames)
 // Habitat : Zone 3 strictly (7 050 m à 11 800 m)
 // ==========================================
+function spawnBossWindupBubbles(k, pos) {
+  for (let i = 0; i < 4; i++) {
+    const b = k.add([
+      k.circle(k.rand(3, 5.5)),
+      k.pos(pos.add(k.rand(-28, 28), k.rand(-18, 18))),
+      k.color(253, 186, 116),
+      k.opacity(0.9),
+      k.z(35),
+    ]);
+    const vel = k.vec2(k.rand(-40, 40), k.rand(-60, -20));
+    b.onUpdate(() => {
+      b.pos = b.pos.add(vel.scale(k.dt()));
+      b.opacity -= 2.2 * k.dt();
+      if (b.opacity <= 0) k.destroy(b);
+    });
+  }
+}
+
+function getBossDefaultTint(k) {
+  return stats.bossEnraged ? k.rgb(255, 195, 195) : k.rgb(255, 255, 255);
+}
+
 /**
  * Fait apparaître le Boss Requin, ennemi ultime des abysses (600 PV).
- * Possède des mécanismes de patrouille, de poursuite, de charge dévastatrice
- * et une réinitialisation automatique complète si le joueur quitte la zone ou meurt.
+ * Possède 2 phases (< 50 % PV = Léviathan Enragé), un télégraphe de charge avec fenêtre d'esquive,
+ * une phase d'essoufflement après la charge et une réinitialisation automatique si le joueur fuit la Zone 3.
  *
  * @param {import("kaplay").KaplayCtx} k - Instance du contexte Kaplay.
  * @param {number} startX - Position X initiale.
@@ -109,7 +132,9 @@ export function spawnBossRequin(k, startX, startY, player) {
   stats.bossMaxHp = 600;
   stats.bossActive = false;
   stats.bossDefeated = false;
+  stats.bossEnraged = false;
 
+  let enragedTriggered = false;
   let isCharging = false;
   let chargeDir = k.vec2(0, 0);
 
@@ -123,7 +148,7 @@ export function spawnBossRequin(k, startX, startY, player) {
     k.area({ shape: new k.Rect(k.vec2(0, 0), 54, 34), offset: k.vec2(0, -1) }),
     k.body({ isStatic: true }),
     k.health(600),
-    k.state("patrol", ["patrol", "chase", "charge", "attack", "hurt", "death"]),
+    k.state("patrol", ["patrol", "chase", "windup", "charge", "recover", "attack", "hurt", "death"]),
     k.timer(),
     "enemy",
     "boss",
@@ -152,8 +177,23 @@ export function spawnBossRequin(k, startX, startY, player) {
         boss.setHP(stats.bossMaxHp);
         stats.bossHp = stats.bossMaxHp;
       }
+      enragedTriggered = false;
+      stats.bossEnraged = false;
+      boss.color = k.rgb(255, 255, 255);
       if (boss.state !== "patrol") {
         boss.enterState("patrol");
+      }
+    }
+
+    // Déclenchement Phase 2 Enragée sous 50 % de PV
+    if (isPlayerInZone3 && !enragedTriggered && boss.hp() > 0 && boss.hp() <= stats.bossMaxHp * 0.5) {
+      enragedTriggered = true;
+      stats.bossEnraged = true;
+      triggerNotification("ALERTE : LE LEVIATHAN ENTRE EN RAGE !", [248, 113, 113], 3.2);
+      k.shake(12);
+      playDiveSfx(k, "sfx-zone-change", 0.75);
+      if (!["windup", "recover", "death"].includes(boss.state)) {
+        boss.color = k.rgb(255, 195, 195);
       }
     }
 
@@ -163,16 +203,13 @@ export function spawnBossRequin(k, startX, startY, player) {
       Math.abs(boss.pos.x - player.pos.x) < 560 &&
       Math.abs(boss.pos.y - player.pos.y) < 420;
 
-    if (isOnScreen) {
-      stats.bossActive = !stats.bossDefeated;
-    } else {
-      stats.bossActive = false;
-    }
+    stats.bossActive = isOnScreen ? !stats.bossDefeated : false;
   });
 
   // ÉTAT : PATROUILLE MENAÇANTE
   boss.onStateEnter("patrol", () => {
     setEntitySprite(boss, k, "requin-boss-move", "move", boss.dirX < 0);
+    boss.color = getBossDefaultTint(k);
   });
 
   boss.onStateUpdate("patrol", () => {
@@ -193,10 +230,12 @@ export function spawnBossRequin(k, startX, startY, player) {
   // ÉTAT : POURSUITE ACTIVE DU JOUEUR
   boss.onStateEnter("chase", () => {
     setEntitySprite(boss, k, "requin-boss-move", "move");
+    boss.color = getBossDefaultTint(k);
 
-    boss.wait(k.rand(2.5, 4.0), () => {
+    const delay = stats.bossEnraged ? k.rand(1.9, 3.0) : k.rand(2.5, 4.0);
+    boss.wait(delay, () => {
       if (boss.state === "chase" && player?.pos?.y >= 7000 && boss.pos.dist(player.pos) < 750) {
-        boss.enterState("charge");
+        boss.enterState("windup");
       }
     });
   });
@@ -210,12 +249,9 @@ export function spawnBossRequin(k, startX, startY, player) {
 
     const dist = boss.pos.dist(player.pos);
     let dir = player.pos.sub(boss.pos);
-    if (dir.len() < 0.001) {
-      dir = k.vec2(1, 0);
-    } else {
-      dir = dir.unit();
-    }
-    boss.move(dir.scale(CHASE_SPEED));
+    dir = dir.len() < 0.001 ? k.vec2(1, 0) : dir.unit();
+    const activeChaseSpeed = stats.bossEnraged ? CHASE_SPEED * 1.22 : CHASE_SPEED;
+    boss.move(dir.scale(activeChaseSpeed));
     boss.flipX = dir.x < 0;
 
     boss.pos.y = k.clamp(boss.pos.y, ZONE3_MIN_Y, ZONE3_MAX_Y);
@@ -225,36 +261,77 @@ export function spawnBossRequin(k, startX, startY, player) {
     }
   });
 
+  // ÉTAT : TÉLÉGRAPHE DE CHARGE (0.45 s pour anticiper l'esquive au Dash)
+  boss.onStateEnter("windup", () => {
+    if (!player?.pos || player.pos.y < 7000) {
+      boss.enterState("chase");
+      return;
+    }
+    const dir = player.pos.sub(boss.pos);
+    chargeDir = dir.len() < 0.001 ? k.vec2(1, 0) : dir.unit();
+    setEntitySprite(boss, k, "requin-boss-move", "move", chargeDir.x < 0);
+    boss.color = k.rgb(255, 150, 60);
+    playDiveSfx(k, "sfx-air-bubble", 0.65);
+    spawnBossWindupBubbles(k, boss.pos);
+
+    boss.wait(0.45, () => {
+      if (boss.state === "windup" && boss.exists()) {
+        boss.enterState("charge");
+      }
+    });
+  });
+
+  boss.onStateUpdate("windup", () => {
+    if (!boss.exists()) return;
+    boss.move(chargeDir.scale(-70));
+    boss.pos.y = k.clamp(boss.pos.y + Math.sin(k.time() * 45) * 1.5, ZONE3_MIN_Y, ZONE3_MAX_Y);
+  });
+
   // ÉTAT : CHARGE DÉVASTATRICE
   boss.onStateEnter("charge", () => {
-    let faceCharge = boss.flipX;
     if (player?.pos?.y >= 7000) {
-      const dir = player.pos.sub(boss.pos);
-      chargeDir = dir.len() < 0.001 ? k.vec2(1, 0) : dir.unit();
-      faceCharge = chargeDir.x < 0;
       isCharging = true;
+      boss.color = getBossDefaultTint(k);
+      setEntitySprite(boss, k, "requin-boss-attack", "attack", chargeDir.x < 0);
 
-      boss.wait(1.1, () => {
+      boss.wait(0.95, () => {
         isCharging = false;
-        if (boss.state !== "death" && boss.exists()) {
-          boss.enterState("chase");
+        if (boss.state === "charge" && boss.exists()) {
+          boss.enterState("recover");
         }
       });
     } else {
       boss.enterState("chase");
     }
-    setEntitySprite(boss, k, "requin-boss-attack", "attack", faceCharge);
   });
 
   boss.onStateUpdate("charge", () => {
-    if (!boss.exists()) return;
-    if (isCharging) {
-      boss.move(chargeDir.scale(CHARGE_SPEED));
-      boss.pos.y = k.clamp(boss.pos.y, ZONE3_MIN_Y, ZONE3_MAX_Y);
-      if (player?.pos && boss.pos.dist(player.pos) < 130) {
-        player.takeDamage?.(boss.chargeDamage || 42);
-      }
+    if (!boss.exists() || !isCharging) return;
+    const activeChargeSpeed = stats.bossEnraged ? CHARGE_SPEED * 1.18 : CHARGE_SPEED;
+    boss.move(chargeDir.scale(activeChargeSpeed));
+    boss.pos.y = k.clamp(boss.pos.y, ZONE3_MIN_Y, ZONE3_MAX_Y);
+    if (player?.pos && boss.pos.dist(player.pos) < 130) {
+      player.takeDamage?.(boss.chargeDamage || 42);
     }
+  });
+
+  // ÉTAT : ESSOUFFLEMENT (1.0 s d'ouverture après la charge pour contre-attaquer)
+  boss.onStateEnter("recover", () => {
+    setEntitySprite(boss, k, "requin-boss-move", "move", chargeDir.x < 0);
+    boss.color = k.rgb(185, 225, 255);
+
+    boss.wait(1.0, () => {
+      if (boss.state === "recover" && boss.exists()) {
+        boss.color = getBossDefaultTint(k);
+        boss.enterState("chase");
+      }
+    });
+  });
+
+  boss.onStateUpdate("recover", () => {
+    if (!boss.exists()) return;
+    boss.move(chargeDir.scale(40));
+    boss.pos.y = k.clamp(boss.pos.y, ZONE3_MIN_Y, ZONE3_MAX_Y);
   });
 
   // ÉTAT : ATTAQUE MORSURE
@@ -268,7 +345,7 @@ export function spawnBossRequin(k, startX, startY, player) {
     }
 
     boss.wait(0.65, () => {
-      if (boss.state !== "death" && boss.exists()) {
+      if (boss.state === "attack" && boss.exists()) {
         boss.enterState("chase");
       }
     });
@@ -286,17 +363,20 @@ export function spawnBossRequin(k, startX, startY, player) {
 
     boss.color = k.rgb(255, 60, 60);
     boss.wait(0.12, () => {
-      if (boss.exists()) boss.color = k.rgb(255, 200, 200);
+      if (boss.exists() && boss.state !== "windup" && boss.state !== "recover") {
+        boss.color = k.rgb(255, 200, 200);
+      }
     });
     boss.wait(0.25, () => {
-      if (boss.exists()) boss.color = k.rgb(255, 255, 255);
+      if (boss.exists() && boss.state !== "windup" && boss.state !== "recover") {
+        boss.color = getBossDefaultTint(k);
+      }
     });
 
     if (player?.pos) {
-      let pushDir = boss.pos.sub(player.pos);
+      const pushDir = boss.pos.sub(player.pos);
       if (pushDir.len() >= 0.001) {
-        pushDir = pushDir.unit();
-        boss.pos = boss.pos.add(pushDir.scale(15));
+        boss.pos = boss.pos.add(pushDir.unit().scale(15));
       }
     }
   });
@@ -309,6 +389,7 @@ export function spawnBossRequin(k, startX, startY, player) {
     spawnDamageHitFX(k, boss.pos);
 
     stats.bossActive = false;
+    stats.bossEnraged = false;
     stats.bossDefeated = true;
     stats.isTimerRunning = false;
     stats.finalTime = stats.gameTimer;

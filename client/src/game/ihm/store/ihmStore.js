@@ -1,14 +1,46 @@
 // client/src/game/ihm/store/ihmStore.js
 import { create } from "zustand";
 import {
+  THEMATIC_AXES,
   generateSessionQuestions,
+  generateThematicQuestions,
   generateReviewQuestions,
-} from "../data/questionGenerator";
+} from "../data/questionGenerator.js";
 
 const ROUND_TIME_LIMIT_MS = 15000; // 15 secondes par round en solo
 const BASE_POINTS = 100;
 const STREAK_BONUS = 25;
 const MAX_SPEED_BONUS = 50;
+
+function buildHistoryEntry({
+  round,
+  question,
+  chosenOption,
+  isCorrect,
+  isTimeout,
+  pointsEarned,
+  timeBonus,
+}) {
+  return {
+    round,
+    questionId: question.id,
+    sourceId: question.sourceId,
+    difficulty: question.difficulty || "medium",
+    title: question.title,
+    categoryLabel: question.categoryLabel,
+    targetViewport: question.targetViewport,
+    viewportLabel: question.viewportLabel,
+    chosenOption,
+    correctOption: question.correctOption,
+    isCorrect,
+    isTimeout,
+    pointsEarned,
+    timeBonus,
+    explanation: question.explanation,
+    variantA: question.variantA,
+    variantB: question.variantB,
+  };
+}
 
 export const useIhmStore = create((set, get) => ({
   questions: generateSessionQuestions(),
@@ -17,17 +49,20 @@ export const useIhmStore = create((set, get) => ({
   streak: 0,
   maxStreak: 0,
   history: [],
-  selectedOption: null, // "A" | "B" | null
+  selectedOption: null, // "A" | "B" | "TIMEOUT" | null
   roundFeedback: null,
   isGameOver: false,
   isReviewMode: false,
+  sessionMode: "classic", // "classic" | "training" | "review"
+  sessionThemeLabel: null,
+  hintsRemaining: 2,
+  hintUsedThisRound: false,
   coinsEarned: 0,
   viewportMode: "desktop",
 
   setViewportMode: (mode) => set({ viewportMode: mode }),
 
   startSoloGame: () => {
-    // Génération dynamique d'une session progressive (5 faciles, 10 moyennes, 5 difficiles) avec A/B aléatoire
     const freshQuestions = generateSessionQuestions();
     set({
       questions: freshQuestions,
@@ -40,6 +75,34 @@ export const useIhmStore = create((set, get) => ({
       roundFeedback: null,
       isGameOver: false,
       isReviewMode: false,
+      sessionMode: "classic",
+      sessionThemeLabel: null,
+      hintsRemaining: 2,
+      hintUsedThisRound: false,
+      coinsEarned: 0,
+      viewportMode: "desktop",
+    });
+  },
+
+  startThematicTraining: (axisId) => {
+    const axis = THEMATIC_AXES.find((a) => a.id === axisId);
+    const thematicQuestions = generateThematicQuestions(axisId, 10);
+    if (!axis || thematicQuestions.length === 0) return;
+    set({
+      questions: thematicQuestions,
+      currentRoundIndex: 0,
+      score: 0,
+      streak: 0,
+      maxStreak: 0,
+      history: [],
+      selectedOption: null,
+      roundFeedback: null,
+      isGameOver: false,
+      isReviewMode: false,
+      sessionMode: "training",
+      sessionThemeLabel: axis.label,
+      hintsRemaining: 2,
+      hintUsedThisRound: false,
       coinsEarned: 0,
       viewportMode: "desktop",
     });
@@ -59,8 +122,28 @@ export const useIhmStore = create((set, get) => ({
       roundFeedback: null,
       isGameOver: false,
       isReviewMode: true,
+      sessionMode: "review",
+      sessionThemeLabel: null,
+      hintsRemaining: 2,
+      hintUsedThisRound: false,
       coinsEarned: 0,
       viewportMode: "desktop",
+    });
+  },
+
+  useHint: () => {
+    const state = get();
+    if (
+      state.hintsRemaining <= 0 ||
+      state.hintUsedThisRound ||
+      state.selectedOption !== null ||
+      state.isGameOver
+    ) {
+      return;
+    }
+    set({
+      hintsRemaining: state.hintsRemaining - 1,
+      hintUsedThisRound: true,
     });
   },
 
@@ -80,6 +163,9 @@ export const useIhmStore = create((set, get) => ({
       newStreak = state.streak + 1;
       const speedRatio = Math.max(0, Math.min(1, timeRemainingMs / ROUND_TIME_LIMIT_MS));
       timeBonus = Math.round(speedRatio * MAX_SPEED_BONUS);
+      if (state.hintUsedThisRound) {
+        timeBonus = Math.round(timeBonus * 0.5);
+      }
       pointsEarned = BASE_POINTS + (newStreak - 1) * STREAK_BONUS + timeBonus;
     }
 
@@ -88,6 +174,7 @@ export const useIhmStore = create((set, get) => ({
 
     const feedback = {
       isCorrect,
+      isTimeout: false,
       chosenOption,
       correctOption: currentQuestion.correctOption,
       pointsEarned,
@@ -96,25 +183,15 @@ export const useIhmStore = create((set, get) => ({
       explanation: currentQuestion.explanation,
     };
 
-    const newHistory = [
-      ...state.history,
-      {
-        round: state.currentRoundIndex + 1,
-        questionId: currentQuestion.id,
-        sourceId: currentQuestion.sourceId,
-        difficulty: currentQuestion.difficulty || "medium",
-        title: currentQuestion.title,
-        categoryLabel: currentQuestion.categoryLabel,
-        targetViewport: currentQuestion.targetViewport,
-        viewportLabel: currentQuestion.viewportLabel,
-        chosenOption,
-        correctOption: currentQuestion.correctOption,
-        isCorrect,
-        pointsEarned,
-        timeBonus,
-        explanation: currentQuestion.explanation,
-      },
-    ];
+    const entry = buildHistoryEntry({
+      round: state.currentRoundIndex + 1,
+      question: currentQuestion,
+      chosenOption,
+      isCorrect,
+      isTimeout: false,
+      pointsEarned,
+      timeBonus,
+    });
 
     set({
       selectedOption: chosenOption,
@@ -122,7 +199,43 @@ export const useIhmStore = create((set, get) => ({
       score: newScore,
       streak: newStreak,
       maxStreak: newMaxStreak,
-      history: newHistory,
+      history: [...state.history, entry],
+    });
+  },
+
+  submitTimeout: () => {
+    const state = get();
+    if (state.selectedOption !== null || state.isGameOver) return;
+
+    const currentQuestion = state.questions[state.currentRoundIndex];
+    if (!currentQuestion) return;
+
+    const feedback = {
+      isCorrect: false,
+      isTimeout: true,
+      chosenOption: "TIMEOUT",
+      correctOption: currentQuestion.correctOption,
+      pointsEarned: 0,
+      timeBonus: 0,
+      streak: 0,
+      explanation: currentQuestion.explanation,
+    };
+
+    const entry = buildHistoryEntry({
+      round: state.currentRoundIndex + 1,
+      question: currentQuestion,
+      chosenOption: "TIMEOUT",
+      isCorrect: false,
+      isTimeout: true,
+      pointsEarned: 0,
+      timeBonus: 0,
+    });
+
+    set({
+      selectedOption: "TIMEOUT",
+      roundFeedback: feedback,
+      streak: 0,
+      history: [...state.history, entry],
     });
   },
 
@@ -131,19 +244,23 @@ export const useIhmStore = create((set, get) => ({
     const nextIndex = state.currentRoundIndex + 1;
 
     if (nextIndex >= state.questions.length) {
-      // Fin de la partie solo (20 manches)
-      const coins = Math.max(5, Math.floor(state.score / 30));
+      const coins =
+        state.sessionMode === "training"
+          ? Math.max(3, Math.floor(state.score / 40))
+          : Math.max(5, Math.floor(state.score / 30));
       set({
         isGameOver: true,
         coinsEarned: coins,
         selectedOption: null,
         roundFeedback: null,
+        hintUsedThisRound: false,
       });
     } else {
       set({
         currentRoundIndex: nextIndex,
         selectedOption: null,
         roundFeedback: null,
+        hintUsedThisRound: false,
       });
     }
   },

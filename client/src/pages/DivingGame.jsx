@@ -12,6 +12,7 @@ import { resetStatsToDefaults, stats } from "../game/plongee/entities/stats.js";
 import { clearAllRunProgress } from "../game/plongee/core/statsStorage.js";
 import { recordGameSession } from "../services/api.js";
 import { useAuthStore } from "../store/authStore.js";
+import { useEconomyStore } from "../game/casino/economyStore.js";
 import { useAudioSettingsStore } from "../store/audioSettingsStore.js";
 import {
   formatBindingPair,
@@ -288,6 +289,8 @@ function DivingGame({
       const timeVal = Math.max(1, Math.floor(e.detail?.time || stats.gameTimer || 60));
       const coinsVal = stats.coins || 0;
       const scoreVal = coinsVal * 10 + 350;
+      const evilCoinsReward = Math.max(40, Math.min(150, 60 + Math.floor(coinsVal / 4)));
+      useEconomyStore.getState().earnCoins(evilCoinsReward);
 
       const { isNewRecord, record } = recordPersonalBest("plongee", {
         score: scoreVal,
@@ -303,6 +306,7 @@ function DivingGame({
         time: timeVal,
         coins: coinsVal,
         score: scoreVal,
+        evilCoinsReward,
         isNewRecord,
         bestTime: record?.bestTimeSeconds ?? timeVal,
       });
@@ -394,6 +398,8 @@ function DivingGame({
   const speedLvl = stats.upgrades?.speedLevel || 1;
   const o2Lvl = stats.upgrades?.o2Level || 1;
   const hpLvl = stats.upgrades?.hpLevel || 1;
+  const dashLvl = stats.upgrades?.dashLevel || 1;
+  const dashCdMax = stats.dashCooldownMax || 10;
 
   const shopKeyLabel = formatKeyLabel(bindings.plongee.shop?.primary);
   const bestiaryKeyLabel = formatKeyLabel(bindings.plongee.bestiary?.primary);
@@ -534,6 +540,16 @@ function DivingGame({
                   <span className="diving-stat-name">PV</span>
                   <span className="diving-stat-val">Niv. {hpLvl}</span>
                 </div>
+                <div
+                  className="diving-stat-row"
+                  title={`Propulseur Hydro-Dash — Niveau ${dashLvl} (recharge ${dashCdMax.toFixed(1)}s)`}
+                >
+                  <span className="diving-stat-name">Dash</span>
+                  <span className="diving-stat-val">
+                    Niv. {dashLvl}
+                    <span className="diving-stat-sub"> ({dashCdMax.toFixed(1)}s)</span>
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -635,6 +651,12 @@ function DivingGame({
                 </div>
               </div>
             </div>
+
+            {victoryData.evilCoinsReward > 0 && (
+              <div className="pixel-card-gold px-4 py-2 text-xs sm:text-sm font-bold text-amber-200 font-sans">
+                💰 Récompense du compte : <span className="text-yellow-300">+{victoryData.evilCoinsReward} Coins EvilJV</span> ajoutés au portefeuille !
+              </div>
+            )}
 
             <div className="text-left font-sans">
               <Leaderboard

@@ -8,9 +8,12 @@ import { QUESTIONS_EASY } from "./questionsEasy.js";
 import { QUESTIONS_MEDIUM } from "./questionsMedium.js";
 import { QUESTIONS_HARD } from "./questionsHard.js";
 import {
+  THEMATIC_AXES,
   generateSessionQuestions,
+  generateThematicQuestions,
   generateReviewQuestions,
 } from "./questionGenerator.js";
+import { useIhmStore } from "../store/ihmStore.js";
 
 const ALL = [...QUESTIONS_EASY, ...QUESTIONS_MEDIUM, ...QUESTIONS_HARD];
 
@@ -168,4 +171,33 @@ test("generateReviewQuestions reconstruit une session dédoublonnée pour révis
   for (const q of review) {
     assert.ok(["A", "B"].includes(q.correctOption));
   }
+});
+
+test("generateThematicQuestions génère 10 questions ciblées uniques pour chacun des 4 axes", () => {
+  assert.equal(THEMATIC_AXES.length, 4);
+  for (const axis of THEMATIC_AXES) {
+    const questions = generateThematicQuestions(axis.id, 10);
+    assert.equal(questions.length, 10, `${axis.id} doit contenir 10 questions`);
+    assert.equal(new Set(questions.map((q) => q.sourceId)).size, 10);
+    for (const q of questions) {
+      assert.ok(axis.categories.includes(q.category), `${q.sourceId} hors catégorie pour ${axis.id}`);
+      assert.ok(["A", "B"].includes(q.correctOption));
+    }
+  }
+});
+
+test("submitTimeout sanctionne la fin du chrono sans points et conserve les variantes dans history", () => {
+  useIhmStore.getState().startSoloGame();
+  useIhmStore.getState().submitTimeout();
+  const state = useIhmStore.getState();
+
+  assert.equal(state.selectedOption, "TIMEOUT");
+  assert.equal(state.streak, 0);
+  assert.equal(state.score, 0);
+  assert.equal(state.roundFeedback?.isTimeout, true);
+  assert.equal(state.roundFeedback?.isCorrect, false);
+  assert.equal(state.roundFeedback?.pointsEarned, 0);
+  assert.equal(state.history.length, 1);
+  assert.equal(state.history[0].isTimeout, true);
+  assert.ok(state.history[0].variantA && state.history[0].variantB);
 });

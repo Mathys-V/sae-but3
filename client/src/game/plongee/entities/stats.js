@@ -53,17 +53,21 @@ export const stats = {
     speedLevel: 1,
     o2Level: 1,
     hpLevel: 1,
+    dashLevel: 1,
   },
 
   // Speedrun et Boss
   gameTimer: 0,
   isTimerRunning: true,
   bossDefeated: false,
+  bossEnraged: false,
   finalTime: null,
   bossHp: 600,
   bossMaxHp: 600,
   bossActive: false,
   bossPos: { x: 0, y: 10500 },
+  maxDepthReached: 0,
+  dashCooldownMax: 10,
   dashCooldownRemaining: 0,
   isUserPaused: false,
   skipSaveOnExit: false,
@@ -92,15 +96,19 @@ export function resetStatsToDefaults() {
     speedLevel: 1,
     o2Level: 1,
     hpLevel: 1,
+    dashLevel: 1,
   };
   stats.gameTimer = 0;
   stats.isTimerRunning = true;
   stats.bossDefeated = false;
+  stats.bossEnraged = false;
   stats.finalTime = null;
   stats.bossHp = 600;
   stats.bossMaxHp = 600;
   stats.bossActive = false;
   stats.bossPos = { x: 0, y: 10500 };
+  stats.maxDepthReached = 0;
+  stats.dashCooldownMax = 10;
   stats.dashCooldownRemaining = 0;
   stats.isUserPaused = false;
   stats.skipSaveOnExit = false;

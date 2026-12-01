@@ -5,7 +5,12 @@ import KeybindingsEditor from "./KeybindingsEditor.jsx";
  * Modale rapide de configuration des touches accessible directement en jeu,
  * synchronisée avec EvilSettings, localStorage et la BDD utilisateur.
  */
-export default function DivingKeybindingsModal({ isOpen, onClose }) {
+export default function DivingKeybindingsModal({
+  isOpen,
+  onClose,
+  initialCategory = "plongee",
+  closeLabel = "Reprendre la plongée",
+}) {
   const closeRef = useRef(null);
 
   useEffect(() => {
@@ -44,12 +49,12 @@ export default function DivingKeybindingsModal({ isOpen, onClose }) {
         </div>
 
         <div className="p-4 sm:p-5 overflow-y-auto flex-1">
-          <KeybindingsEditor initialCategory="plongee" compact />
+          <KeybindingsEditor initialCategory={initialCategory} compact />
         </div>
 
         <div className="bg-[#0c2234] px-5 py-3 border-t border-cyan-900/60 flex justify-end shrink-0">
           <button type="button" onClick={onClose} className="stone-plaque-btn btn-gold py-1.5 px-4 text-xs">
-            Reprendre la plongée
+            {closeLabel}
           </button>
         </div>
       </div>

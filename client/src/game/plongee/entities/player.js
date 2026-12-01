@@ -127,10 +127,11 @@ export function setupPlayer(k, startX, startY) {
 
   const triggerDash = () => {
     if (isDying || dashCooldown > 0 || player.pos.y <= WATER_LEVEL) return;
+    const maxDashCd = stats.dashCooldownMax || DASH_COOLDOWN;
     dashDir = getCurrentInputVector();
     dashTimer = DASH_DURATION;
-    dashCooldown = DASH_COOLDOWN;
-    stats.dashCooldownRemaining = DASH_COOLDOWN;
+    dashCooldown = maxDashCd;
+    stats.dashCooldownRemaining = maxDashCd;
     isInvincible = true;
     invulnerableTimer = Math.max(invulnerableTimer, DASH_DURATION + 0.05);
 

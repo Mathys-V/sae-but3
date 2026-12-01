@@ -199,3 +199,30 @@ export function recordBestiaryDiscovery(creatureId) {
   }
   return isFirstDiscovery;
 }
+
+const MASTERY_TIERS = [
+  { min: 12, tier: 3, title: "Maître des Abysses", bonusPct: 30, multiplier: 1.3, nextAt: null },
+  { min: 8, tier: 2, title: "Chasseur Pélagique", bonusPct: 20, multiplier: 1.2, nextAt: 12 },
+  { min: 4, tier: 1, title: "Éclaireur Récifal", bonusPct: 10, multiplier: 1.1, nextAt: 8 },
+  { min: 0, tier: 0, title: "Plongeur Novice", bonusPct: 0, multiplier: 1.0, nextAt: 4 },
+];
+
+/**
+ * Calcule le palier de maîtrise du Bestiaire et le bonus de revente du tonneau associé.
+ * @param {Record<string, number>} [progress]
+ */
+export function getBestiaryMastery(progress = loadBestiaryProgress()) {
+  const safeProgress = progress || {};
+  const discoveredCount = BESTIARY_CATALOG.filter((c) => (safeProgress[c.id] || 0) > 0).length;
+  const total = BESTIARY_CATALOG.length;
+  const matched = MASTERY_TIERS.find((t) => discoveredCount >= t.min) || MASTERY_TIERS.at(-1);
+  return {
+    discoveredCount,
+    total,
+    tier: matched.tier,
+    title: matched.title,
+    bonusPct: matched.bonusPct,
+    multiplier: matched.multiplier,
+    nextAt: matched.nextAt,
+  };
+}

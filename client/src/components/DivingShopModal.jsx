@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { stats } from "../game/plongee/entities/stats.js";
 import { saveProgression } from "../game/plongee/core/statsStorage.js";
+import { getBestiaryMastery } from "../game/plongee/core/bestiary.js";
 
 /**
  * Définition et comportement des améliorations disponibles dans la boutique du Pêcheur.
@@ -68,6 +69,31 @@ const UPGRADE_CATALOG = [
       return `Combinaison niveau ${upgrades.hpLevel + 1} (${stats.maxHp} PV max).`;
     },
   },
+  {
+    type: "dash",
+    icon: "💨",
+    title: "Propulseur Hydro-Dash",
+    levelKey: "dashLevel",
+    maxLevel: 4,
+    costMultiplier: 35,
+    ctaLabel: "Améliorer",
+    statLabel: (s) => {
+      const cur = s.dashCooldownMax || 10;
+      const lvl = s.upgrades?.dashLevel || 1;
+      return lvl >= 4
+        ? `Recharge Dash : ${cur.toFixed(1)}s (MAX)`
+        : `Recharge Dash : ${cur.toFixed(1)}s (-1.5s)`;
+    },
+    ariaTitle: "le propulseur dash",
+    apply: (upgrades) => {
+      const nextLvl = Math.min(4, (upgrades.dashLevel || 1) + 1);
+      const nextCd = Math.max(5.5, 10 - (nextLvl - 1) * 1.5);
+      stats.dashCooldownMax = nextCd;
+      stats.dashCooldownRemaining = Math.min(stats.dashCooldownRemaining || 0, nextCd);
+      stats.upgrades = { ...upgrades, dashLevel: nextLvl };
+      return `Propulseur Hydro-Dash niveau ${nextLvl} (recharge ${nextCd.toFixed(1)}s).`;
+    },
+  },
 ];
 
 /**
@@ -75,6 +101,7 @@ const UPGRADE_CATALOG = [
  */
 function executeUpgradePurchase(itemDef, currentUpgrades) {
   const currentLevel = currentUpgrades[itemDef.levelKey] || 1;
+  if (currentLevel >= (itemDef.maxLevel || 99)) return null;
   const cost = currentLevel * itemDef.costMultiplier;
   if ((stats.coins || 0) < cost) return null;
 
@@ -133,13 +160,16 @@ function DivingShopModal({ isOpen, onClose }) {
     speedLevel: 1,
     o2Level: 1,
     hpLevel: 1,
+    dashLevel: 1,
   };
 
   const barrelItems = stats.barrelInventory || [];
-  const totalBarrelValue = barrelItems.reduce(
+  const baseBarrelValue = barrelItems.reduce(
     (acc, item) => acc + (item.value || 10) * (item.qty || 1),
     0,
   );
+  const mastery = getBestiaryMastery();
+  const totalBarrelValue = Math.round(baseBarrelValue * mastery.multiplier);
   const personalBagCount = (stats.inventory || []).reduce(
     (acc, i) => acc + (i.qty || 1),
     0,
@@ -164,6 +194,7 @@ function DivingShopModal({ isOpen, onClose }) {
     refresh();
     setSrMessage(feedback);
     window.dispatchEvent(new CustomEvent("plongee-play-sound", { detail: "sfx-gold" }));
+    window.dispatchEvent(new CustomEvent("plongee-inventory-updated"));
   };
 
   return (
@@ -236,9 +267,19 @@ function DivingShopModal({ isOpen, onClose }) {
           {/* Section 1 : Tonneau */}
           <div className="pixel-card p-3.5">
             <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
-              <h3 className="text-sm sm:text-base font-bold text-emerald-300 pixel-font flex items-center gap-2 uppercase">
-                <span aria-hidden="true">🛢️</span> Tonneau ({barrelItems.length} type{barrelItems.length > 1 ? "s" : ""})
-              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm sm:text-base font-bold text-emerald-300 pixel-font flex items-center gap-2 uppercase">
+                  <span aria-hidden="true">🛢️</span> Tonneau ({barrelItems.length} type{barrelItems.length > 1 ? "s" : ""})
+                </h3>
+                {mastery.bonusPct > 0 && (
+                  <span
+                    className="text-xs px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700 font-semibold"
+                    title={`Maîtrise du Bestiaire (${mastery.title})`}
+                  >
+                    📖 Bestiaire +{mastery.bonusPct}%
+                  </span>
+                )}
+              </div>
               <button
                 onClick={handleSellBarrel}
                 disabled={!isOnBoat || totalBarrelValue <= 0}
@@ -297,8 +338,9 @@ function DivingShopModal({ isOpen, onClose }) {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {UPGRADE_CATALOG.map((item) => {
                 const level = currentUpgrades[item.levelKey] || 1;
+                const isMaxed = level >= (item.maxLevel || 99);
                 const cost = level * item.costMultiplier;
-                const canBuy = isOnBoat && (stats.coins || 0) >= cost;
+                const canBuy = !isMaxed && isOnBoat && (stats.coins || 0) >= cost;
 
                 return (
                   <div
@@ -319,15 +361,20 @@ function DivingShopModal({ isOpen, onClose }) {
                       </p>
                     </div>
                     <button
+                      type="button"
                       onClick={() => buyUpgrade(item)}
                       disabled={!canBuy}
-                      aria-label={`Améliorer ${item.ariaTitle} au niveau ${level + 1} pour ${cost} pièces d'or`}
+                      aria-label={
+                        isMaxed
+                          ? `${item.title} déjà au niveau maximum`
+                          : `Améliorer ${item.ariaTitle} au niveau ${level + 1} pour ${cost} pièces d'or`
+                      }
                       className={`stone-plaque-btn text-xs sm:text-sm py-2 px-3 flex justify-between items-center ${
                         canBuy ? "btn-gold cursor-pointer" : "opacity-50 cursor-not-allowed"
                       }`}
                     >
-                      <span>{item.ctaLabel}</span>
-                      <span className="font-bold">{cost} 🪙</span>
+                      <span>{isMaxed ? "Niveau maximal" : item.ctaLabel}</span>
+                      <span className="font-bold">{isMaxed ? "MAX" : `${cost} 🪙`}</span>
                     </button>
                   </div>
                 );

@@ -69,12 +69,53 @@ export function generateSessionQuestions({
   return rawSession.map((q, idx) => prepareQuestion(q, idx));
 }
 
+export const THEMATIC_AXES = [
+  {
+    id: "accessibility",
+    label: "♿ Accessibilité & Contrastes",
+    categories: ["accessibility"],
+    desc: "WCAG AA, focus clavier, sémantique et lisibilité",
+  },
+  {
+    id: "responsive",
+    label: "📱 Mobile & Responsive",
+    categories: ["responsive"],
+    desc: "Zones tactiles 44px, écrans 375px / 768px et grilles",
+  },
+  {
+    id: "forms-feedback",
+    label: "📝 Formulaires & Feedback",
+    categories: ["forms", "feedback"],
+    desc: "Validation, erreurs explicites et états système",
+  },
+  {
+    id: "ergonomics",
+    label: "🎯 Hiérarchie & Micro-design",
+    categories: ["ergonomics"],
+    desc: "Gestalt, alignements optiques et typographie",
+  },
+];
+
 // Exportation globale pour compatibilité et tests
 export const ALL_QUESTIONS_POOL = [
   ...QUESTIONS_EASY,
   ...QUESTIONS_MEDIUM,
   ...QUESTIONS_HARD,
 ];
+
+/**
+ * Génère une session d'entraînement ciblée sur un axe ergonomique (10 manches par défaut).
+ * @param {string} axisId - Identifiant de l'axe dans THEMATIC_AXES.
+ * @param {number} [count=10] - Nombre de questions à tirer sans remise.
+ * @returns {Array<object>} Questions préparées.
+ */
+export function generateThematicQuestions(axisId, count = 10) {
+  const axis = THEMATIC_AXES.find((a) => a.id === axisId);
+  if (!axis) return [];
+  const pool = ALL_QUESTIONS_POOL.filter((q) => axis.categories.includes(q.category));
+  const selected = sampleWithoutReplacement(pool, Math.min(count, pool.length));
+  return selected.map((q, idx) => prepareQuestion(q, idx));
+}
 
 /**
  * Génère une session ciblée de révision à partir des identifiants sources des questions ratées,

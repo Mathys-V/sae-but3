@@ -81,6 +81,7 @@ function CardHeader({ optionLabel, targetViewport, showResult, isCorrect }) {
 export default function IhmCardViewer({
   variant,
   optionLabel,
+  shortcutLabel = null,
   onSelect,
   isSelected,
   showResult,
@@ -141,9 +142,16 @@ export default function IhmCardViewer({
               : "pixel-btn hover:brightness-110 !font-sans"
           }`}
         >
-          {isSelected
-            ? `✓ CHOIX ${optionLabel} SÉLECTIONNÉ`
-            : `CHOISIR L'INTERFACE ${optionLabel} [${optionLabel}]`}
+          {isSelected ? (
+            `✓ CHOIX ${optionLabel} SÉLECTIONNÉ`
+          ) : (
+            <span className="inline-flex items-center justify-center gap-2">
+              <span>CHOISIR L'INTERFACE {optionLabel}</span>
+              <kbd className="px-1.5 py-0.5 text-[11px] rounded bg-black/35 border border-white/25 font-mono">
+                {shortcutLabel || optionLabel}
+              </kbd>
+            </span>
+          )}
         </button>
       </div>
     </div>
