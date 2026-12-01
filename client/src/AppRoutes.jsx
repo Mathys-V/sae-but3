@@ -14,6 +14,7 @@ import CasinoIntro from "./pages/CasinoIntro.jsx";
 import BlackjackGame from "./pages/BlackjackGame.jsx";
 import IhmClashGame from "./pages/IhmClashGame.jsx";
 import SuccessPage from "./pages/SuccessPage.jsx";
+import MultiplayerPage from "./pages/MultiplayerPage.jsx";
 import "./App.css";
 
 function AppRoutes() {
@@ -37,6 +38,7 @@ function AppRoutes() {
         <Route path="evil/jeux/casino" element={<Navigate to="/casino" replace />} />
         <Route path="evil/parametres" element={<EvilSettings />} />
         <Route path="evil/admin" element={<EvilAdminPanel />} />
+        <Route path="multijoueur" element={<MultiplayerPage />} />
       </Route>
 
       <Route path="*" element={<NotFoundPage />} />

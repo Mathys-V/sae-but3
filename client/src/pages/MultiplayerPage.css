@@ -1,0 +1,154 @@
+.multiplayer-page {
+  width: min(100%, 980px);
+  margin: 0 auto;
+  padding: clamp(1.25rem, 4vw, 3rem) 0;
+  font-family: "VCR_OSD", monospace;
+}
+
+.multiplayer-heading {
+  max-width: 680px;
+  margin: 0 auto 2rem;
+  text-align: center;
+  color: #fff7df;
+  text-shadow: 0 2px 8px #111827;
+}
+
+.multiplayer-heading h1 {
+  margin: 0.3rem 0;
+  color: #f9cf70;
+  font-family: "Alagard", serif;
+  font-size: clamp(2rem, 5vw, 3.5rem);
+  text-transform: uppercase;
+}
+
+.multiplayer-heading > p:last-child {
+  margin: 0.5rem auto;
+}
+
+.multiplayer-eyebrow {
+  color: #ffd879;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+.multiplayer-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.multiplayer-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 330px;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border: 2px solid #d6a64c;
+  border-radius: 0.4rem;
+  background: linear-gradient(145deg, rgb(28 29 44 / 96%), rgb(12 15 27 / 96%));
+  box-shadow: 0 12px 30px rgb(0 0 0 / 35%);
+  color: #f8f3e7;
+}
+
+.multiplayer-card-icon {
+  display: grid;
+  width: 3rem;
+  height: 3rem;
+  margin-bottom: 1.1rem;
+  place-items: center;
+  border: 1px solid #e8ba60;
+  border-radius: 0.35rem;
+  background: #422d2c;
+  color: #ffda7c;
+  font-size: 2rem;
+}
+
+.multiplayer-card h2 {
+  margin: 0.25rem 0 0.5rem;
+  color: #fff;
+  font-family: "Alagard", serif;
+  font-size: 1.35rem;
+}
+
+.multiplayer-card > p:not(.multiplayer-eyebrow) {
+  margin: 0 0 1.5rem;
+  color: #c9c5bb;
+  line-height: 1.55;
+}
+
+.multiplayer-primary {
+  width: 100%;
+  margin-top: auto;
+  padding: 0.8rem 1rem;
+  border: 2px solid #f3c45f;
+  border-radius: 0.25rem;
+  background: #9c3d32;
+  color: #fff8e7;
+  font-weight: 800;
+  text-align: center;
+  transition: background 150ms ease, transform 150ms ease;
+}
+
+.multiplayer-primary:hover {
+  transform: translateY(-2px);
+  background: #bd4d3e;
+}
+
+.multiplayer-join-form {
+  display: flex;
+  width: 100%;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.multiplayer-join-form label {
+  color: #e7d8b8;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.multiplayer-join-form input {
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid #88724c;
+  border-radius: 0.2rem;
+  outline: none;
+  background: #10131d;
+  color: #ffda7c;
+  font-family: monospace;
+  font-size: 1rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.multiplayer-join-form input:focus {
+  border-color: #ffd879;
+  box-shadow: 0 0 0 2px rgb(255 216 121 / 20%);
+}
+
+.multiplayer-error {
+  margin: 0;
+  color: #ff9a91;
+  font-size: 0.85rem;
+}
+
+.multiplayer-role-note {
+  margin: 1.5rem 0 0;
+  color: #fff1c7;
+  font-size: 0.9rem;
+  text-align: center;
+  text-shadow: 0 1px 5px #111;
+}
+
+@media (max-width: 640px) {
+  .multiplayer-options {
+    grid-template-columns: 1fr;
+  }
+
+  .multiplayer-card {
+    min-height: 290px;
+  }
+}

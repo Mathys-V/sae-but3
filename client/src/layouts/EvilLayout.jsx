@@ -54,6 +54,7 @@ const BACKGROUND_BY_ROUTE = {
   "/evil/parametres": "/assets/ui/fonds_site/bg_parametres_options.png",
   "/evil/jeux/ihm-clash": "/assets/ui/fonds_site/bg_jeu_oeil_critique.png",
   "/evil/jeux/plongee": "/assets/ui/fonds_site/bg_jeu_odyssee.png",
+  "/multijoueur": "/assets/ui/fonds_site/bg_salon_multijoueur.png",
 };
 
 function getCastleBackgroundStyle(pathname) {
@@ -163,17 +164,18 @@ function EvilLayout() {
             </div>
 
             {/* Multijoueur */}
-            <span
-              className="pixel-btn-rpg opacity-55 cursor-not-allowed text-slate-300 hidden sm:inline-flex"
-              title="Salon Multijoueur (Bientôt disponible)"
+            <Link
+              to="/multijoueur"
+              className={`pixel-btn-rpg ${location.pathname.startsWith("/multijoueur") || location.pathname === "/salon" ? "active" : ""}`}
+              title="Ouvrir les salons multijoueurs"
             >
               <img
                 src="/assets/ui/Barre-de-Navigation/sprites/multiplayer-32.png"
                 alt="Multijoueurs"
-                className="w-5 h-5 pixelated grayscale opacity-70"
+                className="w-5 h-5 pixelated"
               />
               <span className="hidden lg:inline">Multijoueurs</span>
-            </span>
+            </Link>
 
             {/* Onglet d'Administration & Modération si l'utilisateur est admin */}
             {role === "admin" && (
