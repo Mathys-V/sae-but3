@@ -55,6 +55,202 @@
   height: max(29.91%, 12.69vw);
   transform: translateX(-50%);
   pointer-events: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+}
+
+.salon-desk-hotspot:focus-visible {
+  outline: 3px dashed #fff3c4;
+  outline-offset: 3px;
+}
+
+.salon-settings-scrim {
+  position: absolute;
+  z-index: 60;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(5 8 14 / 62%);
+}
+
+.salon-settings-panel {
+  display: flex;
+  width: min(620px, 100%);
+  max-height: 100%;
+  flex-direction: column;
+  overflow: auto;
+  border: 4px solid #d4a74a;
+  background: #111827;
+  color: #f7f1dc;
+  font-family: "VCR_OSD", monospace;
+  box-shadow: inset 0 0 0 3px #34405a, 6px 6px 0 #07090d;
+}
+
+.salon-settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.1rem;
+  border-bottom: 3px solid #806735;
+  background: #242e47;
+}
+
+.salon-settings-header p,
+.salon-setting-title-row p {
+  margin: 0 0 0.35rem;
+  color: #e4bb63;
+  font-size: 0.7rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.salon-settings-header h2 {
+  margin: 0;
+  color: #fff1c8;
+  font-family: "Alagard", serif;
+  font-size: 1.55rem;
+}
+
+.salon-settings-header button {
+  width: 2.4rem;
+  height: 2.4rem;
+  flex: 0 0 auto;
+  border: 2px solid #d4a74a;
+  background: #171e30;
+  color: white;
+  font-size: 1.5rem;
+  line-height: 1;
+  box-shadow: 3px 3px 0 #090b10;
+}
+
+.salon-settings-content {
+  display: grid;
+  gap: 1rem;
+  padding: 1.1rem;
+}
+
+.salon-settings-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.salon-settings-meta > div {
+  min-width: 0;
+  padding: 0.65rem;
+  border: 2px solid #39425a;
+  background: #1b2236;
+}
+
+.salon-settings-meta dt {
+  margin-bottom: 0.35rem;
+  color: #aeb8cc;
+  font-size: 0.65rem;
+  text-transform: uppercase;
+}
+
+.salon-settings-meta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: #ffe09a;
+  font-size: 0.8rem;
+}
+
+.salon-common-game-setting {
+  padding: 0.9rem;
+  border: 2px solid #806735;
+  background: #191f30;
+}
+
+.salon-setting-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+
+.salon-setting-title-row h3 {
+  margin: 0;
+  color: #fff1c8;
+  font-family: "Alagard", serif;
+  font-size: 1.3rem;
+}
+
+.salon-admin-badge,
+.salon-readonly-badge {
+  padding: 0.3rem 0.45rem;
+  border: 1px solid #d4a74a;
+  color: #ffe09a;
+  font-size: 0.62rem;
+  white-space: nowrap;
+}
+
+.salon-readonly-badge {
+  border-color: #68748e;
+  color: #c5cde0;
+}
+
+.salon-game-select-label {
+  display: grid;
+  gap: 0.5rem;
+  color: #d7dceb;
+  font-size: 0.72rem;
+}
+
+.salon-game-select-label select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.7rem;
+  border: 2px solid #d4a74a;
+  border-radius: 0;
+  outline: none;
+  background: #0c1018;
+  color: #fff1c8;
+  font-family: "VCR_OSD", monospace;
+  font-size: 0.8rem;
+}
+
+.salon-common-game-value {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+  padding: 0.5rem;
+  border: 2px solid #39425a;
+  background: #111827;
+  color: #ffe09a;
+  font-size: 0.85rem;
+}
+
+.salon-common-game-value img {
+  width: 2.5rem;
+  height: 2.5rem;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.salon-no-common-game {
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px dashed #69748c;
+  color: #c5cde0;
+  font-size: 0.75rem;
+}
+
+.salon-settings-footer {
+  padding: 0.75rem 1.1rem;
+  border-top: 2px solid #39425a;
+  background: #171e30;
+  color: #aeb8cc;
+  font-size: 0.65rem;
+  line-height: 1.5;
 }
 
 .salon-room-code-hud {
@@ -332,6 +528,69 @@
     drop-shadow(0 0 6px rgb(255 255 255 / 48%));
 }
 
+.salon-launch-area {
+  position: absolute;
+  z-index: 6;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.55rem;
+}
+
+.salon-launch-button {
+  display: flex;
+  min-width: 9.5rem;
+  min-height: 3.25rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  padding: 0.75rem 1rem;
+  border: 3px solid #f1cf75;
+  border-radius: 0;
+  background: #34734a;
+  color: #fff8df;
+  font-family: "VCR_OSD", monospace;
+  font-size: 0.95rem;
+  box-shadow: inset 0 0 0 2px #1f492f, 4px 4px 0 #090b10;
+  cursor: pointer;
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.salon-launch-button:hover {
+  filter: brightness(1.15);
+  transform: translate(1px, 1px);
+}
+
+.salon-launch-button:active {
+  box-shadow: inset 0 0 0 2px #1f492f, 2px 2px 0 #090b10;
+  transform: translate(2px, 2px);
+}
+
+.salon-launch-button:focus-visible {
+  outline: 3px dashed #fff3c4;
+  outline-offset: 4px;
+}
+
+.salon-launch-button span {
+  color: #ffe28c;
+  font-size: 0.85rem;
+}
+
+.salon-launch-notice {
+  max-width: min(320px, calc(100vw - 3rem));
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 2px solid #d4a74a;
+  background: #111827;
+  color: #fff1c8;
+  font-family: "VCR_OSD", monospace;
+  font-size: 0.7rem;
+  line-height: 1.5;
+  box-shadow: 3px 3px 0 #090b10;
+}
+
 .salon-player {
   position: absolute;
   z-index: 1;
@@ -419,6 +678,14 @@
     right: 0.5rem;
     width: min(340px, calc(100% - 1rem));
     height: min(70%, 500px);
+  }
+
+  .salon-settings-meta {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .salon-settings-header h2 {
+    font-size: 1.25rem;
   }
 
   .salon-player-teacher {
