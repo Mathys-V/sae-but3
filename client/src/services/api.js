@@ -2,6 +2,15 @@
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
+export const fetchAchievements = async (token) => {
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  const response = await fetch(`${API_URL}/games/achievements`, { headers });
+  if (!response.ok) {
+    throw new Error(`Impossible de charger les succès (HTTP ${response.status}).`);
+  }
+  return response.json();
+};
+
 // Récupération des scores d'un mini-jeu (avec record personnel si connecté)
 export const fetchLeaderboard = async (gameId, token = null) => {
   try {

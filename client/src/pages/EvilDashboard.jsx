@@ -261,7 +261,7 @@ function EvilDashboard() {
           title="Monde de jeux"
         />
         <DashboardHeroCard
-          to={null}
+          to="/evil/succes"
           bgImage={treasureBg}
           icon={medalIcon}
           alt="Succès"

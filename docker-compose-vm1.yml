@@ -1,0 +1,50 @@
+version: "3.8"
+
+services:
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: evil_mescours_server
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://evil_user:evil_password@db:5432/evil_mescours_db
+      JWT_SECRET_KEY: evil-mescours-jwt-super-secret-key-at-least-32-chars-long
+    expose:
+      - "8000"
+    networks:
+      - evil_network
+
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: evil_mescours_client
+    restart: unless-stopped
+    expose:
+      - "8080"
+    depends_on:
+      - server
+    networks:
+      - evil_network
+
+  nginx:
+    image: nginx:stable-alpine
+    container_name: evil_mescours_nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certs:/etc/nginx/certs:ro
+    depends_on:
+      - client
+      - server
+    networks:
+      - evil_network
+
+networks:
+  evil_network:
+    name: evil_network
+    driver: bridge
