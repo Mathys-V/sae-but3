@@ -8,8 +8,8 @@ services:
     container_name: evil_mescours_server
     restart: unless-stopped
     environment:
-      DATABASE_URL: "postgresql://eviljv_app:aPCjB4JDrWVSNh2stlf91wY5@10.1.136.68:5432/EvilJV_db?sslmode=require"
-      JWT_SECRET_KEY: evil-mescours-jwt-super-secret-key-at-least-32-chars-long
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL manquant}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY manquant}
     expose:
       - "8000"
     networks:
