@@ -54,6 +54,7 @@ const BACKGROUND_BY_ROUTE = {
   "/evil/parametres": "/assets/ui/fonds_site/bg_parametres_options.png",
   "/evil/jeux/ihm-clash": "/assets/ui/fonds_site/bg_jeu_oeil_critique.png",
   "/evil/jeux/plongee": "/assets/ui/fonds_site/bg_jeu_odyssee.png",
+  "/multijoueur": "/assets/ui/fonds_site/bg_salon_multijoueur.png",
 };
 
 function getCastleBackgroundStyle(pathname) {
@@ -61,57 +62,15 @@ function getCastleBackgroundStyle(pathname) {
   if (!bgImage) return undefined;
   return {
     backgroundImage: `linear-gradient(rgba(10, 10, 16, 0.30), rgba(5, 5, 8, 0.40)), url("${bgImage}")`,
-    backgroundPosition: "center",
+    backgroundPosition: pathname === "/salon" ? "top center" : "center",
     backgroundRepeat: "no-repeat",
     backgroundSize: "cover",
-    backgroundAttachment: "fixed",
+    backgroundAttachment: pathname === "/salon" ? "scroll" : "fixed",
   };
 }
 
-function EvilLayout() {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const isDiving = location.pathname.includes("/plongee");
-  const { user, userId, token, role, isGuest, guestSessionId, avatar, logout } = useAuthStore();
-  const { coins, reloadForCurrentAccount } = useEconomyStore();
-  const syncKeybindingsFromServer = useKeybindingsStore((s) => s.syncFromServer);
-
-  // Isolation complète par compte : reset des états en mémoire + hydratation BDD si connecté
-  useEffect(() => {
-    clearLegacyGlobalGameKeys();
-    resetStatsToDefaults();
-    reloadForCurrentAccount();
-    useIhmStore.getState().resetGame();
-
-    if (token && !isGuest) {
-      void syncKeybindingsFromServer(token);
-      void syncAllProgressFromServer().then((synced) => {
-        if (synced) {
-          reloadForCurrentAccount();
-        }
-      });
-    }
-  }, [userId, token, isGuest, guestSessionId, syncKeybindingsFromServer, reloadForCurrentAccount]);
-
-  const handleLogout = () => {
-    resetStatsToDefaults();
-    logout();
-    reloadForCurrentAccount();
-    navigate("/connexionMCJV");
-  };
-
-  const isCasino = ["/casino", "/machine", "/blackjack"].includes(location.pathname);
-  const castleBgStyle = getCastleBackgroundStyle(location.pathname);
-  const hasCustomBg = isCasino || Boolean(castleBgStyle);
-  const pageBackground = getPageBackground(location.pathname);
-  const casinoIntroBackground = location.pathname === "/casino";
-
+function EvilHeader({ location, role, coins, user, isGuest, avatar, handleLogout }) {
   return (
-    <div
-      className={`min-h-screen ${hasCustomBg ? "" : "bg-gray-950"} casino-layout text-gray-100 font-sans flex flex-col`}
-      style={castleBgStyle}
-    >
-      {/* Barre de navigation Pixel RPG sobre & lumineuse */}
       <header className="navbar-rpg px-4 py-3 flex items-center justify-between sticky top-0 z-50">
         <div className="flex items-center gap-4 sm:gap-6">
           {/* Logo EvilJV sans crâne */}
@@ -163,17 +122,18 @@ function EvilLayout() {
             </div>
 
             {/* Multijoueur */}
-            <span
-              className="pixel-btn-rpg opacity-55 cursor-not-allowed text-slate-300 hidden sm:inline-flex"
-              title="Salon Multijoueur (Bientôt disponible)"
+            <Link
+              to="/multijoueur"
+              className={`pixel-btn-rpg ${location.pathname.startsWith("/multijoueur") || location.pathname === "/salon" ? "active" : ""}`}
+              title="Ouvrir les salons multijoueurs"
             >
               <img
                 src="/assets/ui/Barre-de-Navigation/sprites/multiplayer-32.png"
                 alt="Multijoueurs"
-                className="w-5 h-5 pixelated grayscale opacity-70"
+                className="w-5 h-5 pixelated"
               />
               <span className="hidden lg:inline">Multijoueurs</span>
-            </span>
+            </Link>
 
             {/* Onglet d'Administration & Modération si l'utilisateur est admin */}
             {role === "admin" && (
@@ -237,24 +197,98 @@ function EvilLayout() {
           )}
         </div>
       </header>
+  );
+}
+
+function EvilLayout() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const isDiving = location.pathname.includes("/plongee");
+  const { user, userId, token, role, isGuest, guestSessionId, avatar, logout } = useAuthStore();
+  const { coins, reloadForCurrentAccount } = useEconomyStore();
+  const syncKeybindingsFromServer = useKeybindingsStore((s) => s.syncFromServer);
+
+  // Isolation complète par compte : reset des états en mémoire + hydratation BDD si connecté
+  useEffect(() => {
+    clearLegacyGlobalGameKeys();
+    resetStatsToDefaults();
+    reloadForCurrentAccount();
+    useIhmStore.getState().resetGame();
+
+    if (token && !isGuest) {
+      void syncKeybindingsFromServer(token);
+      void syncAllProgressFromServer().then((synced) => {
+        if (synced) {
+          reloadForCurrentAccount();
+        }
+      });
+    }
+  }, [userId, token, isGuest, guestSessionId, syncKeybindingsFromServer, reloadForCurrentAccount]);
+
+  const handleLogout = () => {
+    resetStatsToDefaults();
+    logout();
+    reloadForCurrentAccount();
+    navigate("/connexionMCJV");
+  };
+
+  const isCasino = ["/casino", "/machine", "/blackjack"].includes(location.pathname);
+  const isSalon = location.pathname === "/salon";
+  const castleBgStyle = getCastleBackgroundStyle(location.pathname);
+  const hasCustomBg = isCasino || isSalon || Boolean(castleBgStyle);
+  const pageBackground = getPageBackground(location.pathname);
+  const casinoIntroBackground = location.pathname === "/casino";
+  let contentClassName = "flex-1 w-full max-w-7xl mx-auto p-6";
+  if (isDiving) {
+    contentClassName = "flex-1 w-full p-0 overflow-hidden flex flex-col min-h-0";
+  } else if (isSalon) {
+    contentClassName = "flex-1 w-full salon-layout-stage";
+  } else if (isCasino) {
+    contentClassName = "flex-1 w-full casino-page-stage";
+  }
+
+  let casinoBackgroundImage = `url("${pageBackground}")`;
+  if (casinoIntroBackground) {
+    casinoBackgroundImage = `linear-gradient(rgb(0 0 0 / 42%), rgb(0 0 0 / 42%)), url("${pageBackground}")`;
+  }
+  const contentStyle = isCasino
+    ? {
+        backgroundImage: casinoBackgroundImage,
+        backgroundPosition: "center top",
+        backgroundRepeat: "no-repeat",
+        backgroundSize: "cover",
+      }
+    : undefined;
+  const footerClassName = location.pathname === "/casino"
+    ? "casino-intro-footer footer-rpg text-center p-3 text-xs text-amber-100/80 shrink-0 font-vcr tracking-wide"
+    : "footer-rpg text-center p-3 text-xs text-amber-100/80 shrink-0 font-vcr tracking-wide";
+
+  return (
+    <div
+      className={`min-h-screen ${hasCustomBg ? "" : "bg-gray-950"} casino-layout text-gray-100 font-sans flex flex-col`}
+      style={isSalon ? undefined : castleBgStyle}
+    >
+      {/* Barre de navigation Pixel RPG sobre & lumineuse */}
+      <EvilHeader
+        location={location}
+        role={role}
+        coins={coins}
+        user={user}
+        isGuest={isGuest}
+        avatar={avatar}
+        handleLogout={handleLogout}
+      />
 
       {/* Contenu dynamique des pages */}
       <div
-        className={`flex-1 w-full ${isDiving ? "p-0 overflow-hidden flex flex-col min-h-0" : isCasino ? "casino-page-stage" : "max-w-7xl mx-auto p-6"}`}
-        style={isCasino ? {
-          backgroundImage: casinoIntroBackground
-            ? `linear-gradient(rgb(0 0 0 / 42%), rgb(0 0 0 / 42%)), url("${pageBackground}")`
-            : `url("${pageBackground}")`,
-          backgroundPosition: "center top",
-          backgroundRepeat: "no-repeat",
-          backgroundSize: "cover",
-        } : undefined}
+        className={contentClassName}
+        style={contentStyle}
       >
         {isCasino ? <div className="max-w-7xl mx-auto p-6"><Outlet /></div> : <Outlet />}
       </div>
 
       {/* Footer fixe visible sur toutes les pages */}
-      <footer className={`${location.pathname === "/casino" ? "casino-intro-footer" : ""} footer-rpg text-center p-3 text-xs text-amber-100/80 shrink-0 font-vcr tracking-wide`}>
+      <footer className={footerClassName}>
         Projet étudiant SAE — Evil MesCoursJV
       </footer>
     </div>
