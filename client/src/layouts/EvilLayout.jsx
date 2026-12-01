@@ -12,6 +12,7 @@ import {
 import rouletteBackground from "../assets/backgrounds/roulettebg.png";
 import flamingoBackground from "../assets/backgrounds/flamingobg.png";
 import tableBackground from "../assets/backgrounds/tablebg.png";
+import classroomBackground from "../assets/backgrounds/classroombg.jpg";
 
 function getPageBackground(pathname) {
   if (pathname === "/casino") return flamingoBackground;
@@ -55,6 +56,7 @@ const BACKGROUND_BY_ROUTE = {
   "/evil/jeux/ihm-clash": "/assets/ui/fonds_site/bg_jeu_oeil_critique.png",
   "/evil/jeux/plongee": "/assets/ui/fonds_site/bg_jeu_odyssee.png",
   "/multijoueur": "/assets/ui/fonds_site/bg_salon_multijoueur.png",
+  "/salon": classroomBackground,
 };
 
 function getCastleBackgroundStyle(pathname) {

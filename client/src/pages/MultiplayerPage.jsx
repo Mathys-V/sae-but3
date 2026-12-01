@@ -11,7 +11,7 @@ function createRoomCode() {
 
 function MultiplayerPage() {
   const navigate = useNavigate();
-  const { user, role } = useAuthStore();
+  const { user } = useAuthStore();
   const [roomCode, setRoomCode] = useState("");
   const [error, setError] = useState("");
 

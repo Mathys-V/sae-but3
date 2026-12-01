@@ -1,0 +1,218 @@
+.salon-page {
+  width: 100%;
+  padding: 0.25rem 0 1rem;
+}
+
+.salon-classroom {
+  position: relative;
+  width: 100%;
+  min-height: 560px;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  image-rendering: pixelated;
+}
+
+.salon-desk-overlay {
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+}
+
+.salon-desk-image {
+  position: absolute;
+  top: calc(50% + max(1vh, 0.43vw));
+  left: 50%;
+  width: auto;
+  height: max(85.714vh, 36.364vw);
+  aspect-ratio: 2752 / 1536;
+  transform: translate(-50%, -50%);
+  image-rendering: pixelated;
+  pointer-events: none;
+  transition: filter 160ms ease;
+}
+
+.salon-desk-overlay:has(.salon-desk-hotspot:hover) .salon-desk-image {
+  filter: drop-shadow(0 0 8px #fff) drop-shadow(0 0 18px rgb(255 255 255 / 90%));
+}
+
+.salon-desk-hotspot {
+  position: absolute;
+  top: max(19.87vh, 8.43vw);
+  left: 50%;
+  width: max(31.92vh, 13.54vw);
+  height: max(29.91vh, 12.69vw);
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+.salon-room-panel {
+  position: absolute;
+  z-index: 2;
+  top: 1rem;
+  left: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 0.7rem 0.9rem;
+  border: 2px solid #d2a44e;
+  border-radius: 0.25rem;
+  background: rgb(17 19 29 / 92%);
+  color: #fff5d8;
+  box-shadow: 0 5px 16px rgb(0 0 0 / 30%);
+}
+
+.salon-room-eyebrow {
+  margin: 0;
+  color: #e6bd67;
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.salon-room-panel h1 {
+  margin: 0.1rem 0;
+  color: #fff;
+  font-family: monospace;
+  font-size: 1.15rem;
+  letter-spacing: 0.12em;
+}
+
+.salon-room-panel > div > p:last-child {
+  margin: 0;
+  color: #d3d0c7;
+  font-size: 0.72rem;
+}
+
+.salon-room-panel button {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #a34a3d;
+  border-radius: 0.2rem;
+  background: #7e302b;
+  color: white;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.salon-room-panel button:hover {
+  background: #a44036;
+}
+
+.salon-player {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  width: clamp(110px, 17%, 190px);
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+
+.salon-player img {
+  width: clamp(48px, 6vw, 78px);
+  height: clamp(48px, 6vw, 78px);
+  border: 3px solid #ffe199;
+  border-radius: 0.3rem;
+  background: #1b2030;
+  box-shadow: 0 4px 10px rgb(0 0 0 / 55%);
+  image-rendering: pixelated;
+}
+
+.salon-player-name {
+  display: flex;
+  max-width: 100%;
+  flex-direction: column;
+  margin-top: 0.25rem;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid #d6b66e;
+  border-radius: 0.2rem;
+  background: rgb(18 21 29 / 91%);
+  color: white;
+  font-size: clamp(0.65rem, 1.1vw, 0.85rem);
+  overflow-wrap: anywhere;
+}
+
+.salon-player-name span {
+  color: #ffdc83;
+  font-size: 0.68rem;
+}
+
+.salon-player-teacher {
+  top: 27%;
+  left: 50%;
+}
+
+.salon-player-student {
+  top: 76%;
+}
+
+.salon-seat-0 {
+  left: 26%;
+}
+
+.salon-seat-1 {
+  left: 50%;
+}
+
+.salon-seat-2 {
+  left: 74%;
+}
+
+.salon-classroom-hint {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid rgb(255 224 155 / 70%);
+  border-radius: 0.2rem;
+  background: rgb(18 21 29 / 86%);
+  color: #fff2cc;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 700px) {
+  .salon-classroom {
+    min-height: 460px;
+    aspect-ratio: auto;
+  }
+
+  .salon-room-panel {
+    top: 0.5rem;
+    left: 0.5rem;
+    gap: 0.5rem;
+    padding: 0.5rem;
+  }
+
+  .salon-room-panel button {
+    max-width: 90px;
+  }
+
+  .salon-player-teacher {
+    top: 31%;
+  }
+
+  .salon-player-student {
+    top: 76%;
+  }
+
+  .salon-seat-0 {
+    left: 20%;
+  }
+
+  .salon-seat-2 {
+    left: 80%;
+  }
+
+  .salon-classroom-hint {
+    right: 0.5rem;
+    bottom: 0.5rem;
+    left: 0.5rem;
+    font-size: 0.7rem;
+    text-align: center;
+  }
+}
