@@ -197,11 +197,16 @@ function spawnAirGeyser(k, player, x, y) {
   });
 }
 
+const CHEST_REWARD_BY_ZONE = {
+  1: 35,
+  2: 60,
+};
+
 /**
  * Coffre au trésor pixel art ouvrable au contact ou au coup de harpon.
  */
 function spawnTreasureChest(k, player, x, y, zoneIndex) {
-  const rewardGold = zoneIndex === 1 ? 35 : zoneIndex === 2 ? 60 : 95;
+  const rewardGold = CHEST_REWARD_BY_ZONE[zoneIndex] ?? 95;
   let opened = false;
 
   const chest = k.add([

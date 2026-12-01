@@ -572,33 +572,38 @@ export function setupUI(k, player) {
     }
   };
 
+  const setBossBarVisible = (visible) => {
+    bossTitle.opacity = visible ? 1 : 0;
+    bossBarBg.opacity = visible ? 0.92 : 0;
+    bossBarFill.opacity = visible ? 1 : 0;
+    bossHpText.opacity = visible ? 1 : 0;
+  };
+
   const updateBossBar = () => {
-    if (stats.bossActive && !stats.bossDefeated) {
-      bossTitle.opacity = 1;
-      bossBarBg.opacity = 0.92;
-      bossBarFill.opacity = 1;
-      bossHpText.opacity = 1;
+    if (!stats.bossActive || stats.bossDefeated) {
+      if (bossTitle.opacity !== 0) setBossBarVisible(false);
+      return;
+    }
 
-      const enraged = Boolean(stats.bossEnraged);
-      if (enraged !== cachedBossEnraged) {
-        cachedBossEnraged = enraged;
-        bossTitle.text = enraged ? "LEVIATHAN ENRAGE - PHASE 2" : "BOSS REQUIN - ABYSSES";
-        bossTitle.color = enraged ? k.rgb(253, 186, 116) : k.rgb(255, 95, 95);
-        bossBarFill.color = enraged ? k.rgb(249, 115, 22) : k.rgb(220, 38, 38);
-      }
+    setBossBarVisible(true);
 
-      const curBossHp = Math.max(0, Math.round(stats.bossHp));
-      if (curBossHp !== cachedBossHp) {
-        cachedBossHp = curBossHp;
-        const hpRatio = Math.max(0, Math.min(curBossHp / (stats.bossMaxHp || 600), 1));
-        bossBarFill.width = Math.max(1, BOSS_BAR_W * hpRatio);
-        bossHpText.text = `${curBossHp} / ${stats.bossMaxHp} PV`;
-      }
-    } else if (bossTitle.opacity !== 0) {
-      bossTitle.opacity = 0;
-      bossBarBg.opacity = 0;
-      bossBarFill.opacity = 0;
-      bossHpText.opacity = 0;
+    const enraged = Boolean(stats.bossEnraged);
+    if (enraged !== cachedBossEnraged) {
+      cachedBossEnraged = enraged;
+      const bossStyle = enraged
+        ? { title: "LEVIATHAN ENRAGE - PHASE 2", titleColor: [253, 186, 116], fillColor: [249, 115, 22] }
+        : { title: "BOSS REQUIN - ABYSSES", titleColor: [255, 95, 95], fillColor: [220, 38, 38] };
+      bossTitle.text = bossStyle.title;
+      bossTitle.color = k.rgb(...bossStyle.titleColor);
+      bossBarFill.color = k.rgb(...bossStyle.fillColor);
+    }
+
+    const curBossHp = Math.max(0, Math.round(stats.bossHp));
+    if (curBossHp !== cachedBossHp) {
+      cachedBossHp = curBossHp;
+      const hpRatio = Math.max(0, Math.min(curBossHp / (stats.bossMaxHp || 600), 1));
+      bossBarFill.width = Math.max(1, BOSS_BAR_W * hpRatio);
+      bossHpText.text = `${curBossHp} / ${stats.bossMaxHp} PV`;
     }
   };
 

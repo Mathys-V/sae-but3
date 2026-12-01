@@ -130,6 +130,36 @@ function spawnImpactRing(k, pos, colorRgb) {
   });
 }
 
+function applyHitFlashAndKnockback(k, target, dirX, isCrit) {
+  if (!target.exists()) return;
+
+  target.color = isCrit ? k.rgb(254, 240, 138) : k.rgb(255, 120, 120);
+  k.wait(0.095, () => {
+    if (target?.exists?.()) {
+      target.color = k.rgb(255, 255, 255);
+    }
+  });
+
+  if (target.state !== "death") {
+    const pushDist = target.is("boss") ? 6 : 16;
+    target.pos.x = k.clamp(target.pos.x + dirX * pushDist, -7850, 7850);
+  }
+}
+
+function handleEnemyKillCombo(k, hitPos) {
+  stats.huntCombo = Math.min(5, (stats.huntCombo || 0) + 1);
+  spawnImpactRing(k, hitPos, [103, 232, 249]);
+  if (stats.huntCombo >= 2) {
+    const bonusPct = Math.min(25, (stats.huntCombo - 1) * 6 + 4);
+    spawnFloatingText(
+      k,
+      hitPos.add(0, -24),
+      `COMBO x${stats.huntCombo} (+${bonusPct}% OR)`,
+      [103, 232, 249],
+    );
+  }
+}
+
 /**
  * Applique un retour sensoriel fluide et non-bloquant lorsqu'un ennemi est touché au harpon :
  * flash du sprite, recul directionnel, onde d'impact, secousse calibrée, barre de PV et combo.
@@ -145,22 +175,7 @@ export function applyEnemyImpactFeedback(k, target, dirX, dmg, isCrit) {
   }
 
   target.hurt(dmg);
-
-  // Flash couleur sur le sprite du monstre (si encore vivant)
-  if (target.exists()) {
-    target.color = isCrit ? k.rgb(254, 240, 138) : k.rgb(255, 120, 120);
-    k.wait(0.095, () => {
-      if (target?.exists?.()) {
-        target.color = k.rgb(255, 255, 255);
-      }
-    });
-
-    // Recul directionnel calibré selon le gabarit
-    if (target.state !== "death") {
-      const pushDist = target.is("boss") ? 6 : 16;
-      target.pos.x = k.clamp(target.pos.x + dirX * pushDist, -7850, 7850);
-    }
-  }
+  applyHitFlashAndKnockback(k, target, dirX, isCrit);
 
   // Texte de dégâts flottant + onde + secousse calibrée (zéro pause moteur)
   if (isCrit) {
@@ -174,17 +189,7 @@ export function applyEnemyImpactFeedback(k, target, dirX, dmg, isCrit) {
 
   const diedFromHit = !target.exists() || (typeof target.hp === "function" && target.hp() <= 0);
   if (diedFromHit) {
-    stats.huntCombo = Math.min(5, (stats.huntCombo || 0) + 1);
-    spawnImpactRing(k, hitPos, [103, 232, 249]);
-    if (stats.huntCombo >= 2) {
-      const bonusPct = Math.min(25, (stats.huntCombo - 1) * 6 + 4);
-      spawnFloatingText(
-        k,
-        hitPos.add(0, -24),
-        `COMBO x${stats.huntCombo} (+${bonusPct}% OR)`,
-        [103, 232, 249],
-      );
-    }
+    handleEnemyKillCombo(k, hitPos);
   } else {
     ensureEnemyHealthBar(k, target);
   }

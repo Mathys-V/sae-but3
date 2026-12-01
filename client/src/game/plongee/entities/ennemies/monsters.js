@@ -404,8 +404,8 @@ export function spawnBossRequin(k, startX, startY, player) {
 
       if (dropPos) {
         spawnLootItem(k, dropPos, "shark_king_tooth", "requin-boss");
-        spawnLootItem(k, dropPos.add(-40, 20), "shark_tooth", false);
-        spawnLootItem(k, dropPos.add(40, -20), "shark_tooth", false);
+        spawnLootItem(k, dropPos.add(-40, 20), "shark_tooth", null, true);
+        spawnLootItem(k, dropPos.add(40, -20), "shark_tooth", null, true);
       }
 
       // Événement victoire vers React

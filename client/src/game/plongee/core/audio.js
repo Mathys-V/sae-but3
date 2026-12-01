@@ -8,11 +8,13 @@ import { stats } from "../entities/stats.js";
 /**
  * Échappe les crochets ouvrants afin que Kaplay n'interprète jamais une chaîne
  * comme du markup stylé ([tag]...[/tag]), prévenant toute erreur "unclosed tags".
- * @param {unknown} text - Texte brut à afficher dans Kaplay.
+ * @param {string|number|null|undefined} text - Texte brut à afficher dans Kaplay.
  * @returns {string} Texte sécurisé.
  */
 export function sanitizeKaplayText(text) {
-  return String(text ?? "").replaceAll("[", "\\[");
+  if (typeof text === "string") return text.replaceAll("[", String.raw`\[`);
+  if (typeof text === "number") return String(text);
+  return "";
 }
 
 /**

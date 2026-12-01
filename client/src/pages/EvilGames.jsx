@@ -14,33 +14,28 @@ const COURSE_TO_GAME_KEY = {
   "R5.A.06": "plongee",
 };
 
+function resolveNumericMetric(serverVal, localVal) {
+  if (typeof serverVal === "number") return serverVal;
+  if (typeof localVal === "number") return localVal;
+  return null;
+}
+
 function formatCourseRecordBadge(courseId, serverSummary, localRecords) {
   const gameKey = COURSE_TO_GAME_KEY[courseId];
   if (!gameKey) return "Aucun record";
 
   const srv = serverSummary?.[gameKey] || null;
   const loc = localRecords?.[gameKey] || null;
+  const rankSuffix = srv?.rank ? ` (#${srv.rank})` : "";
 
   if (gameKey === "plongee") {
-    const bestTime =
-      typeof srv?.best_time_seconds === "number"
-        ? srv.best_time_seconds
-        : typeof loc?.bestTimeSeconds === "number"
-          ? loc.bestTimeSeconds
-          : null;
+    const bestTime = resolveNumericMetric(srv?.best_time_seconds, loc?.bestTimeSeconds);
     if (bestTime === null) return "Aucun record";
-    const rankSuffix = srv?.rank ? ` (#${srv.rank})` : "";
     return `⏱️ Record : ${formatSpeedrunTime(bestTime)}${rankSuffix}`;
   }
 
-  const bestScore =
-    typeof srv?.best_score === "number"
-      ? srv.best_score
-      : typeof loc?.bestScore === "number"
-        ? loc.bestScore
-        : null;
+  const bestScore = resolveNumericMetric(srv?.best_score, loc?.bestScore);
   if (bestScore === null) return "Aucun record";
-  const rankSuffix = srv?.rank ? ` (#${srv.rank})` : "";
   return `🏆 Record : ${bestScore} pts${rankSuffix}`;
 }
 

@@ -179,7 +179,7 @@ export async function syncAllProgressFromServer() {
   if (!identity.isAuthenticated || !identity.token) return false;
 
   const result = await fetchAllGameProgress(identity.token);
-  if (!result || !result.progress || typeof result.progress !== "object") {
+  if (!result?.progress || typeof result.progress !== "object") {
     return false;
   }
 

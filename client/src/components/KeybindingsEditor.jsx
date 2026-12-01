@@ -40,6 +40,25 @@ function findConflictsInSection(sectionBindings, actions) {
   return counts;
 }
 
+function getSyncStatusLabel(syncStatus, token, isGuest) {
+  if (syncStatus === "saving") return "⏳ Synchronisation...";
+  if (token && !isGuest) return "☁️ Enregistré sur votre compte & cet appareil";
+  return "💾 Enregistré automatiquement sur cet appareil";
+}
+
+function getKeySlotClass(isThisListening, hasConflict, keyVal) {
+  if (isThisListening) {
+    return "bg-amber-700 text-amber-50 border-amber-300 animate-pulse";
+  }
+  if (hasConflict) {
+    return "bg-rose-950 text-rose-200 border-rose-500";
+  }
+  if (keyVal) {
+    return "bg-[#2b3754] hover:bg-[#36466b] text-amber-100 border-[#64748b]";
+  }
+  return "bg-[#141a2b] hover:bg-[#1e2740] text-slate-400 border-[#33415c]";
+}
+
 /**
  * Éditeur réutilisable des touches clavier à 2 colonnes (Principal + Alternatif / Sans souris),
  * organisé en Touches Générales + Touches par Mini-Jeu, avec sauvegarde instantanée
@@ -162,11 +181,7 @@ export default function KeybindingsEditor({ initialCategory = "all", compact = f
         </div>
 
         <span className="text-xs text-emerald-300 font-medium">
-          {syncStatus === "saving"
-            ? "⏳ Synchronisation..."
-            : token && !isGuest
-              ? "☁️ Enregistré sur votre compte & cet appareil"
-              : "💾 Enregistré automatiquement sur cet appareil"}
+          {getSyncStatusLabel(syncStatus, token, isGuest)}
         </span>
       </div>
 
@@ -302,15 +317,7 @@ export default function KeybindingsEditor({ initialCategory = "all", compact = f
                                   ? "Attention : touche utilisée par une autre action de cette section"
                                   : "Cliquer puis appuyer sur une touche"
                               }
-                              className={`flex-1 px-2 py-1.5 text-xs font-vcr border-2 border-[#0d121f] shadow-[0_2px_0_#0d121f] transition cursor-pointer ${
-                                isThisListening
-                                  ? "bg-amber-700 text-amber-50 border-amber-300 animate-pulse"
-                                  : hasConflict
-                                    ? "bg-rose-950 text-rose-200 border-rose-500"
-                                    : keyVal
-                                      ? "bg-[#2b3754] hover:bg-[#36466b] text-amber-100 border-[#64748b]"
-                                      : "bg-[#141a2b] hover:bg-[#1e2740] text-slate-400 border-[#33415c]"
-                              }`}
+                              className={`flex-1 px-2 py-1.5 text-xs font-vcr border-2 border-[#0d121f] shadow-[0_2px_0_#0d121f] transition cursor-pointer ${getKeySlotClass(isThisListening, hasConflict, keyVal)}`}
                             >
                               {isThisListening ? "Appuyez..." : formatKeyLabel(keyVal)}
                             </button>

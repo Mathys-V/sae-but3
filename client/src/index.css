@@ -364,12 +364,10 @@
     inset 0 0 0 2px #161c2c,
     0 4px 0 0 #0e131f;
   image-rendering: pixelated;
-  transition: border-color 0.14s ease, transform 0.14s ease;
 }
 
 .pixel-rpg-card:hover {
   border-color: #facc15;
-  transform: translateY(-2px);
 }
 
 .pixel-btn-rpg,
@@ -386,7 +384,21 @@
   cursor: pointer;
   user-select: none;
   image-rendering: pixelated;
-  transition: background-color 0.1s ease, transform 0.1s ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pixel-rpg-card {
+    transition: border-color 0.14s ease, transform 0.14s ease;
+  }
+
+  .pixel-rpg-card:hover {
+    transform: translateY(-2px);
+  }
+
+  .pixel-btn-rpg,
+  .pixel-btn-rpg-gold {
+    transition: background-color 0.1s ease, transform 0.1s ease;
+  }
 }
 
 .pixel-btn-rpg {
@@ -417,7 +429,7 @@
 
 .pixel-btn-rpg.active {
   color: #fef9c3;
-  background-color: #a16207;
+  background-color: #8f5306;
   box-shadow:
     inset 2px 2px 0 0 #facc15,
     inset -2px -2px 0 0 #451a03,
@@ -428,7 +440,7 @@
 
 .pixel-btn-rpg-gold {
   color: #fef9c3;
-  background-color: #a16207;
+  background-color: #8f5306;
   box-shadow:
     inset 2px 2px 0 0 #facc15,
     inset -2px -2px 0 0 #451a03,
@@ -438,14 +450,14 @@
 }
 
 .pixel-btn-rpg-gold:hover {
-  background-color: #b46d0a;
+  background-color: #9e5d07;
   color: #ffffff;
   transform: translateY(-1px);
 }
 
 .pixel-btn-rpg-gold:active,
 .pixel-btn-rpg-gold.active {
-  background-color: #854d0e;
+  background-color: #784405;
   transform: translateY(2px);
   box-shadow:
     inset 2px 2px 0 0 #451a03,
@@ -631,5 +643,11 @@
   .animate-stamp,
   .pixel-key-btn.listening {
     animation: none;
+  }
+  .pixel-rpg-card,
+  .pixel-btn-rpg,
+  .pixel-btn-rpg-gold {
+    transition: none;
+    transform: none;
   }
 }

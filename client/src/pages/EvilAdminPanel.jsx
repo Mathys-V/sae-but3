@@ -404,6 +404,10 @@ function AdminStatsTab({
     ...hourlyBars.map((h) => h.session_count || 0),
   );
 
+  const totalHoursLabel = retentionStats
+    ? `${retentionStats.total_time_played_hours} h`
+    : "--";
+
   return (
     <section className="space-y-5">
       {errorStats && (
@@ -424,7 +428,7 @@ function AdminStatsTab({
         <KpiCard
           label="Durée moy. / session"
           value={overviewStats ? `${overviewStats.avg_session_duration_minutes} min` : "--"}
-          subtitle={`Total : ${retentionStats ? `${retentionStats.total_time_played_hours} h` : "--"}`}
+          subtitle={`Total : ${totalHoursLabel}`}
           accentBorder="border-l-cyan-400"
           valueColor="text-cyan-300"
         />

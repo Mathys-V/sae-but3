@@ -103,32 +103,46 @@ def _to_unix_ts(dt_val: datetime | str | None) -> float | None:
     return dt_val.timestamp()
 
 
+_PROGRESS_KEY_TO_GAME = {
+    "plongee_meta": "plongee",
+    "plongee_run": "plongee",
+    "plongee_bestiary": "plongee",
+    "blackjack": "casino",
+}
+
+
+def _parse_played_games_json(raw: str) -> dict:
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def _merge_played_games_entries(
+    activity: dict[str, float],
+    parsed: dict,
+    fallback_ts: float,
+) -> None:
+    for game_key, meta in parsed.items():
+        last_ms = meta.get("lastPlayedAt") if isinstance(meta, dict) else None
+        item_ts = float(last_ms) / 1000.0 if isinstance(last_ms, (int, float)) else fallback_ts
+        normalized = "casino" if game_key == "blackjack" else game_key
+        activity[normalized] = max(activity.get(normalized, 0.0), item_ts)
+
+
 def _load_progress_activity(db: Session, user_id: int) -> dict[str, float]:
     """Récupère les jeux ayant une trace de progression ou de lancement dans user_game_progress."""
     activity: dict[str, float] = {}
     rows = db.query(UserGameProgress).filter(UserGameProgress.user_id == user_id).all()
-    key_to_game = {
-        "plongee_meta": "plongee",
-        "plongee_run": "plongee",
-        "plongee_bestiary": "plongee",
-        "blackjack": "casino",
-    }
     for row in rows:
         ts = _to_unix_ts(row.updated_at) or 0.0
-        mapped = key_to_game.get(row.game_key)
+        mapped = _PROGRESS_KEY_TO_GAME.get(row.game_key)
         if mapped:
             activity[mapped] = max(activity.get(mapped, 0.0), ts)
         if row.game_key == "played_games" and row.data_json:
-            try:
-                parsed = json.loads(row.data_json)
-            except json.JSONDecodeError:
-                parsed = {}
-            if isinstance(parsed, dict):
-                for gk, meta in parsed.items():
-                    last_ms = (meta or {}).get("lastPlayedAt") if isinstance(meta, dict) else None
-                    item_ts = float(last_ms) / 1000.0 if isinstance(last_ms, (int, float)) else ts
-                    normalized = "casino" if gk == "blackjack" else gk
-                    activity[normalized] = max(activity.get(normalized, 0.0), item_ts)
+            parsed = _parse_played_games_json(row.data_json)
+            _merge_played_games_entries(activity, parsed, ts)
     return activity
 
 

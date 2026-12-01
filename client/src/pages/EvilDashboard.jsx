@@ -69,23 +69,19 @@ const PLAYABLE_GAME_CATALOG = [
   },
 ].filter(Boolean);
 
+function resolveNumericMetric(serverVal, localVal) {
+  if (typeof serverVal === "number") return serverVal;
+  if (typeof localVal === "number") return localVal;
+  return null;
+}
+
 function formatResumeBadge(game, srv, locRec) {
   if (game.rankingMode === "time_asc") {
-    const t =
-      typeof srv?.best_time_seconds === "number"
-        ? srv.best_time_seconds
-        : typeof locRec?.bestTimeSeconds === "number"
-          ? locRec.bestTimeSeconds
-          : null;
+    const t = resolveNumericMetric(srv?.best_time_seconds, locRec?.bestTimeSeconds);
     return t !== null ? `⏱️ Record : ${formatSpeedrunTime(t)}` : "Partie en cours";
   }
 
-  const sc =
-    typeof srv?.best_score === "number"
-      ? srv.best_score
-      : typeof locRec?.bestScore === "number"
-        ? locRec.bestScore
-        : null;
+  const sc = resolveNumericMetric(srv?.best_score, locRec?.bestScore);
   return sc !== null ? `🏆 Record : ${sc} pts` : "Déjà essayé";
 }
 

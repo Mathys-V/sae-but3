@@ -77,10 +77,11 @@ function PersonalBestCard({
         localRecord.bestTimeSeconds ?? null,
       );
 
-  const secondaryText =
-    rankingMode === "time_asc"
-      ? `${hasServerBest ? personalBest.score : localRecord.bestScore || 0} pts`
-      : null;
+  let secondaryText = null;
+  if (rankingMode === "time_asc") {
+    const scoreVal = hasServerBest ? personalBest.score : localRecord.bestScore || 0;
+    secondaryText = `${scoreVal} pts`;
+  }
 
   return (
     <div className="mt-3 border-2 border-[#c4973f] bg-[#362814]/85 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -113,6 +114,64 @@ function PersonalBestCard({
         </p>
       )}
     </div>
+  );
+}
+
+function LeaderboardContent({ loading, rows, rankingMode }) {
+  if (loading) {
+    return (
+      <p className="text-slate-300 text-xs py-4 text-center">
+        Chargement du classement...
+      </p>
+    );
+  }
+  if (rows.length === 0) {
+    return (
+      <p className="text-slate-300 text-xs py-4 text-center">
+        Aucun score enregistré dans le classement mondial pour ce jeu.
+      </p>
+    );
+  }
+  return (
+    <ul className="space-y-1.5">
+      {rows.map((entry) => (
+        <li
+          key={`${entry.rank}-${entry.pseudo}`}
+          className={`flex items-center justify-between gap-2 px-3 py-2 text-xs sm:text-sm border transition ${
+            entry.is_current_user
+              ? "bg-amber-950/60 border-amber-400 text-white"
+              : "bg-[#1a2235] border-[#435174] text-slate-100"
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-7 text-center font-mono font-bold text-amber-300 shrink-0">
+              {getRankMedal(entry.rank)}
+            </span>
+            <span className="font-semibold truncate">{entry.pseudo}</span>
+            {entry.is_current_user && (
+              <span className="text-[10px] font-bold px-1.5 py-0.5 bg-amber-700 text-amber-50 shrink-0">
+                Vous
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 font-mono shrink-0">
+            <span className="font-bold text-emerald-300">
+              {formatPrimaryMetric(
+                rankingMode,
+                entry.score,
+                entry.time_seconds,
+              )}
+            </span>
+            {rankingMode === "time_asc" && (
+              <span className="text-[11px] text-slate-300 hidden sm:inline">
+                {entry.score} pts
+              </span>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -191,55 +250,11 @@ export default function Leaderboard({
         </span>
       </div>
 
-      {loading ? (
-        <p className="text-slate-300 text-xs py-4 text-center">
-          Chargement du classement...
-        </p>
-      ) : rows.length === 0 ? (
-        <p className="text-slate-300 text-xs py-4 text-center">
-          Aucun score enregistré dans le classement mondial pour ce jeu.
-        </p>
-      ) : (
-        <ul className="space-y-1.5">
-          {rows.map((entry) => (
-            <li
-              key={`${entry.rank}-${entry.pseudo}`}
-              className={`flex items-center justify-between gap-2 px-3 py-2 text-xs sm:text-sm border transition ${
-                entry.is_current_user
-                  ? "bg-amber-950/60 border-amber-400 text-white"
-                  : "bg-[#1a2235] border-[#435174] text-slate-100"
-              }`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-7 text-center font-mono font-bold text-amber-300 shrink-0">
-                  {getRankMedal(entry.rank)}
-                </span>
-                <span className="font-semibold truncate">{entry.pseudo}</span>
-                {entry.is_current_user && (
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 bg-amber-700 text-amber-50 shrink-0">
-                    Vous
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2 font-mono shrink-0">
-                <span className="font-bold text-emerald-300">
-                  {formatPrimaryMetric(
-                    rankingMode,
-                    entry.score,
-                    entry.time_seconds,
-                  )}
-                </span>
-                {rankingMode === "time_asc" && (
-                  <span className="text-[11px] text-slate-300 hidden sm:inline">
-                    {entry.score} pts
-                  </span>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+      <LeaderboardContent
+        loading={loading}
+        rows={rows}
+        rankingMode={rankingMode}
+      />
 
       <PersonalBestCard
         personalBest={data?.personal_best || null}

@@ -43,6 +43,12 @@ function formatTime(seconds) {
   return `${String(minutes).padStart(2, "0")}:${String(remainingSeconds).padStart(2, "0")}`;
 }
 
+const FORM_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
+
+function isFormFieldTarget(target) {
+  return FORM_TAGS.has(target?.tagName);
+}
+
 function getMoveSummary(generalKeys) {
   const keys = [
     generalKeys?.moveUp?.primary,
@@ -324,6 +330,20 @@ function DivingGame({
       });
     };
 
+    const handleEscapeOrPause = () => {
+      if (victoryData) return;
+      if (isIntroOpen) {
+        handleCloseIntro();
+        return;
+      }
+      if (isShopOpen || isBestiaryOpen) {
+        setIsShopOpen(false);
+        setIsBestiaryOpen(false);
+        return;
+      }
+      setIsPaused((prev) => !prev);
+    };
+
     const handleKeyDown = (e) => {
       // Ne pas intercepter les touches pendant la reconfiguration d'une touche
       if (isKeysOpen) {
@@ -331,8 +351,7 @@ function DivingGame({
         return;
       }
 
-      const tag = e.target?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (isFormFieldTarget(e.target)) return;
 
       if (matchesDomKey(e, bindings.general.mute)) {
         e.preventDefault();
@@ -340,7 +359,9 @@ function DivingGame({
         return;
       }
 
-      if (matchesDomKey(e, bindings.plongee.shop) && !isIntroOpen && !victoryData) {
+      const canToggleOverlay = !isIntroOpen && !victoryData;
+
+      if (matchesDomKey(e, bindings.plongee.shop) && canToggleOverlay) {
         e.preventDefault();
         setIsPaused(false);
         setIsBestiaryOpen(false);
@@ -348,7 +369,7 @@ function DivingGame({
         return;
       }
 
-      if (matchesDomKey(e, bindings.plongee.bestiary) && !isIntroOpen && !victoryData) {
+      if (matchesDomKey(e, bindings.plongee.bestiary) && canToggleOverlay) {
         e.preventDefault();
         setIsPaused(false);
         setIsShopOpen(false);
@@ -358,15 +379,7 @@ function DivingGame({
 
       if (e.key === "Escape" || matchesDomKey(e, bindings.general.pause)) {
         e.preventDefault();
-        if (victoryData) return;
-        if (isIntroOpen) {
-          handleCloseIntro();
-        } else if (isShopOpen || isBestiaryOpen) {
-          setIsShopOpen(false);
-          setIsBestiaryOpen(false);
-        } else {
-          setIsPaused((prev) => !prev);
-        }
+        handleEscapeOrPause();
       }
     };
 
