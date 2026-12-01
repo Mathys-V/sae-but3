@@ -7,12 +7,12 @@ from database import Base
 class User(Base):
     __tablename__ = "users"
 
-    user_id = Column(Integer, primary_key=True, index=True, autoincrement=True)
-    pseudo = Column(String(50), nullable=False, unique=True, index=True)
-    email = Column(String(255), nullable=False, unique=True, index=True)
+    user_id = Column(Integer, primary_key=True, autoincrement=True)
+    pseudo = Column(String(50), nullable=False, unique=True)
+    email = Column(String(255), nullable=False, unique=True)
     password_hash = Column(String(255), nullable=False)
-    role = Column(String(20), nullable=False, default="player")
-    banned_flag = Column(Boolean, nullable=False, default=False)
+    role = Column(String(20), nullable=False, default="player", server_default="player")
+    banned_flag = Column(Boolean, nullable=False, default=False, server_default="false")
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), onupdate=func.now(), nullable=True)
     last_login = Column(DateTime(timezone=True), nullable=True)
@@ -35,15 +35,15 @@ class User(Base):
 class UserSetting(Base):
     __tablename__ = "user_settings"
 
-    user_setting_id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    user_setting_id = Column(Integer, primary_key=True, autoincrement=True)
     user_id = Column(
         Integer,
         ForeignKey("users.user_id", ondelete="CASCADE"),
         nullable=False,
         unique=True
     )
-    control_scheme = Column(String(20), nullable=False, default="arrows")
-    colorblind_flag = Column(Boolean, nullable=False, default=False)
+    control_scheme = Column(String(20), nullable=False, default="arrows", server_default="arrows")
+    colorblind_flag = Column(Boolean, nullable=False, default=False, server_default="false")
     updated_at = Column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -57,7 +57,7 @@ class UserSetting(Base):
 class UserProfile(Base):
     __tablename__ = "user_profiles"
 
-    user_profile_id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    user_profile_id = Column(Integer, primary_key=True, autoincrement=True)
     user_id = Column(
         Integer,
         ForeignKey("users.user_id", ondelete="CASCADE"),
