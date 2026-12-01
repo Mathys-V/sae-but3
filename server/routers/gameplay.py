@@ -52,6 +52,25 @@ def get_achievements(
     return [dict(row) for row in rows]
 
 
+_GAME_KEYWORD_PATTERNS: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
+    (("plong", "odyss"), ("%Odyssée%", "%Plongée%")),
+    (("casino", "manchot"), ("%Casino%",)),
+    (("tuto",), ("%Tutoriel%",)),
+    (("duel", "ihm", "clash", "critique", "oeil"), ("%Critique%", "%Duel%")),
+    (("boss", "doyen", "soutenance", "diplom"), ("%Boss%", "%Doyen%")),
+]
+
+
+def _match_game_by_keywords(db: Session, lowered: str) -> Game | None:
+    for triggers, sql_patterns in _GAME_KEYWORD_PATTERNS:
+        if any(word in lowered for word in triggers):
+            for pattern in sql_patterns:
+                found = db.query(Game).filter(Game.name.ilike(pattern)).first()
+                if found:
+                    return found
+    return None
+
+
 def find_game_by_identifier(db: Session, target: str) -> Game | None:
     cleaned = target.strip()
     if not cleaned:
@@ -63,22 +82,7 @@ def find_game_by_identifier(db: Session, target: str) -> Game | None:
     if game:
         return game
 
-    lowered = cleaned.lower()
-    if "plong" in lowered or "odyss" in lowered:
-        return (
-            db.query(Game).filter(Game.name.ilike("%Odyssée%")).first()
-            or db.query(Game).filter(Game.name.ilike("%Plongée%")).first()
-        )
-    if "casino" in lowered or "manchot" in lowered:
-        return db.query(Game).filter(Game.name.ilike("%Casino%")).first()
-    if "tuto" in lowered:
-        return db.query(Game).filter(Game.name.ilike("%Tutoriel%")).first()
-    if any(word in lowered for word in ("duel", "ihm", "clash", "critique", "oeil")):
-        return (
-            db.query(Game).filter(Game.name.ilike("%Critique%")).first()
-            or db.query(Game).filter(Game.name.ilike("%Duel%")).first()
-        )
-    return None
+    return _match_game_by_keywords(db, cleaned.lower())
 
 
 def _validate_game_key(game_key: str) -> str:

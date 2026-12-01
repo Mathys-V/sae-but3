@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Outlet, Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { useEconomyStore } from "../game/casino/economyStore";
@@ -9,6 +9,7 @@ import {
   clearLegacyGlobalGameKeys,
   syncAllProgressFromServer,
 } from "../utils/accountStorage";
+import { loadDiplomaData } from "../game/boss/bossPersistence";
 import rouletteBackground from "../assets/backgrounds/roulettebg.png";
 import flamingoBackground from "../assets/backgrounds/flamingobg.png";
 import tableBackground from "../assets/backgrounds/tablebg.png";
@@ -19,7 +20,7 @@ function getPageBackground(pathname) {
   return rouletteBackground;
 }
 
-function UserProfileBadge({ user, isGuest, role, avatar }) {
+function UserProfileBadge({ user, isGuest, role, avatar, graduated }) {
   if (!user) return null;
   return (
     <div className="pixel-profile-rpg hidden sm:flex">
@@ -29,9 +30,19 @@ function UserProfileBadge({ user, isGuest, role, avatar }) {
         className="w-7 h-7 pixelated border border-[#d4a74a] bg-[#141a2b] shadow"
       />
       <div className="flex flex-col leading-tight pr-1">
-        <span className="font-vcr text-sm font-bold text-amber-100 tracking-wide">
-          {user}
-        </span>
+        <div className="flex items-center gap-1.5">
+          <span className="font-vcr text-sm font-bold text-amber-100 tracking-wide">
+            {user}
+          </span>
+          {graduated && (
+            <span
+              className="text-[10px] font-vcr px-1.5 py-0.2 bg-amber-800/90 text-amber-100 border border-amber-400"
+              title="Diplômé du B.U.T. Informatique"
+            >
+              🎓 Diplômé
+            </span>
+          )}
+        </div>
         {isGuest && (
           <span className="text-[10px] text-slate-300 font-sans">
             Invité
@@ -54,6 +65,7 @@ const BACKGROUND_BY_ROUTE = {
   "/evil/parametres": "/assets/ui/fonds_site/bg_parametres_options.png",
   "/evil/jeux/ihm-clash": "/assets/ui/fonds_site/bg_jeu_oeil_critique.png",
   "/evil/jeux/plongee": "/assets/ui/fonds_site/bg_jeu_odyssee.png",
+  "/evil/jeux/boss-final": "/assets/boss/bg_amphi_boss.png",
 };
 
 function getCastleBackgroundStyle(pathname) {
@@ -75,6 +87,25 @@ function EvilLayout() {
   const { user, userId, token, role, isGuest, guestSessionId, avatar, logout } = useAuthStore();
   const { coins, reloadForCurrentAccount } = useEconomyStore();
   const syncKeybindingsFromServer = useKeybindingsStore((s) => s.syncFromServer);
+  const [diplomaTick, setDiplomaTick] = useState(0);
+
+  const diplomaData = useMemo(
+    () => loadDiplomaData(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [userId, isGuest, guestSessionId, diplomaTick],
+  );
+
+  useEffect(() => {
+    const refreshDiploma = () => setDiplomaTick((t) => t + 1);
+    window.addEventListener("evil-boss-diploma-updated", refreshDiploma);
+    window.addEventListener("evil-account-progress-synced", refreshDiploma);
+    window.addEventListener("evil-account-changed", refreshDiploma);
+    return () => {
+      window.removeEventListener("evil-boss-diploma-updated", refreshDiploma);
+      window.removeEventListener("evil-account-progress-synced", refreshDiploma);
+      window.removeEventListener("evil-account-changed", refreshDiploma);
+    };
+  }, []);
 
   // Isolation complète par compte : reset des états en mémoire + hydratation BDD si connecté
   useEffect(() => {
@@ -201,6 +232,7 @@ function EvilLayout() {
             isGuest={isGuest}
             role={role}
             avatar={avatar}
+            graduated={Boolean(diplomaData)}
           />
 
           {/* Bouton Paramètres / Options */}

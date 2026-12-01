@@ -1,6 +1,6 @@
 // client/src/services/api.js
 
-const API_URL = import.meta.env.VITE_API_URL || "/api";
+const API_URL = import.meta.env?.VITE_API_URL || "/api";
 
 export const fetchAchievements = async (token) => {
   const headers = token ? { Authorization: `Bearer ${token}` } : {};

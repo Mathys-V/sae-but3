@@ -34,3 +34,8 @@ Tous les fichiers audio et visuels listés ci-dessous proviennent de créateurs 
 | `env/backgrounds/zone3_cave_seamless.png` | *Blue Cave Background (adapté sans couture)* | **OpenGameArt Contributor** | CC0 1.0 | https://opengameart.org/content/blue-cave-background |
 | `obstacles/bubbles.png` | *Underwater Diving Pack (`bubbles.png`)* | **Ansimuz (Luis Zuno)** | CC0 1.0 | https://opengameart.org/content/underwater-diving-pack |
 | `fonts/Silkscreen-Regular.ttf` | *Silkscreen Pixel Font* | **Jason Kottke** | SIL OFL 1.1 | https://fonts.google.com/specimen/Silkscreen |
+
+## 🎓 Boss Final — *Le Doyen 404* (`boss/` & `ui/games/icon_boss_final.png`)
+
+- **Sprites & Arène (`boss/doyen_404_sheet.png`, `boss/doyen_hand.png`, `boss/stamp_ajourne.png`, `boss/ects_coin.png`, `boss/bg_amphi_boss.png`, `ui/games/icon_boss_final.png`)** : Pixel art 16-bit original créé pour le projet SAE-BUT3.
+- **Musiques & Effets Sonores** : réutilisation des pistes et effets CC0 de **Juhani Junkala** (`ihm/sounds/` & `plongee/sounds/`) et **Kenney** cités ci-dessus.

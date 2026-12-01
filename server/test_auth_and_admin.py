@@ -28,6 +28,7 @@ from routers.admin import (
 from routers.auth import login, register
 from routers.gameplay import (
     delete_game_progress,
+    find_game_by_identifier,
     get_all_game_progress,
     record_game_session,
     save_game_progress,
@@ -292,6 +293,46 @@ def run_tests():
     assert plongee_stat.completed == 3
     assert plongee_stat.abandoned == 1
     assert plongee_stat.abandon_rate == 25.0
+
+    # --- 8. TEST BOSS FINAL — LE DOYEN 404 & DIPLÔME ---
+    boss_game = Game(
+        module_id=1,
+        name="Boss Final — Le Doyen 404",
+        data={},
+        difficulty="hard",
+        multiplayer_flag=True,
+        max_players=4,
+    )
+    db.add(boss_game)
+    db.commit()
+    db.refresh(boss_game)
+
+    resolved_boss = find_game_by_identifier(db, "boss-final")
+    assert resolved_boss is not None and resolved_boss.game_id == boss_game.game_id
+    assert find_game_by_identifier(db, "doyen-404").game_id == boss_game.game_id
+
+    record_game_session(
+        req=RecordGameSessionRequest(
+            game_name="boss-final",
+            score=1480,
+            time_seconds=215,
+            completed=True,
+        ),
+        db=db,
+        current_user=alice_user,
+    )
+    boss_lb = get_leaderboard("boss-final", db=db, current_user=alice_user)
+    assert boss_lb.ranking_mode == "score_desc"
+    assert len(boss_lb.scores) == 1
+    assert boss_lb.scores[0].pseudo == "alice"
+    assert boss_lb.scores[0].score == 1480
+
+    summary_after_boss = get_my_records_summary(db=db, current_user=alice_user)
+    assert "boss-final" in summary_after_boss.records
+    assert summary_after_boss.records["boss-final"].best_score == 1480
+    assert summary_after_boss.records["boss-final"].best_time_seconds == 215
+    assert summary_after_boss.records["boss-final"].played is True
+    print("Boss Final (résolution, session, classement score_desc & records) vérifié avec succès.")
 
     db.close()
 

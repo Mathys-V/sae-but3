@@ -47,6 +47,17 @@ export const KEYBINDING_SCHEMA = [
       { id: "toggleXRay", label: "Afficher / Masquer X-Ray" },
     ],
   },
+  {
+    category: "boss",
+    title: "Le Doyen 404 (Boss Final)",
+    subtitle: "Phases 2D : saut, dash d'esquive, tir directionnel et Super-Tir ECTS",
+    actions: [
+      { id: "shoot", label: "Tirer / Parer l'Orbe Doré", allowMouse: true },
+      { id: "jump", label: "Sauter / Double-saut (Phase 4)" },
+      { id: "dash", label: "Dash d'esquive" },
+      { id: "special", label: "Super-Tir ECTS (3 pièces)" },
+    ],
+  },
 ];
 
 export const DEFAULT_KEYBINDINGS = {
@@ -71,6 +82,12 @@ export const DEFAULT_KEYBINDINGS = {
     selectB: { primary: "b", secondary: "ArrowRight" },
     nextRound: { primary: "Enter", secondary: "Space" },
     toggleXRay: { primary: "x", secondary: "r" },
+  },
+  boss: {
+    shoot: { primary: "MouseLeft", secondary: "j" },
+    jump: { primary: "z", secondary: "ArrowUp" },
+    dash: { primary: "Space", secondary: "Shift" },
+    special: { primary: "e", secondary: "k" },
   },
 };
 
@@ -99,6 +116,12 @@ export const KEYBINDING_PRESETS = {
       nextRound: { primary: "Enter", secondary: "Space" },
       toggleXRay: { primary: "x", secondary: "r" },
     },
+    boss: {
+      shoot: { primary: "j", secondary: "Enter" },
+      jump: { primary: "z", secondary: "ArrowUp" },
+      dash: { primary: "Space", secondary: "Shift" },
+      special: { primary: "e", secondary: "k" },
+    },
   },
   qwerty: {
     general: {
@@ -122,6 +145,12 @@ export const KEYBINDING_PRESETS = {
       selectB: { primary: "b", secondary: "ArrowRight" },
       nextRound: { primary: "Enter", secondary: "Space" },
       toggleXRay: { primary: "x", secondary: "r" },
+    },
+    boss: {
+      shoot: { primary: "MouseLeft", secondary: "j" },
+      jump: { primary: "w", secondary: "ArrowUp" },
+      dash: { primary: "Space", secondary: "Shift" },
+      special: { primary: "e", secondary: "k" },
     },
   },
 };

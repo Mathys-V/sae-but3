@@ -2,7 +2,7 @@ import {
   pushProgressToServer,
   readAccountJson,
   writeAccountJson,
-} from "./accountStorage";
+} from "./accountStorage.js";
 
 const STORAGE_KEY = "personal_records";
 const PLAYED_GAMES_KEY = "played_games";
