@@ -415,6 +415,17 @@
     0 1px 0 2px #0b0f19;
 }
 
+.pixel-btn-rpg.active {
+  color: #fef9c3;
+  background-color: #a16207;
+  box-shadow:
+    inset 2px 2px 0 0 #facc15,
+    inset -2px -2px 0 0 #451a03,
+    0 0 0 2px #0d0904,
+    0 2px 0 2px #0d0904;
+  text-shadow: 1px 1px 0 #2e1202;
+}
+
 .pixel-btn-rpg-gold {
   color: #fef9c3;
   background-color: #a16207;
@@ -441,6 +452,149 @@
     inset -2px -2px 0 0 #fde047,
     0 0 0 2px #0d0904,
     0 1px 0 2px #0d0904;
+}
+
+.pixel-btn-rpg-crimson {
+  color: #ffe4e6;
+  background-color: #881337;
+  box-shadow:
+    inset 2px 2px 0 0 #fb7185,
+    inset -2px -2px 0 0 #4c0519,
+    0 0 0 2px #0d0609,
+    0 3px 0 2px #0d0609;
+  text-shadow: 1px 1px 0 #2e0510;
+}
+
+.pixel-btn-rpg-crimson:hover {
+  background-color: #9f1239;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.pixel-btn-rpg-crimson:active,
+.pixel-btn-rpg-crimson.active {
+  background-color: #be123c;
+  color: #fff1f2;
+  transform: translateY(2px);
+  box-shadow:
+    inset 2px 2px 0 0 #4c0519,
+    inset -2px -2px 0 0 #fda4af,
+    0 0 0 2px #0d0609,
+    0 1px 0 2px #0d0609;
+}
+
+.navbar-rpg {
+  background: linear-gradient(180deg, rgba(44, 54, 82, 0.97) 0%, rgba(28, 35, 56, 0.98) 100%);
+  border-bottom: 2px solid #d4a74a;
+  box-shadow:
+    inset 0 2px 0 0 rgba(250, 204, 21, 0.18),
+    0 3px 0 0 #0e1320;
+  image-rendering: pixelated;
+  position: relative;
+}
+
+.footer-rpg {
+  background: linear-gradient(180deg, rgba(32, 40, 62, 0.97) 0%, rgba(22, 28, 45, 0.99) 100%);
+  border-top: 2px solid #b58c3c;
+  box-shadow: inset 0 2px 0 0 rgba(250, 204, 21, 0.14);
+  image-rendering: pixelated;
+}
+
+.pixel-pill-rpg {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.75rem;
+  background-color: #241f36;
+  font-family: "VCR_OSD", monospace;
+  font-size: 0.9rem;
+  font-weight: bold;
+  color: #fef08a;
+  border: 2px solid #d4a74a;
+  box-shadow:
+    inset 0 0 0 2px #141122,
+    0 2px 0 0 #0d0b16;
+  text-shadow: 1px 1px 0 #0d0b16;
+  image-rendering: pixelated;
+  user-select: none;
+}
+
+.pixel-profile-rpg {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.65rem;
+  background-color: #212a42;
+  border: 2px solid #b58c3c;
+  box-shadow:
+    inset 0 0 0 2px #131929,
+    0 2px 0 0 #0d111c;
+  image-rendering: pixelated;
+}
+
+.pixel-tab-rpg {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 1.1rem;
+  font-family: "VCR_OSD", monospace;
+  font-size: 0.92rem;
+  font-weight: bold;
+  letter-spacing: 0.04em;
+  color: #cbd5e1;
+  background-color: #26314a;
+  box-shadow:
+    inset 2px 2px 0 0 #475569,
+    inset -2px -2px 0 0 #131929,
+    0 0 0 2px #0d121f;
+  cursor: pointer;
+  user-select: none;
+  image-rendering: pixelated;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.pixel-tab-rpg:hover {
+  background-color: #31405f;
+  color: #ffffff;
+}
+
+.pixel-tab-rpg.active {
+  color: #fef9c3;
+  background-color: #a16207;
+  box-shadow:
+    inset 2px 2px 0 0 #facc15,
+    inset -2px -2px 0 0 #451a03,
+    0 0 0 2px #0d0904;
+  text-shadow: 1px 1px 0 #2e1202;
+  transform: translateY(1px);
+}
+
+.pixel-slot-rpg {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem;
+  background-color: #212b44;
+  box-shadow:
+    inset 2px 2px 0 0 #3b4a6b,
+    inset -2px -2px 0 0 #111726,
+    0 0 0 2px #0d121f;
+  image-rendering: pixelated;
+  transition: background-color 0.1s ease;
+}
+
+.pixel-slot-rpg:hover {
+  background-color: #2a3654;
+}
+
+.pixel-slot-rpg.active {
+  background-color: #422c0c;
+  box-shadow:
+    inset 2px 2px 0 0 #facc15,
+    inset -2px -2px 0 0 #784a0c,
+    0 0 0 2px #0d0904,
+    0 0 8px rgba(250, 204, 21, 0.35);
 }
 
 /* ============================================================

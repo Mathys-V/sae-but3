@@ -22,23 +22,23 @@ function getPageBackground(pathname) {
 function UserProfileBadge({ user, isGuest, role, avatar }) {
   if (!user) return null;
   return (
-    <div className="pixel-profile-frame hidden sm:flex">
+    <div className="pixel-profile-rpg hidden sm:flex">
       <img
         src={`/assets/ui/Barre-de-Navigation/Icones_profil/${avatar || "Icon1"}.png`}
         alt="Avatar du joueur"
-        className="w-7 h-7 pixelated border border-gray-700 bg-gray-950 shadow"
+        className="w-7 h-7 pixelated border border-[#d4a74a] bg-[#141a2b] shadow"
       />
       <div className="flex flex-col leading-tight pr-1">
-        <span className="font-vcr text-sm font-bold text-gray-100 tracking-wide">
+        <span className="font-vcr text-sm font-bold text-amber-100 tracking-wide">
           {user}
         </span>
         {isGuest && (
-          <span className="text-[10px] text-gray-400 font-sans">
+          <span className="text-[10px] text-slate-300 font-sans">
             Invité
           </span>
         )}
         {role === "admin" && (
-          <span className="text-[10px] text-red-400 font-sans font-bold">
+          <span className="text-[10px] text-rose-300 font-sans font-bold">
             Admin
           </span>
         )}
@@ -111,21 +111,16 @@ function EvilLayout() {
       className={`min-h-screen ${hasCustomBg ? "" : "bg-gray-950"} casino-layout text-gray-100 font-sans flex flex-col`}
       style={castleBgStyle}
     >
-      {/* Barre de navigation Décor de Donjon Pixel Art */}
-      <header className="navbar-dungeon px-4 py-3 flex items-center justify-between sticky top-0 z-50">
+      {/* Barre de navigation Pixel RPG sobre & lumineuse */}
+      <header className="navbar-rpg px-4 py-3 flex items-center justify-between sticky top-0 z-50">
         <div className="flex items-center gap-4 sm:gap-6">
-          {/* Logo EvilJV avec Crâne Pixelisé et Titre Redden */}
+          {/* Logo EvilJV sans crâne */}
           <Link
             to="/evil"
-            className="flex items-center gap-2.5 group transition-transform active:scale-95 shrink-0"
+            className="flex items-center transition-transform active:scale-95 shrink-0"
             title="Accueil Evil MesCours"
           >
-            <img
-              src="/assets/ui/Barre-de-Navigation/sprites/skull.png"
-              alt="Logo EvilJV"
-              className="w-8 h-8 sm:w-9 sm:h-9 pixelated drop-shadow-[0_0_10px_rgba(239,68,68,0.8)] group-hover:scale-110 transition-transform"
-            />
-            <span className="font-redden text-xl sm:text-2xl text-red-500 tracking-wider group-hover:text-red-400 drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]">
+            <span className="font-redden text-xl sm:text-2xl text-amber-200 tracking-wider hover:text-amber-100 drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]">
               EVIL JV
             </span>
           </Link>
@@ -134,14 +129,14 @@ function EvilLayout() {
           <nav className="flex items-center gap-2 sm:gap-3 flex-wrap">
             <Link
               to="/evil"
-              className={`pixel-btn ${location.pathname === "/evil" ? "active" : ""}`}
+              className={`pixel-btn-rpg ${location.pathname === "/evil" ? "active" : ""}`}
             >
               <span>Accueil</span>
             </Link>
 
             <Link
               to="/evil/jeux"
-              className={`pixel-btn ${location.pathname.startsWith("/evil/jeux") ? "active" : ""}`}
+              className={`pixel-btn-rpg ${location.pathname.startsWith("/evil/jeux") ? "active" : ""}`}
             >
               <img
                 src="/assets/ui/Barre-de-Navigation/sprites/gamepad-32.png"
@@ -153,7 +148,7 @@ function EvilLayout() {
 
             {/* Solde de Coins dynamique */}
             <div
-              className="pixel-pill"
+              className="pixel-pill-rpg"
               title="Pièces démoniaques récoltées"
             >
               <img
@@ -162,14 +157,14 @@ function EvilLayout() {
                 className="w-5 h-5 pixelated animate-pulse"
               />
               <span className="font-bold text-amber-200">{coins}</span>
-              <span className="hidden md:inline text-xs text-amber-500 uppercase tracking-wider">
+              <span className="hidden md:inline text-xs text-amber-300/90 uppercase tracking-wider">
                 Coins
               </span>
             </div>
 
             {/* Multijoueur */}
             <span
-              className="pixel-btn opacity-60 cursor-not-allowed text-gray-400 hidden sm:inline-flex"
+              className="pixel-btn-rpg opacity-55 cursor-not-allowed text-slate-300 hidden sm:inline-flex"
               title="Salon Multijoueur (Bientôt disponible)"
             >
               <img
@@ -184,13 +179,13 @@ function EvilLayout() {
             {role === "admin" && (
               <Link
                 to="/evil/admin"
-                className={`pixel-btn pixel-btn-red ${location.pathname === "/evil/admin" ? "active" : ""}`}
+                className={`pixel-btn-rpg pixel-btn-rpg-crimson ${location.pathname === "/evil/admin" ? "active" : ""}`}
                 title="Panneau de modération et statistiques"
               >
                 <img
                   src="/assets/ui/Barre-de-Navigation/sprites/shield-32.png"
                   alt="Bouclier"
-                  className="w-5 h-5 pixelated drop-shadow-[0_0_6px_rgba(239,68,68,0.9)]"
+                  className="w-5 h-5 pixelated drop-shadow-[0_0_6px_rgba(244,63,94,0.85)]"
                 />
                 <span>Modération</span>
               </Link>
@@ -211,7 +206,7 @@ function EvilLayout() {
           {/* Bouton Paramètres / Options */}
           <Link
             to="/evil/parametres"
-            className={`pixel-btn ${location.pathname === "/evil/parametres" ? "active" : ""}`}
+            className={`pixel-btn-rpg ${location.pathname === "/evil/parametres" ? "active" : ""}`}
             title="Paramètres & Profil"
           >
             <img
@@ -227,7 +222,7 @@ function EvilLayout() {
             <button
               type="button"
               onClick={handleLogout}
-              className="pixel-btn text-gray-300 hover:text-red-300"
+              className="pixel-btn-rpg text-slate-200 hover:text-rose-200"
               title="Se déconnecter"
             >
               <span>Quitter</span>
@@ -235,7 +230,7 @@ function EvilLayout() {
           ) : (
             <Link
               to="/connexionMCJV"
-              className="pixel-btn pixel-btn-red"
+              className="pixel-btn-rpg-gold"
             >
               <span>Connexion</span>
             </Link>
@@ -259,8 +254,8 @@ function EvilLayout() {
       </div>
 
       {/* Footer fixe visible sur toutes les pages */}
-      <footer className={`${location.pathname === "/casino" ? "casino-intro-footer" : ""} bg-gray-950 text-center p-3 text-xs text-gray-500 border-t border-gray-900 shrink-0 font-mono`}>
-        Projet étudiant SAE - Evil MesCoursJV
+      <footer className={`${location.pathname === "/casino" ? "casino-intro-footer" : ""} footer-rpg text-center p-3 text-xs text-amber-100/80 shrink-0 font-vcr tracking-wide`}>
+        Projet étudiant SAE — Evil MesCoursJV
       </footer>
     </div>
   );

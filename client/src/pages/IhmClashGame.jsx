@@ -592,8 +592,12 @@ export default function IhmClashGame() {
         {gameState === "briefing" && (
           <div className="space-y-6 animate-fade-in max-w-3xl mx-auto pt-2">
             <div className="pixel-panel p-6 space-y-5 border-2 border-amber-600/80 shadow-lg">
-              <div className="text-center space-y-1 border-b border-gray-800 pb-4">
-                <span className="text-3xl">👁️</span>
+              <div className="text-center space-y-2 border-b border-gray-800 pb-4">
+                <img
+                  src="/assets/ui/games/icon_oeil_critique.png"
+                  alt="Logo L'Œil Critique"
+                  className="w-16 h-16 mx-auto object-contain pixelated drop-shadow-[0_4px_10px_rgba(0,0,0,0.85)]"
+                />
                 <h1 className="text-xl sm:text-2xl font-bold text-amber-400 uppercase tracking-wider font-sans">
                   L'OEIL CRITIQUE
                 </h1>

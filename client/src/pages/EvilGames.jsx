@@ -175,7 +175,7 @@ function EvilGames() {
       {/* BUT 1 */}
       <section className="pixel-rpg-panel p-5 space-y-4">
         <h2 className="font-alagard text-2xl sm:text-3xl text-amber-200 tracking-wide">
-          BUT 1 : Ressources jouables
+          BUT 1
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {jeuxBUT1.map((cours) => (
@@ -192,7 +192,7 @@ function EvilGames() {
       <section className="pixel-rpg-panel p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-alagard text-2xl sm:text-3xl text-amber-200 tracking-wide">
-            BUT 2 : Ressources jouables
+            BUT 2
           </h2>
           <span className="font-vcr text-xs px-2.5 py-1 bg-amber-900/75 text-amber-200 border border-amber-400 font-bold">
             🔓 Déverrouillé (Dev)
@@ -213,7 +213,7 @@ function EvilGames() {
       <section className="pixel-rpg-panel p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-alagard text-2xl sm:text-3xl text-amber-200 tracking-wide">
-            BUT 3 : Ressources jouables
+            BUT 3
           </h2>
           <span className="font-vcr text-xs px-2.5 py-1 bg-emerald-900/75 text-emerald-200 border border-emerald-400 font-bold">
             🔓 Déverrouillé (Dev)
