@@ -1,6 +1,7 @@
 // client/src/game/ihm/components/IhmCardViewer.jsx
 
 import { CARD_RENDERERS } from "./IhmCardScenes.jsx";
+import IhmXRayBadge from "./IhmXRayBadge.jsx";
 
 const CARD_BASE_CLASS =
   "relative flex flex-col h-full bg-slate-900 border-2 rounded-lg transition-all shadow-lg overflow-hidden";
@@ -80,14 +81,17 @@ function CardHeader({ optionLabel, targetViewport, showResult, isCorrect }) {
 export default function IhmCardViewer({
   variant,
   optionLabel,
+  shortcutLabel = null,
   onSelect,
   isSelected,
   showResult,
   isCorrect,
+  showXRay = true,
   targetViewport = "desktop",
 }) {
   const { type, data = {} } = variant;
   const CardBody = CARD_RENDERERS[type] ?? EmptyCard;
+  const isXRayActive = showResult && showXRay;
 
   return (
     <div className={`${CARD_BASE_CLASS} ${cardBorderClass(isSelected, isCorrect)}`}>
@@ -103,11 +107,28 @@ export default function IhmCardViewer({
       />
 
       {/* Contenu Web Réaliste (Tolérant, dynamique et avec contrastes visuels frappants) */}
-      <div className="p-3 sm:p-4 bg-slate-950 text-slate-100 min-h-[260px] flex-1 flex flex-col justify-center items-center overflow-hidden font-sans">
-        <div className={`w-full ${VIEWPORT_CLASSES[targetViewport] ?? "w-full"}`}>
+      <div
+        className={`relative p-3 sm:p-4 bg-slate-950 text-slate-100 min-h-[260px] flex-1 flex flex-col justify-center items-center overflow-hidden font-sans ${
+          isXRayActive ? "ring-2 ring-inset ring-cyan-500/40" : ""
+        }`}
+      >
+        <div
+          className={`w-full ${VIEWPORT_CLASSES[targetViewport] ?? "w-full"} ${
+            isXRayActive ? "outline-1 outline-dashed outline-cyan-400/50 rounded" : ""
+          }`}
+        >
           <CardBody data={data} targetViewport={targetViewport} />
         </div>
       </div>
+
+      {/* Diagnostic Rayon X affiché uniquement après le vote */}
+      {isXRayActive && (
+        <IhmXRayBadge
+          variant={variant}
+          isCorrect={isCorrect}
+          targetViewport={targetViewport}
+        />
+      )}
 
       {/* Bouton de vote au bas de la carte (Calé en bas pour alignement parfait) */}
       <div className="mt-auto p-3 bg-slate-900/90 border-t border-slate-800 flex justify-center">
@@ -121,7 +142,16 @@ export default function IhmCardViewer({
               : "pixel-btn hover:brightness-110 !font-sans"
           }`}
         >
-          {isSelected ? `✓ CHOIX ${optionLabel} SÉLECTIONNÉ` : `CHOISIR L'INTERFACE ${optionLabel}`}
+          {isSelected ? (
+            `✓ CHOIX ${optionLabel} SÉLECTIONNÉ`
+          ) : (
+            <span className="inline-flex items-center justify-center gap-2">
+              <span>CHOISIR L'INTERFACE {optionLabel}</span>
+              <kbd className="px-1.5 py-0.5 text-[11px] rounded bg-black/35 border border-white/25 font-mono">
+                {shortcutLabel || optionLabel}
+              </kbd>
+            </span>
+          )}
         </button>
       </div>
     </div>

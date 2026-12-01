@@ -67,3 +67,27 @@ class UserStat(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "stat_key", name="user_stats_user_id_stat_key_key"),
     )
+
+
+class UserGameProgress(Base):
+    __tablename__ = "user_game_progress"
+
+    progress_id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    user_id = Column(
+        Integer,
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    game_key = Column(String(50), nullable=False)
+    data_json = Column(Text, nullable=False)
+    updated_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "game_key", name="unique_user_game_progress"),
+    )

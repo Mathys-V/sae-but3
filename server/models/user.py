@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, func
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import relationship
 
 from database import Base
@@ -44,6 +44,7 @@ class UserSetting(Base):
     )
     control_scheme = Column(String(20), nullable=False, default="arrows", server_default="arrows")
     colorblind_flag = Column(Boolean, nullable=False, default=False, server_default="false")
+    keybindings_json = Column(Text, nullable=True)
     updated_at = Column(
         DateTime(timezone=True),
         server_default=func.now(),

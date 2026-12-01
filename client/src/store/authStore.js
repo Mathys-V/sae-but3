@@ -15,6 +15,22 @@ function loadStoredAuth() {
 
 const DEFAULT_UNLOCKED = ['Icon1', 'Icon2', 'Icon3', 'Icon4', 'Icon5', 'Icon6'];
 
+function notifyAccountChanged(detail) {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('evil-account-changed', { detail }));
+  }
+}
+
+function generateGuestSessionId() {
+  try {
+    const buf = new Uint32Array(2);
+    crypto.getRandomValues(buf);
+    return `g_${buf[0].toString(36)}_${buf[1].toString(36)}`;
+  } catch {
+    return `g_${Date.now().toString(36)}`;
+  }
+}
+
 const initial = loadStoredAuth() || {
   user: null,
   token: null,
@@ -22,6 +38,7 @@ const initial = loadStoredAuth() || {
   userId: null,
   email: null,
   isGuest: false,
+  guestSessionId: null,
   avatar: 'Icon1',
   unlockedAvatars: DEFAULT_UNLOCKED,
 };
@@ -33,6 +50,7 @@ export const useAuthStore = create((set) => ({
   userId: initial.userId,
   email: initial.email,
   isGuest: Boolean(initial.isGuest),
+  guestSessionId: initial.isGuest ? (initial.guestSessionId || generateGuestSessionId()) : null,
   avatar: initial.avatar || (initial.role === 'admin' ? 'Icon48' : 'Icon1'),
   unlockedAvatars: initial.unlockedAvatars || DEFAULT_UNLOCKED,
 
@@ -77,6 +95,7 @@ export const useAuthStore = create((set) => ({
         userId: arg1.user_id || arg1.userId || null,
         email: arg1.email || null,
         isGuest: false,
+        guestSessionId: null,
         avatar: arg1.avatar || (role === 'admin' ? 'Icon48' : 'Icon1'),
         unlockedAvatars: arg1.unlockedAvatars || DEFAULT_UNLOCKED,
       };
@@ -89,6 +108,7 @@ export const useAuthStore = create((set) => ({
         userId: maybeUserId || null,
         email: maybeEmail || null,
         isGuest: false,
+        guestSessionId: null,
         avatar: role === 'admin' ? 'Icon48' : 'Icon1',
         unlockedAvatars: DEFAULT_UNLOCKED,
       };
@@ -101,9 +121,10 @@ export const useAuthStore = create((set) => ({
     }
 
     set(newState);
+    notifyAccountChanged({ userId: newState.userId, isGuest: false, guestSessionId: null });
   },
 
-  // Connexion en tant qu'invité (sans compte en base)
+  // Connexion en tant qu'invité (sans compte en base, session entièrement isolée)
   loginAsGuest: (customPseudo = null) => {
     let guestId;
     try {
@@ -114,6 +135,7 @@ export const useAuthStore = create((set) => ({
       guestId = 1000 + (Date.now() % 9000);
     }
     const guestPseudo = customPseudo?.trim() || `Invité_${guestId}`;
+    const guestSessionId = generateGuestSessionId();
     const newState = {
       user: guestPseudo,
       token: null,
@@ -121,6 +143,7 @@ export const useAuthStore = create((set) => ({
       userId: null,
       email: null,
       isGuest: true,
+      guestSessionId,
       avatar: 'Icon1',
       unlockedAvatars: DEFAULT_UNLOCKED,
     };
@@ -132,6 +155,7 @@ export const useAuthStore = create((set) => ({
     }
 
     set(newState);
+    notifyAccountChanged({ userId: null, isGuest: true, guestSessionId });
   },
 
   // Déconnexion
@@ -149,8 +173,10 @@ export const useAuthStore = create((set) => ({
       userId: null,
       email: null,
       isGuest: false,
+      guestSessionId: null,
       avatar: 'Icon1',
       unlockedAvatars: DEFAULT_UNLOCKED,
     });
+    notifyAccountChanged({ userId: null, isGuest: false, guestSessionId: null });
   },
 }));

@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -6,7 +7,14 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from models.user import User, UserSetting
-from schemas.user import TokenResponse, UserLogin, UserRegister, UserResponse
+from schemas.user import (
+    TokenResponse,
+    UserLogin,
+    UserRegister,
+    UserResponse,
+    UserSettingsResponse,
+    UserSettingsUpdate,
+)
 from security import (
     create_access_token,
     get_current_user,
@@ -142,4 +150,77 @@ def get_me(current_user: User = Depends(get_current_user)):
         created_at=current_user.created_at,
         last_login=current_user.last_login,
         message="Utilisateur authentifié",
+    )
+
+
+def _get_or_create_settings(db: Session, user_id: int) -> UserSetting:
+    settings_row = db.query(UserSetting).filter(UserSetting.user_id == user_id).first()
+    if settings_row is None:
+        settings_row = UserSetting(
+            user_id=user_id,
+            control_scheme="custom",
+            colorblind_flag=False,
+        )
+        db.add(settings_row)
+        db.commit()
+        db.refresh(settings_row)
+    return settings_row
+
+
+@router.get("/settings", response_model=UserSettingsResponse)
+def get_user_settings(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Récupère les préférences (et touches clavier) enregistrées pour l'utilisateur."""
+    settings_row = _get_or_create_settings(db, current_user.user_id)
+    parsed_keys = None
+    if settings_row.keybindings_json:
+        try:
+            parsed_keys = json.loads(settings_row.keybindings_json)
+        except json.JSONDecodeError:
+            parsed_keys = None
+    return UserSettingsResponse(
+        control_scheme=settings_row.control_scheme or "custom",
+        colorblind_flag=bool(settings_row.colorblind_flag),
+        keybindings=parsed_keys,
+    )
+
+
+@router.put("/settings", response_model=UserSettingsResponse)
+def update_user_settings(
+    payload: UserSettingsUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Enregistre durablement les touches clavier et préférences de l'utilisateur."""
+    settings_row = _get_or_create_settings(db, current_user.user_id)
+
+    if payload.control_scheme is not None:
+        settings_row.control_scheme = payload.control_scheme
+    if payload.colorblind_flag is not None:
+        settings_row.colorblind_flag = payload.colorblind_flag
+    if payload.keybindings is not None:
+        serialized = json.dumps(payload.keybindings, ensure_ascii=False)
+        if len(serialized) > 16000:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Configuration des touches trop volumineuse.",
+            )
+        settings_row.keybindings_json = serialized
+
+    db.commit()
+    db.refresh(settings_row)
+
+    parsed_keys = None
+    if settings_row.keybindings_json:
+        try:
+            parsed_keys = json.loads(settings_row.keybindings_json)
+        except json.JSONDecodeError:
+            parsed_keys = None
+
+    return UserSettingsResponse(
+        control_scheme=settings_row.control_scheme or "custom",
+        colorblind_flag=bool(settings_row.colorblind_flag),
+        keybindings=parsed_keys,
     )

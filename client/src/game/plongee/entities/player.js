@@ -1,6 +1,18 @@
 import { stats, triggerNotification } from "./stats.js";
 import { broadcastLocalAction, broadcastBarrelSync } from "../core/multiplayer.js";
 import { clearActiveRun, saveProgression } from "../core/statsStorage.js";
+import { spawnFloatingText, triggerScreenShake } from "../core/effects.js";
+import { playDiveSfx } from "../core/audio.js";
+import {
+  applyEnemyImpactFeedback,
+  rollHarpoonDamage,
+  spawnHarpoonSlashFX,
+} from "../core/combatJuice.js";
+import {
+  actionUsesMouse,
+  getActionKaplayKeys,
+  useKeybindingsStore,
+} from "../../../store/keybindingsStore.js";
 
 /**
  * Instancie et configure l'entité du joueur (plongeur) avec son modèle physique,
@@ -40,6 +52,106 @@ export function setupPlayer(k, startX, startY) {
   let isDying = false;
   let currentAnim = initialIsUnderwater ? "idle" : "idle-boat";
 
+  // Dash sous-marin (cooldown strict de 10 secondes)
+  const DASH_COOLDOWN = 10;
+  const DASH_DURATION = 0.22;
+  const DASH_SPEED_MULT = 2.6;
+  let dashTimer = 0;
+  let dashCooldown = 0;
+  let dashDir = k.vec2(1, 0);
+  stats.dashCooldownRemaining = 0;
+
+  const spawnDashBubble = (pos) => {
+    const bubble = k.add([
+      k.circle(k.rand(3, 6)),
+      k.pos(pos.add(k.rand(-8, 8), k.rand(-8, 8))),
+      k.color(165, 243, 252),
+      k.opacity(0.85),
+      k.z(35),
+    ]);
+    bubble.onUpdate(() => {
+      bubble.pos.y -= 35 * k.dt();
+      bubble.opacity -= 2.4 * k.dt();
+      if (bubble.opacity <= 0) k.destroy(bubble);
+    });
+  };
+
+  // Cache réactif des touches Kaplay (évite les allocations répétées à 60 FPS)
+  const buildCachedKeys = (b) => ({
+    moveLeft: getActionKaplayKeys(b, "general", "moveLeft"),
+    moveRight: getActionKaplayKeys(b, "general", "moveRight"),
+    moveUp: getActionKaplayKeys(b, "general", "moveUp"),
+    moveDown: getActionKaplayKeys(b, "general", "moveDown"),
+    attack: getActionKaplayKeys(b, "plongee", "attack"),
+    dash: getActionKaplayKeys(b, "plongee", "dash"),
+    interact: getActionKaplayKeys(b, "plongee", "interact"),
+    attackMouseLeft: actionUsesMouse(b, "plongee", "attack", "MouseLeft"),
+    attackMouseRight: actionUsesMouse(b, "plongee", "attack", "MouseRight"),
+  });
+
+  let cachedKeys = buildCachedKeys(useKeybindingsStore.getState().bindings);
+  const unsubscribeKeys = useKeybindingsStore.subscribe((state) => {
+    cachedKeys = buildCachedKeys(state.bindings);
+  });
+
+  // Coordonnée X réelle de la souris dans l'espace canvas (0..1024), même si le canvas est redimensionné en CSS
+  let lastCanvasMouseX = null;
+  const updateCanvasMouseX = (e) => {
+    const rect = k.canvas?.getBoundingClientRect?.();
+    if (!rect || rect.width <= 0) return;
+    lastCanvasMouseX = ((e.clientX - rect.left) / rect.width) * k.width();
+  };
+  k.canvas?.addEventListener("pointermove", updateCanvasMouseX, { passive: true });
+  k.canvas?.addEventListener("pointerdown", updateCanvasMouseX, { passive: true });
+
+  player.onDestroy(() => {
+    unsubscribeKeys();
+    k.canvas?.removeEventListener("pointermove", updateCanvasMouseX);
+    k.canvas?.removeEventListener("pointerdown", updateCanvasMouseX);
+  });
+
+  const isActionHeld = (actionName) => {
+    return cachedKeys[actionName].some((key) => k.isKeyDown(key));
+  };
+
+  const getCurrentInputVector = () => {
+    let dx = 0;
+    let dy = 0;
+    if (isActionHeld("moveLeft")) dx -= 1;
+    if (isActionHeld("moveRight")) dx += 1;
+    if (isActionHeld("moveUp")) dy -= 1;
+    if (isActionHeld("moveDown")) dy += 1;
+    if (dx === 0 && dy === 0) return k.vec2(facingLeft ? -1 : 1, 0);
+    return k.vec2(dx, dy).unit();
+  };
+
+  const triggerDash = () => {
+    if (isDying || dashCooldown > 0 || player.pos.y <= WATER_LEVEL) return;
+    const maxDashCd = stats.dashCooldownMax || DASH_COOLDOWN;
+    dashDir = getCurrentInputVector();
+    dashTimer = DASH_DURATION;
+    dashCooldown = maxDashCd;
+    stats.dashCooldownRemaining = maxDashCd;
+    isInvincible = true;
+    invulnerableTimer = Math.max(invulnerableTimer, DASH_DURATION + 0.05);
+
+    playDiveSfx(k, "sfx-dash", 0.7);
+    for (let i = 0; i < 6; i++) spawnDashBubble(player.pos);
+  };
+
+  const updateDash = (dt) => {
+    if (dashCooldown > 0) {
+      dashCooldown = Math.max(0, dashCooldown - dt);
+      stats.dashCooldownRemaining = dashCooldown;
+    }
+    if (dashTimer > 0) {
+      dashTimer = Math.max(0, dashTimer - dt);
+      const speed = (stats.speed || 250) * DASH_SPEED_MULT;
+      player.move(dashDir.scale(speed));
+      if (Math.random() < 0.55) spawnDashBubble(player.pos);
+    }
+  };
+
   const setFacing = (left) => {
     facingLeft = left;
     player.flipX = left;
@@ -47,16 +159,10 @@ export function setupPlayer(k, startX, startY) {
 
   const isMoving = () => {
     return (
-      k.isKeyDown("left") ||
-      k.isKeyDown("right") ||
-      k.isKeyDown("up") ||
-      k.isKeyDown("down") ||
-      k.isKeyDown("q") ||
-      k.isKeyDown("d") ||
-      k.isKeyDown("z") ||
-      k.isKeyDown("s") ||
-      k.isKeyDown("a") ||
-      k.isKeyDown("w")
+      isActionHeld("moveLeft") ||
+      isActionHeld("moveRight") ||
+      isActionHeld("moveUp") ||
+      isActionHeld("moveDown")
     );
   };
 
@@ -106,14 +212,11 @@ export function setupPlayer(k, startX, startY) {
     // Déclenchement d'1 seconde d'invulnérabilité pour éviter d'être enchaîné
     isInvincible = true;
     invulnerableTimer = 1.0;
+    stats.huntCombo = 0;
 
     stats.hp = Math.max(0, stats.hp - amount);
     k.shake(amount > 20 ? 8 : 4);
-    try {
-      k.play("sfx-hurt", { volume: 0.8 });
-    } catch {
-      /* Audio error ignored */
-    }
+    playDiveSfx(k, "sfx-hurt", 0.8);
 
     player.color = k.rgb(255, 80, 80);
     broadcastLocalAction("hurt", { hp: stats.hp, amount });
@@ -132,11 +235,7 @@ export function setupPlayer(k, startX, startY) {
     isInvincible = true;
     invulnerableTimer = 0;
 
-    try {
-      k.play("sfx-death", { volume: 0.9 });
-    } catch {
-      /* Audio error ignored */
-    }
+    playDiveSfx(k, "sfx-death", 0.9);
 
     // Réinitialisation survie et perte du butin personnel
     stats.hp = stats.maxHp;
@@ -163,7 +262,7 @@ export function setupPlayer(k, startX, startY) {
     facingLeft = false;
 
     // Notification HUD centrale
-    triggerNotification("( X ) Vous avez sombre ! Sac perdu...", [248, 113, 113], 3.5);
+    triggerNotification("Vous avez sombré ! Sac perdu...", [248, 113, 113], 3.5);
 
     // Régénération complète du Boss Requin en cas de mort du joueur (anti-suicide exploit)
     if (!stats.bossDefeated) {
@@ -210,6 +309,7 @@ export function setupPlayer(k, startX, startY) {
     }
   };
 
+  let needsAirRefillChime = false;
   const updateEnvironmentAndVitals = (dt) => {
     if (player.pos.y > WATER_LEVEL) {
       player.gravityScale = 0;
@@ -218,6 +318,9 @@ export function setupPlayer(k, startX, startY) {
         player.vel.y *= 0.9;
       }
       stats.o2 = Math.max(0, stats.o2 - dt);
+      if (stats.o2 < stats.maxO2 - 6) {
+        needsAirRefillChime = true;
+      }
       if (stats.o2 <= 0) {
         player.takeDamage(12 * dt, true);
       }
@@ -225,6 +328,11 @@ export function setupPlayer(k, startX, startY) {
       player.gravityScale = 1;
       stats.o2 = Math.min(stats.maxO2, stats.o2 + dt * 25);
       stats.hp = Math.min(stats.maxHp, stats.hp + dt * 8);
+      if (needsAirRefillChime && stats.o2 >= stats.maxO2 - 0.1) {
+        needsAirRefillChime = false;
+        playDiveSfx(k, "sfx-air-bubble", 0.55);
+        spawnFloatingText(k, player.pos.add(0, -28), "AIR 100%", [103, 232, 249]);
+      }
     }
   };
 
@@ -248,12 +356,27 @@ export function setupPlayer(k, startX, startY) {
     return null;
   };
 
-  // GESTION DE LA PHYSIQUE, DE LA SURVIE ET DES INTERACTIONS SUR LE BATEAU
+  // GESTION DE LA PHYSIQUE, DES DÉPLACEMENTS DYNAMIQUES, DE LA SURVIE ET DES INTERACTIONS
   k.onUpdate(() => {
     if (isDying) return;
     const dt = k.dt();
 
     updateInvulnerability(dt);
+    updateDash(dt);
+
+    // Déplacements lus dynamiquement depuis le cache keybindingsStore (2 colonnes configurables)
+    if (isActionHeld("moveLeft")) handleMovement(-stats.speed, 0);
+    if (isActionHeld("moveRight")) handleMovement(stats.speed, 0);
+    if (isActionHeld("moveDown")) handleMovement(0, stats.speed);
+    if (isActionHeld("moveUp")) {
+      handleMovement(0, -stats.speed);
+      if (player.pos.y > WATER_LEVEL && player.pos.y < WATER_LEVEL + 40) {
+        player.jump(650);
+      }
+      if (player.isGrounded()) {
+        player.jump(500);
+      }
+    }
 
     const isOnBoat = player.pos.y <= WATER_LEVEL + 40 && Math.abs(player.pos.x) < 250;
     stats.isPlayerOnBoat = isOnBoat;
@@ -282,11 +405,42 @@ export function setupPlayer(k, startX, startY) {
     updateMovementAnimation();
   };
 
+  const handleIndestructibleHit = (target) => {
+    if (!target?.exists?.()) return;
+    const now = k.time();
+    if (now - (target.lastIndestructibleAt ?? -10) < 0.6) return;
+    target.lastIndestructibleAt = now;
+    playDiveSfx(k, "sfx-crate-hit", 0.42);
+    spawnFloatingText(k, target.pos, "INDESTRUCTIBLE", [203, 213, 225]);
+    const spark = k.add([
+      k.circle(6),
+      k.pos(target.pos.add(k.rand(-10, 10), k.rand(-10, 10))),
+      k.anchor("center"),
+      k.color(226, 232, 240),
+      k.opacity(0.9),
+      k.z(62),
+    ]);
+    spark.onUpdate(() => {
+      spark.opacity -= 5.5 * k.dt();
+      if (spark.opacity <= 0) k.destroy(spark);
+    });
+  };
+
   // Fonctions d'assistance pour le combat de mêlée (réduction de la complexité cognitive Sonar S3776)
-  const applyDamageToTarget = (target) => {
+  const applyDamageToTarget = (target, attackDir) => {
+    const baseDmg = stats.damage || 15;
+    if (typeof target.hitByHarpoon === "function") {
+      target.hitByHarpoon(baseDmg);
+      return;
+    }
+    if (target.is("indestructible")) {
+      handleIndestructibleHit(target);
+      return;
+    }
     if (!target.hurt) return;
     if (target.is("enemy")) {
-      target.hurt(stats.damage || 15);
+      const { dmg, isCrit } = rollHarpoonDamage(baseDmg);
+      applyEnemyImpactFeedback(k, target, attackDir, dmg, isCrit);
     } else if (target.is("npc")) {
       target.hurt(0);
     }
@@ -294,11 +448,7 @@ export function setupPlayer(k, startX, startY) {
 
   const destroyEnemyProjectile = (proj) => {
     if (proj?.exists()) {
-      try {
-        k.play("sfx-hit", { volume: 0.75 });
-      } catch {
-        /* Audio error ignored */
-      }
+      playDiveSfx(k, "sfx-hit", 0.75);
       k.destroy(proj);
     }
   };
@@ -313,20 +463,20 @@ export function setupPlayer(k, startX, startY) {
     }
   };
 
-  // ÉTAPE 1 : COMBAT DE MÊLÉE (COUP DE HARPON / ESTOC)
-  const attack = () => {
-    if (isAttacking || isDying) return;
+  // ÉTAPE 1 : COMBAT DE MÊLÉE (COUP DE HARPON / ESTOC — SOURIS OU 100 % CLAVIER)
+  const attack = ({ aimWithMouse = false } = {}) => {
+    if (isAttacking || isDying || stats.isUserPaused) return;
     isAttacking = true;
 
-    try {
-      k.play("sfx-attack", { volume: 0.65 });
-    } catch {
-      /* Audio error ignored */
-    }
+    playDiveSfx(k, "sfx-attack", 0.65);
 
-    const mousePos = k.toWorld ? k.toWorld(k.mousePos()) : k.mousePos();
-    if (mousePos.x !== player.pos.x) {
-      setFacing(mousePos.x < player.pos.x);
+    if (aimWithMouse) {
+      const playerScreenX = k.toScreen ? k.toScreen(player.pos).x : k.width() / 2;
+      const targetScreenX =
+        lastCanvasMouseX !== null ? lastCanvasMouseX : (k.mousePos?.()?.x ?? playerScreenX);
+      if (Math.abs(targetScreenX - playerScreenX) > 0.5) {
+        setFacing(targetScreenX < playerScreenX);
+      }
     }
 
     const isUnderwater = player.pos.y > WATER_LEVEL;
@@ -341,11 +491,13 @@ export function setupPlayer(k, startX, startY) {
     player.flipX = facingLeft;
 
     const attackDir = facingLeft ? -1 : 1;
-    const hitCenter = k.vec2(player.pos.x + attackDir * 35, player.pos.y);
+    spawnHarpoonSlashFX(k, player.pos, attackDir);
+
+    const hitCenter = k.vec2(player.pos.x + attackDir * 36, player.pos.y);
     const hitTargets = new Set();
 
     const harpoonHitbox = k.add([
-      k.rect(36, 18),
+      k.rect(46, 28),
       k.pos(hitCenter),
       k.anchor("center"),
       k.area(),
@@ -356,19 +508,25 @@ export function setupPlayer(k, startX, startY) {
     const hitTarget = (target) => {
       if (!target || hitTargets.has(target)) return;
       hitTargets.add(target);
-      try {
-        k.play("sfx-hit", { volume: 0.75 });
-      } catch {
-        /* Audio error ignored */
+      if (!target.is("indestructible")) {
+        playDiveSfx(k, "sfx-hit", 0.78);
       }
-      applyDamageToTarget(target);
+      applyDamageToTarget(target, attackDir);
     };
 
     harpoonHitbox.onCollide("enemy", hitTarget);
     harpoonHitbox.onCollide("npc", hitTarget);
+    harpoonHitbox.onCollide("breakable", hitTarget);
+    harpoonHitbox.onCollide("treasure-chest", hitTarget);
+    harpoonHitbox.onCollide("indestructible", hitTarget);
     harpoonHitbox.onCollide("enemy-projectile", destroyEnemyProjectile);
 
-    hitNearbyTargets(["enemy", "npc"], hitCenter, 35, hitTarget);
+    hitNearbyTargets(
+      ["enemy", "npc", "breakable", "treasure-chest", "indestructible"],
+      hitCenter,
+      38,
+      hitTarget,
+    );
 
     k.wait(0.2, () => {
       if (harpoonHitbox.exists()) {
@@ -395,12 +553,23 @@ export function setupPlayer(k, startX, startY) {
     }
   });
 
-  k.onMousePress("left", attack);
+  k.onMousePress("left", () => {
+    if (stats.isUserPaused) return;
+    if (cachedKeys.attackMouseLeft) {
+      attack({ aimWithMouse: true });
+    }
+  });
+  k.onMousePress("right", () => {
+    if (stats.isUserPaused) return;
+    if (cachedKeys.attackMouseRight) {
+      attack({ aimWithMouse: true });
+    }
+  });
 
   const depositBagIntoBarrel = (barrel) => {
     const personalItems = stats.inventory || [];
     if (personalItems.length === 0) {
-      triggerNotification("( ! ) Sac vide : plongez pour recolter du butin !", [251, 191, 36], 3.0);
+      triggerNotification("Sac vide : plonge pour récolter !", [251, 191, 36], 2.8);
       return;
     }
 
@@ -423,19 +592,14 @@ export function setupPlayer(k, startX, startY) {
       barrel.use(k.scale(2.8));
     }
 
-    try {
-      k.play("sfx-deposit", { volume: 0.8 });
-    } catch {
-      /* Audio error ignored */
-    }
+    playDiveSfx(k, "sfx-deposit", 0.8);
 
-    triggerNotification(`( + ) ${count} butin(s) depose(s) dans le Tonneau !`, [56, 189, 248], 3.0);
+    triggerNotification(`+${count} butin(s) déposé(s) au Tonneau !`, [56, 189, 248], 2.8);
     window.dispatchEvent(new CustomEvent("plongee-inventory-updated"));
     broadcastBarrelSync(stats.barrelInventory);
   };
 
-  // ÉTAPE 3 : INTERACTION AU TONNEAU ET AU MARCHAND (TOUCHE E)
-  k.onKeyPress("e", () => {
+  const triggerBoatInteraction = () => {
     if (!stats.isPlayerOnBoat) return;
 
     if (stats.currentInteraction === "barrel") {
@@ -445,6 +609,20 @@ export function setupPlayer(k, startX, startY) {
     } else if (stats.currentInteraction === "fisherman") {
       window.dispatchEvent(new CustomEvent("plongee-open-shop"));
     }
+  };
+
+  // ÉCOUTEUR CLAVIER DYNAMIQUE (Attaque sans souris, Dash, Interaction — 2 colonnes configurables)
+  k.onKeyPress((key) => {
+    if (stats.isUserPaused) return;
+    if (cachedKeys.attack.includes(key)) {
+      attack({ aimWithMouse: false });
+    }
+    if (cachedKeys.dash.includes(key)) {
+      triggerDash();
+    }
+    if (cachedKeys.interact.includes(key)) {
+      triggerBoatInteraction();
+    }
   });
 
   // COLLISIONS : Dégâts au contact des ennemis (premier contact & contact continu)
@@ -452,6 +630,8 @@ export function setupPlayer(k, startX, startY) {
     if (!enemy?.exists() || isInvincible || isDying) return;
     const enemyDmg = enemy.damage || 15;
     player.takeDamage(enemyDmg);
+    spawnFloatingText(k, player.pos, `-${enemyDmg}`, [248, 113, 113]);
+    triggerScreenShake(k, enemy.is?.("boss") ? 7 : 4);
 
     if (enemy.pos && player.pos) {
       let pushDir = player.pos.sub(enemy.pos);
@@ -466,11 +646,13 @@ export function setupPlayer(k, startX, startY) {
     }
   };
 
-  // Détection du premier contact
+  // Détection du premier contact (ennemis + dangers environnementaux)
   player.onCollide("enemy", handleEnemyHit);
+  player.onCollide("hazard", handleEnemyHit);
 
-  // Détection du contact continu (si le mob colle au joueur après la fin de la frame d'invincibilité)
+  // Détection du contact continu
   player.onCollideUpdate("enemy", handleEnemyHit);
+  player.onCollideUpdate("hazard", handleEnemyHit);
 
   // COLLISIONS : Ramassage des loots
   player.onCollide("loot", (lootObj) => {
@@ -479,28 +661,9 @@ export function setupPlayer(k, startX, startY) {
     }
   });
 
-  // COMMANDES DE DÉPLACEMENT
-  k.onKeyDown(["left", "q", "a"], () => handleMovement(-stats.speed, 0));
-  k.onKeyDown(["right", "d"], () => handleMovement(stats.speed, 0));
-  k.onKeyDown(["down", "s"], () => handleMovement(0, stats.speed));
-
-  k.onKeyDown(["up", "z", "w"], () => {
-    handleMovement(0, -stats.speed);
-
-    if (player.pos.y > WATER_LEVEL && player.pos.y < WATER_LEVEL + 40) {
-      player.jump(650);
-    }
-    if (player.isGrounded()) {
-      player.jump(500);
-    }
+  k.onKeyRelease(() => {
+    updateMovementAnimation();
   });
-
-  k.onKeyRelease(
-    ["left", "right", "up", "down", "q", "d", "z", "s", "a", "w"],
-    () => {
-      updateMovementAnimation();
-    },
-  );
 
   return player;
 }

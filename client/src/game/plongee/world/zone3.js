@@ -8,10 +8,12 @@ import {
   spawnSireneMage,
   spawnMine,
 } from "../entities/ennemies/monsters.js";
+import { RESPAWN_DELAYS, spawnWithRespawn } from "./respawnManager.js";
 
 /**
  * Peuple la Zone 3 (7 000 m à 12 000 m - Abysses Sombres) avec les prédateurs d'élite,
  * requins géants, lanciers lourds et le Boss Requin dans son antre à 10 500 m.
+ * Les monstres standards réapparaissent hors écran après 5 min ; le Boss reste unique.
  *
  * @param {import("kaplay").KaplayCtx} k - Instance du contexte Kaplay.
  * @param {number} borderLeft - Limite X gauche d'apparition.
@@ -19,70 +21,43 @@ import {
  * @param {import("kaplay").GameObj} player - Référence du joueur cible.
  */
 export function populateZone3(k, borderLeft, borderRight, player) {
-  const ZONE3_START_Y = 7000;
-  const ZONE3_END_Y = 11200;
+  const bounds = { minX: borderLeft, maxX: borderRight, minY: 7000, maxY: 11200 };
+  const delay = RESPAWN_DELAYS.zone3;
 
-  // Créatures d'élite des abysses sombres (densité optimisée)
-  const MONSTRES_LANCE_COUNT = 8;
-  const SIRENES_MAGE_COUNT = 6;
-  const POISSONS_EXPLOSIFS_COUNT = 8;
-  const LANTERNES_COUNT = 10;
-  const MINES_LOURDES_COUNT = 8;
+  // --- LES 3 REQUINS PRÉDATEURS RARES DE LA ZONE 3 ---
+  spawnWithRespawn(k, player, {
+    bounds: { minX: borderLeft, maxX: -1500, minY: 7600, maxY: 9200 },
+    delay,
+    spawnFn: (x, y) => spawnRequinMarteau(k, x, y, player),
+  });
+  spawnWithRespawn(k, player, {
+    bounds: { minX: 1500, maxX: borderRight, minY: 8400, maxY: 9800 },
+    delay,
+    spawnFn: (x, y) => spawnRequinMarteau(k, x, y, player),
+  });
+  spawnWithRespawn(k, player, {
+    bounds: { minX: -3000, maxX: 3000, minY: 8000, maxY: 9600 },
+    delay,
+    spawnFn: (x, y) => spawnRequinTigre(k, x, y, player),
+  });
 
-  // --- LES 3 REQUINS PREDATEURS RARES DE LA ZONE 3 ---
-  // 2 Requins Marteaux et 1 Requin Tigre
-  spawnRequinMarteau(k, k.rand(borderLeft, -1500), k.rand(7600, 9200), player);
-  spawnRequinMarteau(k, k.rand(1500, borderRight), k.rand(8400, 9800), player);
-  spawnRequinTigre(k, k.rand(-3000, 3000), k.rand(8000, 9600), player);
+  const groups = [
+    { count: 8, spawnFn: (x, y) => spawnMonstreLance(k, x, y, player) },
+    { count: 6, spawnFn: (x, y) => spawnSireneMage(k, x, y, player) },
+    { count: 8, spawnFn: (x, y) => spawnPoissonExplosif(k, x, y, player) },
+    { count: 10, spawnFn: (x, y) => spawnPoissonLanterne(k, x, y, player) },
+    { count: 8, spawnFn: (x, y) => spawnMine(k, x, y, true) },
+  ];
 
-  for (let i = 0; i < MONSTRES_LANCE_COUNT; i++) {
-    spawnMonstreLance(
-      k,
-      k.rand(borderLeft, borderRight),
-      k.rand(ZONE3_START_Y, ZONE3_END_Y),
-      player,
-    );
-  }
-
-  for (let i = 0; i < SIRENES_MAGE_COUNT; i++) {
-    spawnSireneMage(
-      k,
-      k.rand(borderLeft, borderRight),
-      k.rand(ZONE3_START_Y, ZONE3_END_Y),
-      player,
-    );
-  }
-
-  for (let i = 0; i < POISSONS_EXPLOSIFS_COUNT; i++) {
-    spawnPoissonExplosif(
-      k,
-      k.rand(borderLeft, borderRight),
-      k.rand(ZONE3_START_Y, ZONE3_END_Y),
-      player,
-    );
-  }
-
-  for (let i = 0; i < LANTERNES_COUNT; i++) {
-    spawnPoissonLanterne(
-      k,
-      k.rand(borderLeft, borderRight),
-      k.rand(ZONE3_START_Y, ZONE3_END_Y),
-      player,
-    );
-  }
-
-  for (let i = 0; i < MINES_LOURDES_COUNT; i++) {
-    spawnMine(
-      k,
-      k.rand(borderLeft, borderRight),
-      k.rand(ZONE3_START_Y, ZONE3_END_Y),
-      true, // Mines géantes à haut dégât
-    );
+  for (const { count, spawnFn } of groups) {
+    for (let i = 0; i < count; i++) {
+      spawnWithRespawn(k, player, { bounds, delay, spawnFn });
+    }
   }
 
   // ==========================================
   // 🔱 LE BOSS FINAL UNIQUE : LE BOSS REQUIN 🔱
-  // Placé dans l'antre des abysses à 10 500 mètres
+  // Placé dans l'antre des abysses à 10 500 mètres (ne respawn pas)
   // ==========================================
   spawnBossRequin(k, 0, 10500, player);
 }

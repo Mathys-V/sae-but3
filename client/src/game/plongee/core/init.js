@@ -2,7 +2,9 @@ import kaplay from "kaplay";
 import { setupPlayer } from "../entities/player.js";
 import { setupOceanBoundaries } from "../world/map.js";
 import { setupUI } from "./ui.js";
+import { setupAtmosphereFX } from "./effects.js";
 import { setupSolids } from "../obstacles/solids.js";
+import { setupInteractiveObstacles } from "../obstacles/interactiveObstacles.js";
 import { populateOcean } from "../world/levelManager.js";
 import { stats } from "../entities/stats.js";
 import { setupMultiplayer } from "./multiplayer.js";
@@ -11,7 +13,9 @@ import {
   loadProgression,
   saveActiveRun,
   loadActiveRun,
+  clearActiveRun,
 } from "./statsStorage.js";
+import { createDiveMusicController, playDiveSfx } from "./audio.js";
 
 /**
  * Initialise l'instance du moteur Kaplay, charge l'ensemble des spritesheets, sons et polices,
@@ -41,25 +45,44 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
     height: 768,
     background: [25, 116, 186],
     global: false,
+    debug: false,
     font: "Silkscreen",
   });
 
   k.setGravity(1400);
-  k.debug.inspect = false; // pour le debug : montre les hitboxes et les points d'ancrage
 
   // ==========================================
   // 1. CHARGEMENT CONFIGURÉ DES ASSETS (Anti-Duplication SonarQube)
   // ==========================================
 
-  // Environnements
+  // Police pixel art embarquée localement (fonctionne même hors-ligne, zéro crash "Font not found")
+  k.loadFont("Silkscreen", "/assets/plongee/fonts/Silkscreen-Regular.ttf");
+
+  // Environnements (3 zones distinctes + transitions fluides + assets legacy de secours)
   k.loadSprite("bg-surface", "/assets/plongee/env/backgrounds/surface_ocean_jour.png");
+  k.loadSprite("surface-waterline", "/assets/plongee/env/transitions/surface_waterline.png");
+  k.loadSprite("zone1-parallax-far", "/assets/plongee/env/backgrounds/zone1_parallax_far.png");
+  k.loadSprite("zone1-parallax-mid", "/assets/plongee/env/backgrounds/zone1_parallax_mid.png");
+  k.loadSprite("bg-zone1-far-soft", "/assets/plongee/env/backgrounds/zone1_far_soft.png");
+  k.loadSprite("bg-zone1-sand", "/assets/plongee/env/backgrounds/zone1_sand.png");
+  k.loadSprite("bg-zone1-reef", "/assets/plongee/env/backgrounds/zone1_reef.png");
   k.loadSprite("bg-zone2", "/assets/plongee/env/backgrounds/background_profondeur2.png");
   k.loadSprite("midground-zone2", "/assets/plongee/env/backgrounds/midground_profondeur2.png");
-  k.loadSprite("bg-zone3", "/assets/plongee/env/backgrounds/orig_profondeur3.png");
+  k.loadSprite("bg-zone3-cave-seamless", "/assets/plongee/env/backgrounds/zone3_cave_seamless.png");
+  k.loadSprite("zone1-water-grad", "/assets/plongee/env/transitions/zone1_water_gradient.png");
+  k.loadSprite("zone1-sunrays", "/assets/plongee/env/transitions/zone1_sunrays.png");
+  k.loadSprite("zone3-abyss-grad", "/assets/plongee/env/transitions/zone3_abyss_gradient.png");
+  k.loadSprite("trans-z1-z2", "/assets/plongee/env/transitions/trans_z1_z2.png");
+  k.loadSprite("trans-z2-z3", "/assets/plongee/env/transitions/trans_z2_z3.png");
+  k.loadSprite("seabed-subsoil", "/assets/plongee/env/transitions/seabed_subsoil.png");
+  k.loadSprite("abyss-light-mask", "/assets/plongee/ui/abyss_light_mask.png");
 
-  // Sons
+  // Musiques adaptatives & Effets sonores (100 % libres de droit CC0)
   const SOUND_EFFECTS = [
+    ["bgm-zone1", "/assets/plongee/sounds/bgm_zone1_reef.ogg"],
     ["bgm-dive", "/assets/plongee/sounds/watery_cave_loop.ogg"],
+    ["bgm-zone3", "/assets/plongee/sounds/bgm_zone3_abyss.ogg"],
+    ["bgm-boss", "/assets/plongee/sounds/bgm_boss.ogg"],
     ["sfx-attack", "/assets/plongee/sounds/sfx_attack.wav"],
     ["sfx-hit", "/assets/plongee/sounds/sfx_hit.wav"],
     ["sfx-hurt", "/assets/plongee/sounds/sfx_hurt.wav"],
@@ -67,6 +90,15 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
     ["sfx-loot", "/assets/plongee/sounds/sfx_loot.wav"],
     ["sfx-deposit", "/assets/plongee/sounds/sfx_deposit.wav"],
     ["sfx-gold", "/assets/plongee/sounds/sfx_gold.wav"],
+    ["sfx-dash", "/assets/plongee/sounds/sfx_dash.wav"],
+    ["sfx-chest", "/assets/plongee/sounds/sfx_chest.wav"],
+    ["sfx-zone-change", "/assets/plongee/sounds/sfx_zone_change.wav"],
+    ["sfx-air-bubble", "/assets/plongee/sounds/sfx_air_bubble.wav"],
+    ["sfx-air-low", "/assets/plongee/sounds/sfx_air_low.wav"],
+    ["sfx-crate-hit", "/assets/plongee/sounds/sfx_crate_hit.wav"],
+    ["sfx-victory", "/assets/plongee/sounds/sfx_victory.wav"],
+    ["sfx-bestiary", "/assets/plongee/sounds/sfx_bestiary.wav"],
+    ["sfx-ui-click", "/assets/plongee/sounds/sfx_ui_click.wav"],
   ];
   for (const [name, path] of SOUND_EFFECTS) {
     k.loadSound(name, path);
@@ -78,16 +110,25 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
     ["barrel-empty", "/assets/plongee/items/Fishbarrel3.png"],
     ["barrel-full", "/assets/plongee/items/Fishbarrel4.png"],
     ["diver-idle-boat", "/assets/plongee/player/player-idle-boat.png"],
-    ["fish-small", "/assets/plongee/enemies/fishes/fish.png"],
     ["mine", "/assets/plongee/enemies/monsters/mine.png"],
     ["mine-big", "/assets/plongee/enemies/monsters/mine-big.png"],
     ["bouee", "/assets/plongee/items/bouee_de_mer.png"],
-    ["chain", "/assets/plongee/items/chain.png"],
+    ["chain-heavy", "/assets/plongee/items/chain_heavy.png"],
     ["rock-fond1", "/assets/plongee/items/rocher-fond1.png"],
     ["rock-fond2", "/assets/plongee/items/rocher-fond2.png"],
     ["rock-fond3", "/assets/plongee/items/rocher-fond3.png"],
-    ["rock-under1", "/assets/plongee/items/rocher-fond-sous-map1.png"],
-    ["rock-under2", "/assets/plongee/items/rocher-fond-sous-map2.png"],
+    ["obs-debris-planks", "/assets/plongee/obstacles/debris_planks.png"],
+    ["obs-debris-pillar", "/assets/plongee/obstacles/debris_pillar.png"],
+    ["obs-debris-anchor", "/assets/plongee/obstacles/debris_anchor.png"],
+    ["obs-debris-wheel", "/assets/plongee/obstacles/debris_wheel.png"],
+    ["obs-crate-wood", "/assets/plongee/obstacles/crate_wood.png"],
+    ["obs-amphora", "/assets/plongee/obstacles/amphora.png"],
+    ["obs-treasure-chest", "/assets/plongee/obstacles/treasure_chest.png"],
+    ["obs-air-vent", "/assets/plongee/obstacles/air_vent.png"],
+    ["obs-hazard-urchin", "/assets/plongee/obstacles/hazard_urchin.png"],
+    ["obs-hazard-coral", "/assets/plongee/obstacles/hazard_coral.png"],
+    ["obs-hazard-crystal", "/assets/plongee/obstacles/hazard_crystal.png"],
+    ["obs-hazard-spikes", "/assets/plongee/obstacles/hazard_spikes.png"],
     ["depth-cursor", "/assets/plongee/ui/UI_Flat_IconArrow01a.png"],
     ["sirene-mage-projectile", "/assets/plongee/enemies/monsters/sirene-baton-magique/Projectile.png"],
   ];
@@ -105,9 +146,14 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
     k.loadSprite(`loot-${itemKey}`, `/assets/plongee/items/loots/loot_${itemKey.replaceAll("-", "_")}.png`);
   }
 
-  // Barres d'interface multi-états
+  // Barres d'interface multi-états & FX bulles animées (CC0 Ansimuz)
   k.loadSprite("hp-bar", "/assets/plongee/ui/bar_fill_health.png", { sliceX: 17, sliceY: 1 });
   k.loadSprite("o2-bar", "/assets/plongee/ui/bar_fill_mana.png", { sliceX: 17, sliceY: 1 });
+  k.loadSprite("obs-bubbles", "/assets/plongee/obstacles/bubbles.png", {
+    sliceX: 4,
+    sliceY: 1,
+    anims: { rise: { from: 0, to: 3, loop: true, speed: 6 } },
+  });
 
   // Table déclarative des spritesheets animées pour éviter la duplication de code
   const ANIMATED_SPRITES = [
@@ -184,15 +230,9 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
     });
   }
 
-  let bgmMusic = null;
+  const musicController = createDiveMusicController(k);
   let localPlayerRef = null;
   k.scene("dive", () => {
-    try {
-      bgmMusic = k.play("bgm-dive", { loop: true, volume: 0.5 });
-    } catch {
-      /* ignore audio error */
-    }
-
     loadProgression(stats);
     const activeRun = loadActiveRun();
     let startX = 0;
@@ -205,17 +245,23 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
       if (Array.isArray(activeRun.inventory)) stats.inventory = activeRun.inventory;
       if (typeof activeRun.gameTimer === "number") stats.gameTimer = activeRun.gameTimer;
     }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("plongee-hud-sync"));
+    }
 
     setupOceanBoundaries(k);
 
     // Spawn centré sur le bateau ou restauré depuis la session active
     const localPlayer = setupPlayer(k, startX, startY);
     localPlayerRef = localPlayer;
+    musicController.startInitial(startY);
 
-    // Fait apparaître toute la faune de l'océan (Zones 1, 2, 3)
+    // Fait apparaître les obstacles interactifs & toute la faune de l'océan (Zones 1, 2, 3)
+    setupInteractiveObstacles(k, localPlayer);
     populateOcean(k, localPlayer);
     setupUI(k, localPlayer);
-    setupSolids(k, localPlayer); // doit être appelé AVANT la caméra et le filet
+    setupAtmosphereFX(k, localPlayer);
+    setupSolids(k, localPlayer); // doit être appelé APRÈS les obstacles solides et AVANT la caméra
     multiController = setupMultiplayer(k, localPlayer, multiplayerOptions);
 
     // Filet de sécurité : le joueur ne peut jamais sortir de la zone
@@ -227,8 +273,28 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
     const MIN_X = -PLAYABLE_WIDTH / 2 + MARGIN;
     const MAX_X = PLAYABLE_WIDTH / 2 - MARGIN;
     const MAX_Y = OCEAN_DEPTH - FLOOR_RAISE - MARGIN; // au-dessus du sol invisible
+    let lastBorderNoticeAt = -10;
 
     k.onUpdate(() => {
+      musicController.update(localPlayer.pos.y);
+      if (localPlayer.pos.y > 40 && (localPlayer.pos.x <= MIN_X + 2 || localPlayer.pos.x >= MAX_X - 2)) {
+        const now = k.time();
+        if (now - lastBorderNoticeAt > 3.5) {
+          lastBorderNoticeAt = now;
+          const bubble = k.add([
+            k.circle(5),
+            k.pos(localPlayer.pos.add(k.rand(-12, 12), k.rand(-12, 12))),
+            k.color(165, 243, 252),
+            k.opacity(0.8),
+            k.z(35),
+          ]);
+          bubble.onUpdate(() => {
+            bubble.pos.y -= 42 * k.dt();
+            bubble.opacity -= 2.0 * k.dt();
+            if (bubble.opacity <= 0) k.destroy(bubble);
+          });
+        }
+      }
       localPlayer.pos.x = k.clamp(localPlayer.pos.x, MIN_X, MAX_X);
       if (localPlayer.pos.y > MAX_Y) {
         localPlayer.pos.y = MAX_Y;
@@ -262,13 +328,29 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
     });
   });
 
-  // Écouteur global pour déclencher des effets sonores depuis l'UI React (ex: boutique)
-  const handleGlobalSound = (e) => {
+  // Synchronisation de la Pause propre via l'arbre de scène (sans bloquer l'AudioContext)
+  stats.isUserPaused = false;
+  const handleSetPaused = (e) => {
+    const paused = Boolean(e.detail);
+    stats.isUserPaused = paused;
     try {
-      if (e.detail) k.play(e.detail, { volume: 0.75 });
+      const root = k.getTreeRoot?.();
+      if (root) root.paused = paused;
     } catch {
-      /* Audio playback error ignored */
+      /* ignore */
     }
+  };
+  window.addEventListener("plongee-set-paused", handleSetPaused);
+
+  // Garde-fou WebGL : évite un gel silencieux si le navigateur perd brièvement le contexte GPU
+  const handleWebglContextLost = (e) => {
+    e.preventDefault();
+  };
+  canvasElement?.addEventListener("webglcontextlost", handleWebglContextLost, false);
+
+  // Écouteur global pour déclencher des effets sonores depuis l'UI React (ex: boutique, victoire)
+  const handleGlobalSound = (e) => {
+    if (e.detail) playDiveSfx(k, e.detail, 0.8);
   };
   window.addEventListener("plongee-play-sound", handleGlobalSound);
 
@@ -287,15 +369,19 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
   k.go("dive");
   return () => {
     try {
-      saveProgression(stats);
-      if (localPlayerRef?.pos) {
-        saveActiveRun(stats, localPlayerRef.pos);
+      if (stats.bossDefeated || stats.skipSaveOnExit) {
+        clearActiveRun();
+      } else {
+        saveProgression(stats);
+        if (localPlayerRef?.pos) {
+          saveActiveRun(stats, localPlayerRef.pos);
+        }
       }
     } catch {
       /* ignore */
     }
     try {
-      bgmMusic?.stop?.();
+      musicController.cleanup();
     } catch {
       /* ignore audio error */
     }
@@ -305,11 +391,14 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
       console.warn("multiController cleanup error:", err);
     }
     try {
+      window.removeEventListener("plongee-set-paused", handleSetPaused);
       window.removeEventListener("plongee-play-sound", handleGlobalSound);
       window.removeEventListener(
         "plongee-inventory-updated",
         handleInventoryUpdated,
       );
+      canvasElement?.removeEventListener("webglcontextlost", handleWebglContextLost, false);
+      stats.isUserPaused = false;
     } catch (err) {
       console.warn("event listener removal error:", err);
     }

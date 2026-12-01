@@ -63,9 +63,12 @@ function patchContent(content) {
   return { content, modified };
 }
 
+let kaplayWasModified = false;
+
 if (fs.existsSync(mjsFile)) {
   const original = fs.readFileSync(mjsFile, "utf8");
   const { content, modified } = patchContent(original);
+  kaplayWasModified = modified;
   if (modified) {
     fs.writeFileSync(mjsFile, content, "utf8");
     console.log(
@@ -76,8 +79,9 @@ if (fs.existsSync(mjsFile)) {
   }
 }
 
-// Invalidate Vite dependency cache so Vite is forced to pre-bundle the patched kaplay
-if (fs.existsSync(viteDir)) {
+// Invalidate Vite dependency cache ONLY when kaplay.mjs was actually patched,
+// so running `npm run build` never breaks a live `npm run dev` server.
+if (kaplayWasModified && fs.existsSync(viteDir)) {
   fs.rmSync(viteDir, { recursive: true, force: true });
   console.log("[patch-kaplay] Removed stale .vite cache directory.");
 }

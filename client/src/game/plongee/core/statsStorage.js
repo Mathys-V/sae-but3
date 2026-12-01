@@ -1,41 +1,56 @@
-const STORAGE_KEY_META = "plongee_meta_progression";
-const STORAGE_KEY_RUN = "plongee_active_run";
+import {
+  deleteProgressOnServer,
+  pushProgressToServer,
+  readAccountJson,
+  removeAccountItem,
+  writeAccountJson,
+} from "../../../utils/accountStorage.js";
+import { resetStatsToDefaults } from "../entities/stats.js";
+
+const KEY_META = "plongee_meta";
+const KEY_RUN = "plongee_run";
 
 /**
- * Sauvegarde la méta-progression permanente (Or, améliorations d'équipement, tonneau commun).
+ * Sauvegarde la méta-progression de la partie en cours (Or, améliorations, tonneau)
+ * dans l'espace isolé du compte actif (+ BDD si compte connecté).
  * @param {object} stats - Objet global des statistiques de plongée.
  */
 export function saveProgression(stats) {
+  if (!stats || stats.bossDefeated || stats.skipSaveOnExit) return;
   try {
     const data = {
       coins: stats.coins || 0,
       barrelInventory: stats.barrelInventory || [],
-      upgrades: stats.upgrades || {
-        damageLevel: 1,
-        speedLevel: 1,
-        o2Level: 1,
-        hpLevel: 1,
+      upgrades: {
+        damageLevel: stats.upgrades?.damageLevel || 1,
+        speedLevel: stats.upgrades?.speedLevel || 1,
+        o2Level: stats.upgrades?.o2Level || 1,
+        hpLevel: stats.upgrades?.hpLevel || 1,
+        dashLevel: stats.upgrades?.dashLevel || 1,
       },
       damage: stats.damage || 15,
       speed: stats.speed || 250,
       maxO2: stats.maxO2 || 60,
       maxHp: stats.maxHp || 100,
+      dashCooldownMax: stats.dashCooldownMax || 10,
     };
-    localStorage.setItem(STORAGE_KEY_META, JSON.stringify(data));
+    writeAccountJson(KEY_META, data);
+    pushProgressToServer(KEY_META, data);
   } catch (err) {
     console.warn("Erreur sauvegarde progression plongee :", err);
   }
 }
 
 /**
- * Charge et applique la méta-progression sauvegardée dans l'objet stats.
+ * Réinitialise stats en mémoire puis applique la méta-progression du compte actif.
+ * Si le compte (ou l'invité) n'a aucune sauvegarde, la partie démarre proprement à 0.
  * @param {object} stats - Objet global des statistiques de plongée à hydrater.
  */
 export function loadProgression(stats) {
+  resetStatsToDefaults();
   try {
-    const raw = localStorage.getItem(STORAGE_KEY_META);
-    if (!raw) return;
-    const data = JSON.parse(raw);
+    const data = readAccountJson(KEY_META, null);
+    if (!data || typeof data !== "object") return;
     if (typeof data.coins === "number") stats.coins = data.coins;
     if (Array.isArray(data.barrelInventory)) stats.barrelInventory = data.barrelInventory;
     if (data.upgrades) {
@@ -51,19 +66,23 @@ export function loadProgression(stats) {
       stats.maxHp = data.maxHp;
       stats.hp = data.maxHp;
     }
+    if (typeof data.dashCooldownMax === "number") {
+      stats.dashCooldownMax = data.dashCooldownMax;
+    }
   } catch (err) {
     console.warn("Erreur chargement progression plongee :", err);
   }
 }
 
 /**
- * Sauvegarde l'état d'un run actif (joueur en pleine plongée allant dans les paramètres).
+ * Sauvegarde l'état d'un run actif (ex: joueur allant dans les paramètres en pleine plongée).
+ * Ne sauvegarde JAMAIS un run déjà terminé (victoire) ou mort.
  * @param {object} stats - Statistiques actuelles du joueur.
  * @param {{x: number, y: number}} playerPos - Coordonnées du joueur dans le monde.
  */
 export function saveActiveRun(stats, playerPos) {
   try {
-    if (!playerPos || stats.hp <= 0) {
+    if (!playerPos || !stats || stats.hp <= 0 || stats.bossDefeated || stats.skipSaveOnExit) {
       clearActiveRun();
       return;
     }
@@ -75,21 +94,20 @@ export function saveActiveRun(stats, playerPos) {
       gameTimer: stats.gameTimer || 0,
       savedAt: Date.now(),
     };
-    localStorage.setItem(STORAGE_KEY_RUN, JSON.stringify(data));
+    writeAccountJson(KEY_RUN, data);
+    pushProgressToServer(KEY_RUN, data);
   } catch (err) {
     console.warn("Erreur sauvegarde run actif :", err);
   }
 }
 
 /**
- * Charge l'état du run actif sauvegardé, ou renvoie null si aucun run n'est en cours.
- * @returns {object|null} Données du run ou null.
+ * Charge l'état du run actif sauvegardé pour le compte actif, ou null si aucun.
+ * @returns {object|null}
  */
 export function loadActiveRun() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY_RUN);
-    if (!raw) return null;
-    const data = JSON.parse(raw);
+    const data = readAccountJson(KEY_RUN, null);
     if (data?.pos && typeof data.hp === "number" && data.hp > 0) {
       return data;
     }
@@ -100,24 +118,29 @@ export function loadActiveRun() {
 }
 
 /**
- * Supprime le run actif en cours (ex: après une mort ou à la fin d'une partie).
+ * Supprime le run actif en cours (mort, victoire, ou réinitialisation).
  */
 export function clearActiveRun() {
   try {
-    localStorage.removeItem(STORAGE_KEY_RUN);
+    removeAccountItem(KEY_RUN);
+    deleteProgressOnServer(KEY_RUN);
   } catch {
     /* ignore */
   }
 }
 
 /**
- * Passerelle prête pour synchroniser avec l'API PostgreSQL dès que le backend de Justine est branché.
- * @param {string|number} userId - Identifiant de l'utilisateur connecté.
- * @param {string} token - Token JWT d'authentification.
- * @param {object} stats - Données actuelles à synchroniser.
+ * Réinitialise intégralement la sauvegarde de partie de L'Odyssée pour le compte actif
+ * (or, équipements, position, chrono) — utilisé après une Victoire Royale ou Nouvelle Partie.
+ * Conserve intact le Bestiaire et le Meilleur Temps personnel !
  */
-export async function syncWithServer(userId, token, stats) {
-  if (!token || !userId) return null;
-  // Passerelle de synchronisation vers l'endpoint /api/users/{userId}/progress
-  return stats;
+export function clearAllRunProgress() {
+  try {
+    removeAccountItem(KEY_RUN);
+    removeAccountItem(KEY_META);
+    deleteProgressOnServer(KEY_RUN);
+    deleteProgressOnServer(KEY_META);
+  } catch {
+    /* ignore */
+  }
 }

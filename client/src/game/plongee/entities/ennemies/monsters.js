@@ -1,5 +1,6 @@
 import { spawnLootItem } from "../items.js";
-import { stats } from "../stats.js";
+import { stats, triggerNotification } from "../stats.js";
+import { playDiveSfx } from "../../core/audio.js";
 
 // ==========================================
 // EFFETS VISUELS D'IMPACT / DÉGÂTS UNIVERSELS PIXEL ART
@@ -12,34 +13,38 @@ import { stats } from "../stats.js";
  */
 export function spawnDamageHitFX(k, pos) {
   if (!pos) return;
-  // Particules d'éclaboussures de dégâts rouges en pixel art
-  for (let i = 0; i < 6; i++) {
+  // Particules d'éclaboussures de dégâts et bulles d'impact en pixel art
+  for (let i = 0; i < 8; i++) {
+    const isBubble = i >= 5;
     const fx = k.add([
-      k.rect(k.rand(3, 5), k.rand(3, 5)),
-      k.pos(pos.add(k.rand(-14, 14), k.rand(-14, 14))),
-      k.color(220, 38, 38),
-      k.opacity(0.9),
+      isBubble ? k.circle(k.rand(2.5, 4.5)) : k.rect(k.rand(3, 6), k.rand(3, 6)),
+      k.pos(pos.add(k.rand(-12, 12), k.rand(-12, 12))),
+      k.color(isBubble ? k.rgb(186, 230, 253) : k.rgb(239, 68, 68)),
+      k.opacity(0.92),
       k.z(60),
     ]);
-    const vel = k.vec2(k.rand(-70, 70), k.rand(-90, -20));
+    const vel = isBubble
+      ? k.vec2(k.rand(-45, 45), k.rand(-110, -45))
+      : k.vec2(k.rand(-95, 95), k.rand(-105, 15));
     fx.onUpdate(() => {
       fx.pos = fx.pos.add(vel.scale(k.dt()));
-      fx.opacity -= 2.2 * k.dt();
+      fx.opacity -= 2.4 * k.dt();
       if (fx.opacity <= 0) k.destroy(fx);
     });
   }
 
   // Éclair blanc d'impact pixelisé immédiat
   const flash = k.add([
-    k.rect(14, 14),
+    k.rect(16, 16),
     k.pos(pos),
     k.anchor("center"),
+    k.rotate(45),
     k.color(255, 255, 255),
-    k.opacity(0.85),
+    k.opacity(0.9),
     k.z(61),
   ]);
   flash.onUpdate(() => {
-    flash.opacity -= 8 * k.dt();
+    flash.opacity -= 9 * k.dt();
     if (flash.opacity <= 0) k.destroy(flash);
   });
 }
@@ -54,6 +59,20 @@ export function spawnDamageHitFX(k, pos) {
  * @param {string} [animName] - Nom de l'animation à jouer.
  * @param {boolean} [forcedFlipX] - Orientation horizontale forcée (ex: face au joueur).
  */
+const DEATH_COLLISION_IGNORE = ["player", "harpoon", "enemy", "enemy-projectile", "solid", "loot"];
+
+/**
+ * Désactive les collisions d'une créature mourante sans appeler `unuse("area")` en plein milieu
+ * de la boucle de collision Kaplay `yn()`, ce qui prévient le crash `worldArea is not a function`.
+ *
+ * @param {import("kaplay").GameObj} entity - Créature entrant dans l'état "death".
+ */
+export function disableEntityCollisions(entity) {
+  if (!entity?.exists?.()) return;
+  entity.untag("enemy");
+  entity.collisionIgnore = DEATH_COLLISION_IGNORE;
+}
+
 export function setEntitySprite(obj, k, spriteName, animName, forcedFlipX = undefined) {
   if (!obj?.exists()) return;
   const targetFlip = forcedFlipX !== undefined ? forcedFlipX : obj.flipX;
@@ -69,10 +88,32 @@ export function setEntitySprite(obj, k, spriteName, animName, forcedFlipX = unde
 // Sprite : requin-boss (64x64, 9 frames)
 // Habitat : Zone 3 strictly (7 050 m à 11 800 m)
 // ==========================================
+function spawnBossWindupBubbles(k, pos) {
+  for (let i = 0; i < 4; i++) {
+    const b = k.add([
+      k.circle(k.rand(3, 5.5)),
+      k.pos(pos.add(k.rand(-28, 28), k.rand(-18, 18))),
+      k.color(253, 186, 116),
+      k.opacity(0.9),
+      k.z(35),
+    ]);
+    const vel = k.vec2(k.rand(-40, 40), k.rand(-60, -20));
+    b.onUpdate(() => {
+      b.pos = b.pos.add(vel.scale(k.dt()));
+      b.opacity -= 2.2 * k.dt();
+      if (b.opacity <= 0) k.destroy(b);
+    });
+  }
+}
+
+function getBossDefaultTint(k) {
+  return stats.bossEnraged ? k.rgb(255, 195, 195) : k.rgb(255, 255, 255);
+}
+
 /**
  * Fait apparaître le Boss Requin, ennemi ultime des abysses (600 PV).
- * Possède des mécanismes de patrouille, de poursuite, de charge dévastatrice
- * et une réinitialisation automatique complète si le joueur quitte la zone ou meurt.
+ * Possède 2 phases (< 50 % PV = Léviathan Enragé), un télégraphe de charge avec fenêtre d'esquive,
+ * une phase d'essoufflement après la charge et une réinitialisation automatique si le joueur fuit la Zone 3.
  *
  * @param {import("kaplay").KaplayCtx} k - Instance du contexte Kaplay.
  * @param {number} startX - Position X initiale.
@@ -91,7 +132,9 @@ export function spawnBossRequin(k, startX, startY, player) {
   stats.bossMaxHp = 600;
   stats.bossActive = false;
   stats.bossDefeated = false;
+  stats.bossEnraged = false;
 
+  let enragedTriggered = false;
   let isCharging = false;
   let chargeDir = k.vec2(0, 0);
 
@@ -101,11 +144,11 @@ export function spawnBossRequin(k, startX, startY, player) {
     k.scale(4.2), // Boss Géant impressionnant
     k.anchor("center"),
     k.rotate(0),
-    // Hitbox resserrée sur le torse du boss requin
-    k.area({ shape: new k.Rect(k.vec2(0, 0), 48, 22) }),
+    // Hitbox calibrée sur le corps opaque du Boss Requin (64x46 px, offsetY -1)
+    k.area({ shape: new k.Rect(k.vec2(0, 0), 54, 34), offset: k.vec2(0, -1) }),
     k.body({ isStatic: true }),
     k.health(600),
-    k.state("patrol", ["patrol", "chase", "charge", "attack", "hurt", "death"]),
+    k.state("patrol", ["patrol", "chase", "windup", "charge", "recover", "attack", "hurt", "death"]),
     k.timer(),
     "enemy",
     "boss",
@@ -122,6 +165,7 @@ export function spawnBossRequin(k, startX, startY, player) {
 
   boss.onUpdate(() => {
     stats.bossHp = boss.hp();
+    stats.bossPos = { x: boss.pos.x, y: boss.pos.y };
 
     // Régénération complète et reset du Boss si le joueur quitte la Zone 3 ou meurt (anti-suicide exploit)
     const isPlayerInZone3 =
@@ -133,8 +177,23 @@ export function spawnBossRequin(k, startX, startY, player) {
         boss.setHP(stats.bossMaxHp);
         stats.bossHp = stats.bossMaxHp;
       }
+      enragedTriggered = false;
+      stats.bossEnraged = false;
+      boss.color = k.rgb(255, 255, 255);
       if (boss.state !== "patrol") {
         boss.enterState("patrol");
+      }
+    }
+
+    // Déclenchement Phase 2 Enragée sous 50 % de PV
+    if (isPlayerInZone3 && !enragedTriggered && boss.hp() > 0 && boss.hp() <= stats.bossMaxHp * 0.5) {
+      enragedTriggered = true;
+      stats.bossEnraged = true;
+      triggerNotification("ALERTE : LE LEVIATHAN ENTRE EN RAGE !", [248, 113, 113], 3.2);
+      k.shake(12);
+      playDiveSfx(k, "sfx-zone-change", 0.75);
+      if (!["windup", "recover", "death"].includes(boss.state)) {
+        boss.color = k.rgb(255, 195, 195);
       }
     }
 
@@ -144,16 +203,13 @@ export function spawnBossRequin(k, startX, startY, player) {
       Math.abs(boss.pos.x - player.pos.x) < 560 &&
       Math.abs(boss.pos.y - player.pos.y) < 420;
 
-    if (isOnScreen) {
-      stats.bossActive = !stats.bossDefeated;
-    } else {
-      stats.bossActive = false;
-    }
+    stats.bossActive = isOnScreen ? !stats.bossDefeated : false;
   });
 
   // ÉTAT : PATROUILLE MENAÇANTE
   boss.onStateEnter("patrol", () => {
     setEntitySprite(boss, k, "requin-boss-move", "move", boss.dirX < 0);
+    boss.color = getBossDefaultTint(k);
   });
 
   boss.onStateUpdate("patrol", () => {
@@ -174,10 +230,12 @@ export function spawnBossRequin(k, startX, startY, player) {
   // ÉTAT : POURSUITE ACTIVE DU JOUEUR
   boss.onStateEnter("chase", () => {
     setEntitySprite(boss, k, "requin-boss-move", "move");
+    boss.color = getBossDefaultTint(k);
 
-    boss.wait(k.rand(2.5, 4.0), () => {
+    const delay = stats.bossEnraged ? k.rand(1.9, 3.0) : k.rand(2.5, 4.0);
+    boss.wait(delay, () => {
       if (boss.state === "chase" && player?.pos?.y >= 7000 && boss.pos.dist(player.pos) < 750) {
-        boss.enterState("charge");
+        boss.enterState("windup");
       }
     });
   });
@@ -191,12 +249,9 @@ export function spawnBossRequin(k, startX, startY, player) {
 
     const dist = boss.pos.dist(player.pos);
     let dir = player.pos.sub(boss.pos);
-    if (dir.len() < 0.001) {
-      dir = k.vec2(1, 0);
-    } else {
-      dir = dir.unit();
-    }
-    boss.move(dir.scale(CHASE_SPEED));
+    dir = dir.len() < 0.001 ? k.vec2(1, 0) : dir.unit();
+    const activeChaseSpeed = stats.bossEnraged ? CHASE_SPEED * 1.22 : CHASE_SPEED;
+    boss.move(dir.scale(activeChaseSpeed));
     boss.flipX = dir.x < 0;
 
     boss.pos.y = k.clamp(boss.pos.y, ZONE3_MIN_Y, ZONE3_MAX_Y);
@@ -206,36 +261,77 @@ export function spawnBossRequin(k, startX, startY, player) {
     }
   });
 
+  // ÉTAT : TÉLÉGRAPHE DE CHARGE (0.45 s pour anticiper l'esquive au Dash)
+  boss.onStateEnter("windup", () => {
+    if (!player?.pos || player.pos.y < 7000) {
+      boss.enterState("chase");
+      return;
+    }
+    const dir = player.pos.sub(boss.pos);
+    chargeDir = dir.len() < 0.001 ? k.vec2(1, 0) : dir.unit();
+    setEntitySprite(boss, k, "requin-boss-move", "move", chargeDir.x < 0);
+    boss.color = k.rgb(255, 150, 60);
+    playDiveSfx(k, "sfx-air-bubble", 0.65);
+    spawnBossWindupBubbles(k, boss.pos);
+
+    boss.wait(0.45, () => {
+      if (boss.state === "windup" && boss.exists()) {
+        boss.enterState("charge");
+      }
+    });
+  });
+
+  boss.onStateUpdate("windup", () => {
+    if (!boss.exists()) return;
+    boss.move(chargeDir.scale(-70));
+    boss.pos.y = k.clamp(boss.pos.y + Math.sin(k.time() * 45) * 1.5, ZONE3_MIN_Y, ZONE3_MAX_Y);
+  });
+
   // ÉTAT : CHARGE DÉVASTATRICE
   boss.onStateEnter("charge", () => {
-    let faceCharge = boss.flipX;
     if (player?.pos?.y >= 7000) {
-      const dir = player.pos.sub(boss.pos);
-      chargeDir = dir.len() < 0.001 ? k.vec2(1, 0) : dir.unit();
-      faceCharge = chargeDir.x < 0;
       isCharging = true;
+      boss.color = getBossDefaultTint(k);
+      setEntitySprite(boss, k, "requin-boss-attack", "attack", chargeDir.x < 0);
 
-      boss.wait(1.1, () => {
+      boss.wait(0.95, () => {
         isCharging = false;
-        if (boss.state !== "death" && boss.exists()) {
-          boss.enterState("chase");
+        if (boss.state === "charge" && boss.exists()) {
+          boss.enterState("recover");
         }
       });
     } else {
       boss.enterState("chase");
     }
-    setEntitySprite(boss, k, "requin-boss-attack", "attack", faceCharge);
   });
 
   boss.onStateUpdate("charge", () => {
-    if (!boss.exists()) return;
-    if (isCharging) {
-      boss.move(chargeDir.scale(CHARGE_SPEED));
-      boss.pos.y = k.clamp(boss.pos.y, ZONE3_MIN_Y, ZONE3_MAX_Y);
-      if (player?.pos && boss.pos.dist(player.pos) < 130) {
-        player.takeDamage?.(boss.chargeDamage || 42);
-      }
+    if (!boss.exists() || !isCharging) return;
+    const activeChargeSpeed = stats.bossEnraged ? CHARGE_SPEED * 1.18 : CHARGE_SPEED;
+    boss.move(chargeDir.scale(activeChargeSpeed));
+    boss.pos.y = k.clamp(boss.pos.y, ZONE3_MIN_Y, ZONE3_MAX_Y);
+    if (player?.pos && boss.pos.dist(player.pos) < 130) {
+      player.takeDamage?.(boss.chargeDamage || 42);
     }
+  });
+
+  // ÉTAT : ESSOUFFLEMENT (1.0 s d'ouverture après la charge pour contre-attaquer)
+  boss.onStateEnter("recover", () => {
+    setEntitySprite(boss, k, "requin-boss-move", "move", chargeDir.x < 0);
+    boss.color = k.rgb(185, 225, 255);
+
+    boss.wait(1.0, () => {
+      if (boss.state === "recover" && boss.exists()) {
+        boss.color = getBossDefaultTint(k);
+        boss.enterState("chase");
+      }
+    });
+  });
+
+  boss.onStateUpdate("recover", () => {
+    if (!boss.exists()) return;
+    boss.move(chargeDir.scale(40));
+    boss.pos.y = k.clamp(boss.pos.y, ZONE3_MIN_Y, ZONE3_MAX_Y);
   });
 
   // ÉTAT : ATTAQUE MORSURE
@@ -249,7 +345,7 @@ export function spawnBossRequin(k, startX, startY, player) {
     }
 
     boss.wait(0.65, () => {
-      if (boss.state !== "death" && boss.exists()) {
+      if (boss.state === "attack" && boss.exists()) {
         boss.enterState("chase");
       }
     });
@@ -267,17 +363,20 @@ export function spawnBossRequin(k, startX, startY, player) {
 
     boss.color = k.rgb(255, 60, 60);
     boss.wait(0.12, () => {
-      if (boss.exists()) boss.color = k.rgb(255, 200, 200);
+      if (boss.exists() && boss.state !== "windup" && boss.state !== "recover") {
+        boss.color = k.rgb(255, 200, 200);
+      }
     });
     boss.wait(0.25, () => {
-      if (boss.exists()) boss.color = k.rgb(255, 255, 255);
+      if (boss.exists() && boss.state !== "windup" && boss.state !== "recover") {
+        boss.color = getBossDefaultTint(k);
+      }
     });
 
     if (player?.pos) {
-      let pushDir = boss.pos.sub(player.pos);
+      const pushDir = boss.pos.sub(player.pos);
       if (pushDir.len() >= 0.001) {
-        pushDir = pushDir.unit();
-        boss.pos = boss.pos.add(pushDir.scale(15));
+        boss.pos = boss.pos.add(pushDir.unit().scale(15));
       }
     }
   });
@@ -285,12 +384,12 @@ export function spawnBossRequin(k, startX, startY, player) {
   // ÉTAT : MORT DU BOSS FINAL -> VICTOIRE !
   boss.on("death", () => boss.enterState("death"));
   boss.onStateEnter("death", () => {
-    boss.untag("enemy");
-    boss.unuse("area");
+    disableEntityCollisions(boss);
     k.shake(16);
     spawnDamageHitFX(k, boss.pos);
 
     stats.bossActive = false;
+    stats.bossEnraged = false;
     stats.bossDefeated = true;
     stats.isTimerRunning = false;
     stats.finalTime = stats.gameTimer;
@@ -304,9 +403,9 @@ export function spawnBossRequin(k, startX, startY, player) {
       k.destroy(boss);
 
       if (dropPos) {
-        spawnLootItem(k, dropPos, "shark_king_tooth");
-        spawnLootItem(k, dropPos.add(-40, 20), "shark_tooth");
-        spawnLootItem(k, dropPos.add(40, -20), "shark_tooth");
+        spawnLootItem(k, dropPos, "shark_king_tooth", "requin-boss");
+        spawnLootItem(k, dropPos.add(-40, 20), "shark_tooth", null, true);
+        spawnLootItem(k, dropPos.add(40, -20), "shark_tooth", null, true);
       }
 
       // Événement victoire vers React
@@ -363,6 +462,9 @@ function createZone3Shark(k, startX, startY, player, config) {
     patrolSpeed,
     chaseSpeed,
     aggroDist,
+    hitboxW = 52,
+    hitboxH = 26,
+    hitboxOffsetY = -1,
   } = config;
   const MIN_Y = 7050;
   const MAX_Y = 11800;
@@ -373,7 +475,7 @@ function createZone3Shark(k, startX, startY, player, config) {
     k.scale(2.4),
     k.anchor("center"),
     k.rotate(0),
-    k.area({ shape: new k.Rect(k.vec2(0, 0), 40, 18) }),
+    k.area({ shape: new k.Rect(k.vec2(0, 0), hitboxW, hitboxH), offset: k.vec2(0, hitboxOffsetY) }),
     k.body({ isStatic: true }),
     k.health(hp),
     k.state("patrol", ["patrol", "chase", "attack", "hurt", "death"]),
@@ -478,8 +580,7 @@ function createZone3Shark(k, startX, startY, player, config) {
 
   requin.on("death", () => requin.enterState("death"));
   requin.onStateEnter("death", () => {
-    requin.untag("enemy");
-    requin.unuse("area");
+    disableEntityCollisions(requin);
     k.shake(6);
     spawnDamageHitFX(k, requin.pos);
 
@@ -489,7 +590,7 @@ function createZone3Shark(k, startX, startY, player, config) {
       destroyed = true;
       const dropPos = requin.pos ? k.vec2(requin.pos.x, requin.pos.y) : null;
       k.destroy(requin);
-      if (dropPos) spawnLootItem(k, dropPos, "shark_tooth");
+      if (dropPos) spawnLootItem(k, dropPos, "shark_tooth", speciesTag);
     };
 
     let deathTimer = 0;
@@ -533,6 +634,9 @@ export function spawnRequinMarteau(k, startX, startY, player) {
     patrolSpeed: 85,
     chaseSpeed: 175,
     aggroDist: 600,
+    hitboxW: 52,
+    hitboxH: 26,
+    hitboxOffsetY: -1,
   });
 }
 
@@ -556,6 +660,9 @@ export function spawnRequinTigre(k, startX, startY, player) {
     patrolSpeed: 125,
     chaseSpeed: 255,
     aggroDist: 650,
+    hitboxW: 52,
+    hitboxH: 24,
+    hitboxOffsetY: -3,
   });
 }
 
@@ -584,8 +691,8 @@ export function spawnSireneEpee(k, startX, startY, player) {
     k.pos(startX, startY),
     k.scale(2.2),
     k.anchor("center"),
-    // Hitbox ajustée à la sirène (16x30 px réels)
-    k.area({ shape: new k.Rect(k.vec2(0, 0), 16, 30) }),
+    // Hitbox calibrée sur le buste et la queue de la sirène guerrière (25x42 px)
+    k.area({ shape: new k.Rect(k.vec2(0, 0), 22, 38) }),
     k.body({ isStatic: true }),
     k.health(80), // Protégée par son bouclier
     k.state("idle", ["idle", "walk", "chase", "attack", "hurt", "death"]),
@@ -694,9 +801,8 @@ export function spawnSireneEpee(k, startX, startY, player) {
 
   sirene.on("death", () => sirene.enterState("death"));
   sirene.onStateEnter("death", () => {
-    sirene.untag("enemy");
+    disableEntityCollisions(sirene);
     setEntitySprite(sirene, k, "sirene-epee-death", "death");
-    sirene.unuse("area");
 
     let destroyed = false;
     const finishDeath = () => {
@@ -805,8 +911,8 @@ export function spawnSireneMage(k, startX, startY, player) {
     k.pos(startX, startY),
     k.scale(2.2),
     k.anchor("center"),
-    // Hitbox resserrée (16x30 px réels)
-    k.area({ shape: new k.Rect(k.vec2(0, 0), 16, 30) }),
+    // Hitbox calibrée sur le buste et la queue de la sirène mage (23x42 px)
+    k.area({ shape: new k.Rect(k.vec2(0, 0), 20, 38) }),
     k.body({ isStatic: true }),
     k.health(42), // Fragile en PV
     k.state("idle", ["idle", "walk", "chase", "attack", "hurt", "death"]),
@@ -924,9 +1030,8 @@ export function spawnSireneMage(k, startX, startY, player) {
 
   mage.on("death", () => mage.enterState("death"));
   mage.onStateEnter("death", () => {
-    mage.untag("enemy");
+    disableEntityCollisions(mage);
     setEntitySprite(mage, k, "sirene-mage-death", "death");
-    mage.unuse("area");
 
     let destroyed = false;
     const finishDeath = () => {
@@ -972,8 +1077,8 @@ export function spawnPoissonExplosif(k, startX, startY, player) {
     k.pos(startX, startY),
     k.scale(2),
     k.anchor("center"),
-    // Hitbox resserrée (16x12 px réels)
-    k.area({ shape: new k.Rect(k.vec2(0, 0), 16, 12) }),
+    // Hitbox calibrée sur le poisson explosif (19x15 px, offsetY -1)
+    k.area({ shape: new k.Rect(k.vec2(0, 0), 18, 14), offset: k.vec2(0, -1) }),
     k.body({ isStatic: true }),
     k.health(25), // Très fragile : neutralisable avant qu'il n'explose
     k.state("drift", ["drift", "chase", "explode", "hurt", "death"]),
@@ -1111,8 +1216,8 @@ export function spawnMonstreLance(k, startX, startY, player) {
     k.pos(startX, startY),
     k.scale(2.2),
     k.anchor("center"),
-    // Hitbox resserrée (20x26 px réels)
-    k.area({ shape: new k.Rect(k.vec2(0, 0), 20, 26) }),
+    // Hitbox calibrée sur tout le corps du lancier y compris les jambes (37x36 px, offsetY +5)
+    k.area({ shape: new k.Rect(k.vec2(0, 0), 28, 34), offset: k.vec2(0, 5) }),
     k.body({ isStatic: true }),
     k.health(95),
     k.state("idle", ["idle", "walk", "chase", "attack", "hurt", "death"]),
@@ -1224,9 +1329,8 @@ export function spawnMonstreLance(k, startX, startY, player) {
 
   lancier.on("death", () => lancier.enterState("death"));
   lancier.onStateEnter("death", () => {
-    lancier.untag("enemy");
+    disableEntityCollisions(lancier);
     setEntitySprite(lancier, k, "monstre-lance-death", "death");
-    lancier.unuse("area");
 
     let destroyed = false;
     const finishDeath = () => {
@@ -1272,8 +1376,8 @@ export function spawnPieuvre(k, startX, startY, player) {
     k.pos(startX, startY),
     k.scale(2.2),
     k.anchor("center"),
-    // Hitbox resserrée (22x20 px réels)
-    k.area({ shape: new k.Rect(k.vec2(0, 0), 22, 20) }),
+    // Hitbox calibrée sur le corps et les tentacules de la pieuvre (35x32 px, offsetY +1)
+    k.area({ shape: new k.Rect(k.vec2(0, 0), 30, 28), offset: k.vec2(0, 1) }),
     k.body({ isStatic: true }),
     k.health(115), // Gros réservoir de points de vie
     k.state("idle", ["idle", "walk", "chase", "attack", "hurt", "death"]),
@@ -1384,9 +1488,8 @@ export function spawnPieuvre(k, startX, startY, player) {
 
   pieuvre.on("death", () => pieuvre.enterState("death"));
   pieuvre.onStateEnter("death", () => {
-    pieuvre.untag("enemy");
+    disableEntityCollisions(pieuvre);
     setEntitySprite(pieuvre, k, "pieuvre-death", "death");
-    pieuvre.unuse("area");
 
     let destroyed = false;
     const finishDeath = () => {
@@ -1432,8 +1535,8 @@ export function spawnPoissonLanterne(k, startX, startY, player) {
     k.pos(startX, startY),
     k.scale(2),
     k.anchor("center"),
-    // Hitbox resserrée (20x14 px réels)
-    k.area({ shape: new k.Rect(k.vec2(0, 0), 20, 14) }),
+    // Hitbox calibrée sur le corps du poisson-lanterne (30x20 px, offsetY +1.5)
+    k.area({ shape: new k.Rect(k.vec2(0, 0), 26, 18), offset: k.vec2(0, 1.5) }),
     k.body({ isStatic: true }),
     k.health(45),
     k.state("idle", ["idle", "walk", "chase", "attack", "hurt", "death"]),
@@ -1543,9 +1646,8 @@ export function spawnPoissonLanterne(k, startX, startY, player) {
 
   lanterne.on("death", () => lanterne.enterState("death"));
   lanterne.onStateEnter("death", () => {
-    lanterne.untag("enemy");
+    disableEntityCollisions(lanterne);
     setEntitySprite(lanterne, k, "lanterne-death", "death");
-    lanterne.unuse("area");
 
     let destroyed = false;
     const finishDeath = () => {

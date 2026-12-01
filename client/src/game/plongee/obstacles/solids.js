@@ -50,6 +50,11 @@ export function setupSolids(k, player) {
   // Mise en cache des solides statiques pour éviter des itérations lourdes à 60 FPS
   let cachedSolids = null;
 
+  // Permet de rafraîchir le cache lorsqu'un obstacle destructible est brisé au harpon
+  player.invalidateSolidsCache = () => {
+    cachedSolids = null;
+  };
+
   const resolveHorizontalCollisions = (startX, historyY, historyX, solids) => {
     let x = startX;
     for (const s of solids) {
