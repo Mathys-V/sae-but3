@@ -30,7 +30,7 @@ function computeRank(ratio) {
     title: "Apprenti UI",
     icon: "🧭",
     badgeClass: "bg-purple-950/90 border-purple-500 text-purple-300",
-    subtitle: "Un premier audit formateur ! Relancez le mode révision pour progresser vite.",
+    subtitle: "Une première partie formatrice ! Relancez le mode révision pour progresser vite.",
   };
 }
 

@@ -306,6 +306,8 @@ export default function IhmClashGame() {
     return true;
   });
 
+  const isActivelyPlaying = gameState === "playing" && !isGameOver;
+
   return (
     <div className="-m-6 p-4 sm:p-6 min-h-[calc(100vh-64px)] font-sans text-gray-100">
       <main className="max-w-5xl mx-auto space-y-4">
@@ -314,19 +316,20 @@ export default function IhmClashGame() {
           <button
             type="button"
             onClick={() => {
-              if (gameState === "playing") {
-                if (window.confirm("Voulez-vous quitter l'audit en cours et revenir au menu ?")) {
+              if (isActivelyPlaying) {
+                if (window.confirm("Voulez-vous quitter la partie en cours et revenir au menu ?")) {
                   setGameState("briefing");
                   resetGame();
                 }
               } else {
+                if (isGameOver) resetGame();
                 navigate("/evil/jeux");
               }
             }}
             className="pixel-btn !font-sans font-bold"
             title="Revenir au menu précédent"
           >
-            <span>← {gameState === "playing" ? "QUITTER L'AUDIT" : "RETOUR AUX JEUX"}</span>
+            <span>← {isActivelyPlaying ? "QUITTER LE JEU" : "RETOUR AUX JEUX"}</span>
           </button>
 
           <div className="flex items-center gap-2 sm:gap-3">
@@ -421,7 +424,7 @@ export default function IhmClashGame() {
                       onClick={handleStartSolo}
                       className="pixel-btn w-full !py-3.5 !bg-red-700 hover:!bg-red-600 !text-white text-base font-bold !font-sans shadow-[0_0_15px_rgba(220,38,38,0.5)]"
                     >
-                      ▶ DÉMARRER L'AUDIT (20 MANCHES)
+                      ▶ DÉMARRER LE JEU (20 MANCHES)
                     </button>
                     <p className="text-xs text-gray-400 font-sans">
                       Chaque manche propose 2 interfaces. Identifiez la plus ergonomique sans vous faire piéger !
@@ -689,14 +692,14 @@ export default function IhmClashGame() {
             </div>
 
             {/* ========================================================
-                4. REVUE COMPLÈTE DES 20 CAS D'AUDIT (À TÊTE REPOSÉE)
+                4. REVUE COMPLÈTE DES 20 MANCHES DU JEU (À TÊTE REPOSÉE)
                 ======================================================== */}
             <div className="pixel-panel p-6 space-y-5 border-2 border-gray-700 rounded text-left">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-800 pb-4">
                 <div>
                   <h3 className="text-lg font-bold text-amber-400 flex items-center gap-2 font-sans">
                     <span>📋</span>
-                    <span>REVUE DÉTAILLÉE DES 20 CAS D'AUDIT</span>
+                    <span>REVUE DÉTAILLÉE DES 20 MANCHES DU JEU</span>
                   </h3>
                   <p className="text-xs text-gray-400 mt-0.5">
                     Analysez à tête reposée chaque cas d'étude, votre vote et l'explication ergonomique détaillée.
