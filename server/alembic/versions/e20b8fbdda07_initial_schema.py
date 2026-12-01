@@ -6,17 +6,23 @@ Revises:
 Create Date: 2026-11-28 01:38:49.413793
 """
 
-from typing import Sequence, Union
+from typing import Sequence
 
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 from alembic import op
 
+NOW_DEFAULT = "now()"
+SET_NULL = "SET NULL"
+USERS_USER_ID = "users.user_id"
+GAMES_GAME_ID = "games.game_id"
+SESSIONS_SESSION_ID = "sessions.session_id"
+
 revision: str = "e20b8fbdda07"
-down_revision: Union[str, None] = None
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = None
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
@@ -30,7 +36,7 @@ def upgrade() -> None:
         sa.Column("password_hash", sa.String(255), nullable=False),
         sa.Column("role", sa.String(20), server_default=sa.text("'player'"), nullable=False),
         sa.Column("banned_flag", sa.Boolean(), server_default=sa.text("false"), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text(NOW_DEFAULT), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("last_login", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint("role IN ('player', 'admin')", name="users_role_check"),
@@ -48,13 +54,13 @@ def upgrade() -> None:
         sa.Column("cursus_year", sa.SmallInteger(), nullable=False),
         sa.Column("image_url", sa.String(255), nullable=True),
         sa.Column("by_default_flag", sa.Boolean(), server_default=sa.text("false"), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text(NOW_DEFAULT), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_by", sa.Integer(), nullable=True),
         sa.Column("last_modified_by", sa.Integer(), nullable=True),
         sa.CheckConstraint("cursus_year BETWEEN 1 AND 3", name="modules_cursus_year_check"),
-        sa.ForeignKeyConstraint(["created_by"], ["users.user_id"], ondelete="SET NULL"),
-        sa.ForeignKeyConstraint(["last_modified_by"], ["users.user_id"], ondelete="SET NULL"),
+        sa.ForeignKeyConstraint(["created_by"], [USERS_USER_ID], ondelete=SET_NULL),
+        sa.ForeignKeyConstraint(["last_modified_by"], [USERS_USER_ID], ondelete=SET_NULL),
         sa.PrimaryKeyConstraint("module_id"),
     )
 
@@ -69,9 +75,9 @@ def upgrade() -> None:
         sa.Column("totem_city", sa.String(50), nullable=True),
         sa.Column("totem_dish", sa.String(50), nullable=True),
         sa.Column("totem_monument", sa.String(50), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text(NOW_DEFAULT), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=True),
-        sa.ForeignKeyConstraint(["user_id"], ["users.user_id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["user_id"], [USERS_USER_ID], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("user_profile_id"),
         sa.UniqueConstraint("user_id", name="user_profiles_user_id_key"),
     )
@@ -83,12 +89,12 @@ def upgrade() -> None:
         sa.Column("user_id", sa.Integer(), nullable=False),
         sa.Column("control_scheme", sa.String(20), server_default=sa.text("'arrows'"), nullable=False),
         sa.Column("colorblind_flag", sa.Boolean(), server_default=sa.text("false"), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text(NOW_DEFAULT), nullable=False),
         sa.CheckConstraint(
             "control_scheme IN ('arrows', 'letters', 'zqsd')",
             name="user_settings_control_scheme_check",
         ),
-        sa.ForeignKeyConstraint(["user_id"], ["users.user_id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["user_id"], [USERS_USER_ID], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("user_setting_id"),
         sa.UniqueConstraint("user_id", name="user_settings_user_id_key"),
     )
@@ -100,8 +106,8 @@ def upgrade() -> None:
         sa.Column("user_id", sa.Integer(), nullable=False),
         sa.Column("stat_key", sa.String(50), nullable=False),
         sa.Column("stat_value", sa.Integer(), server_default=sa.text("0"), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.ForeignKeyConstraint(["user_id"], ["users.user_id"], ondelete="CASCADE"),
+        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text(NOW_DEFAULT), nullable=False),
+        sa.ForeignKeyConstraint(["user_id"], [USERS_USER_ID], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("user_stat_id"),
         sa.UniqueConstraint("user_id", "stat_key", name="user_stats_user_id_stat_key_key"),
     )
@@ -120,7 +126,7 @@ def upgrade() -> None:
         sa.Column("min_players", sa.SmallInteger(), server_default=sa.text("1"), nullable=False),
         sa.Column("max_players", sa.SmallInteger(), server_default=sa.text("1"), nullable=False),
         sa.Column("active_flag", sa.Boolean(), server_default=sa.text("true"), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text(NOW_DEFAULT), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_by", sa.Integer(), nullable=True),
         sa.Column("last_modified_by", sa.Integer(), nullable=True),
@@ -128,8 +134,8 @@ def upgrade() -> None:
         sa.CheckConstraint("min_players BETWEEN 1 AND 4", name="games_min_players_check"),
         sa.CheckConstraint("max_players BETWEEN 1 AND 4", name="games_max_players_check"),
         sa.CheckConstraint("min_players <= max_players", name="games_check"),
-        sa.ForeignKeyConstraint(["created_by"], ["users.user_id"], ondelete="SET NULL"),
-        sa.ForeignKeyConstraint(["last_modified_by"], ["users.user_id"], ondelete="SET NULL"),
+        sa.ForeignKeyConstraint(["created_by"], [USERS_USER_ID], ondelete=SET_NULL),
+        sa.ForeignKeyConstraint(["last_modified_by"], [USERS_USER_ID], ondelete=SET_NULL),
         sa.ForeignKeyConstraint(["module_id"], ["modules.module_id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("game_id"),
     )
@@ -150,7 +156,7 @@ def upgrade() -> None:
             name="users_modules_status_check",
         ),
         sa.ForeignKeyConstraint(["module_id"], ["modules.module_id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["user_id"], ["users.user_id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["user_id"], [USERS_USER_ID], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("user_module_id"),
         sa.UniqueConstraint("user_id", "module_id", name="users_modules_user_id_module_id_key"),
     )
@@ -164,13 +170,13 @@ def upgrade() -> None:
         sa.Column("game_id", sa.Integer(), nullable=True),
         sa.Column("unlock_condition", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("icon_url", sa.String(255), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text(NOW_DEFAULT), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_by", sa.Integer(), nullable=True),
         sa.Column("last_modified_by", sa.Integer(), nullable=True),
-        sa.ForeignKeyConstraint(["created_by"], ["users.user_id"], ondelete="SET NULL"),
-        sa.ForeignKeyConstraint(["game_id"], ["games.game_id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["last_modified_by"], ["users.user_id"], ondelete="SET NULL"),
+        sa.ForeignKeyConstraint(["created_by"], [USERS_USER_ID], ondelete=SET_NULL),
+        sa.ForeignKeyConstraint(["game_id"], [GAMES_GAME_ID], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["last_modified_by"], [USERS_USER_ID], ondelete=SET_NULL),
         sa.PrimaryKeyConstraint("achievement_id"),
     )
 
@@ -183,15 +189,15 @@ def upgrade() -> None:
         sa.Column("current_game_id", sa.Integer(), nullable=True),
         sa.Column("invite_code", sa.String(25), nullable=False),
         sa.Column("max_players", sa.SmallInteger(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text(NOW_DEFAULT), nullable=False),
         sa.Column("ended_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint(
             "status IN ('waiting', 'in_progress', 'finished')",
             name="sessions_status_check",
         ),
         sa.CheckConstraint("max_players BETWEEN 1 AND 4", name="sessions_max_players_check"),
-        sa.ForeignKeyConstraint(["current_game_id"], ["games.game_id"], ondelete="SET NULL"),
-        sa.ForeignKeyConstraint(["host_id"], ["users.user_id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["current_game_id"], [GAMES_GAME_ID], ondelete=SET_NULL),
+        sa.ForeignKeyConstraint(["host_id"], [USERS_USER_ID], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("session_id"),
         sa.UniqueConstraint("invite_code", name="sessions_invite_code_key"),
     )
@@ -204,10 +210,10 @@ def upgrade() -> None:
         sa.Column("game_id", sa.Integer(), nullable=False),
         sa.Column("user_id", sa.Integer(), nullable=False),
         sa.Column("move_data", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.ForeignKeyConstraint(["game_id"], ["games.game_id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["session_id"], ["sessions.session_id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["user_id"], ["users.user_id"], ondelete="CASCADE"),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text(NOW_DEFAULT), nullable=False),
+        sa.ForeignKeyConstraint(["game_id"], [GAMES_GAME_ID], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["session_id"], [SESSIONS_SESSION_ID], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["user_id"], [USERS_USER_ID], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("move_id"),
     )
 
@@ -220,11 +226,11 @@ def upgrade() -> None:
         sa.Column("session_id", sa.Integer(), nullable=True),
         sa.Column("type", sa.String(50), nullable=False),
         sa.Column("message", sa.Text(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text(NOW_DEFAULT), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=True),
-        sa.ForeignKeyConstraint(["sender_id"], ["users.user_id"], ondelete="SET NULL"),
-        sa.ForeignKeyConstraint(["session_id"], ["sessions.session_id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["user_id"], ["users.user_id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["sender_id"], [USERS_USER_ID], ondelete=SET_NULL),
+        sa.ForeignKeyConstraint(["session_id"], [SESSIONS_SESSION_ID], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["user_id"], [USERS_USER_ID], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("notification_id"),
     )
 
@@ -238,10 +244,10 @@ def upgrade() -> None:
         sa.Column("score", sa.Integer(), nullable=False),
         sa.Column("time", sa.Integer(), nullable=False),
         sa.Column("winner_flag", sa.Boolean(), server_default=sa.text("false"), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.ForeignKeyConstraint(["game_id"], ["games.game_id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["session_id"], ["sessions.session_id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["user_id"], ["users.user_id"], ondelete="CASCADE"),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text(NOW_DEFAULT), nullable=False),
+        sa.ForeignKeyConstraint(["game_id"], [GAMES_GAME_ID], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["session_id"], [SESSIONS_SESSION_ID], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["user_id"], [USERS_USER_ID], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("score_id"),
     )
 
@@ -254,11 +260,11 @@ def upgrade() -> None:
         sa.Column("role", sa.String(20), server_default=sa.text("'player'"), nullable=False),
         sa.Column("ready_flag", sa.Boolean(), server_default=sa.text("false"), nullable=False),
         sa.Column("connected_flag", sa.Boolean(), server_default=sa.text("true"), nullable=False),
-        sa.Column("joined_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column("joined_at", sa.DateTime(timezone=True), server_default=sa.text(NOW_DEFAULT), nullable=False),
         sa.Column("left_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint("role IN ('host', 'player')", name="sessions_users_role_check"),
-        sa.ForeignKeyConstraint(["session_id"], ["sessions.session_id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["user_id"], ["users.user_id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["session_id"], [SESSIONS_SESSION_ID], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["user_id"], [USERS_USER_ID], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("session_user_id"),
         sa.UniqueConstraint("session_id", "user_id", name="sessions_users_session_id_user_id_key"),
     )
@@ -269,9 +275,9 @@ def upgrade() -> None:
         sa.Column("user_achievement_id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("user_id", sa.Integer(), nullable=False),
         sa.Column("achievement_id", sa.Integer(), nullable=False),
-        sa.Column("unlocked_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column("unlocked_at", sa.DateTime(timezone=True), server_default=sa.text(NOW_DEFAULT), nullable=False),
         sa.ForeignKeyConstraint(["achievement_id"], ["achievements.achievement_id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["user_id"], ["users.user_id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["user_id"], [USERS_USER_ID], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("user_achievement_id"),
         sa.UniqueConstraint("user_id", "achievement_id", name="users_achievements_user_id_achievement_id_key"),
     )
