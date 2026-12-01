@@ -1,10 +1,10 @@
-from sqlalchemy import Index
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Column,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     SmallInteger,
     String,

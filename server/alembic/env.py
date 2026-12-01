@@ -2,9 +2,10 @@ import os
 import sys
 from pathlib import Path
 
-from alembic import context
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, pool
+
+from alembic import context
 
 # Ajouter le dossier server au chemin Python
 SERVER_DIR = Path(__file__).resolve().parents[1]
@@ -16,8 +17,8 @@ ENV_FILE = SERVER_DIR.parent / "database" / ".env"
 if ENV_FILE.exists():
     load_dotenv(ENV_FILE)
 
-from database import Base
-import models
+import models  # noqa: E402, F401
+from database import Base  # noqa: E402
 
 # Récupérer l'URL de connexion
 DATABASE_URL = os.getenv("ALEMBIC_DATABASE_URL")
