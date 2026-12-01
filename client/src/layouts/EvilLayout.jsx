@@ -12,7 +12,6 @@ import {
 import rouletteBackground from "../assets/backgrounds/roulettebg.png";
 import flamingoBackground from "../assets/backgrounds/flamingobg.png";
 import tableBackground from "../assets/backgrounds/tablebg.png";
-import classroomBackground from "../assets/backgrounds/classroombg.jpg";
 
 function getPageBackground(pathname) {
   if (pathname === "/casino") return flamingoBackground;
@@ -56,7 +55,6 @@ const BACKGROUND_BY_ROUTE = {
   "/evil/jeux/ihm-clash": "/assets/ui/fonds_site/bg_jeu_oeil_critique.png",
   "/evil/jeux/plongee": "/assets/ui/fonds_site/bg_jeu_odyssee.png",
   "/multijoueur": "/assets/ui/fonds_site/bg_salon_multijoueur.png",
-  "/salon": classroomBackground,
 };
 
 function getCastleBackgroundStyle(pathname) {
@@ -64,10 +62,10 @@ function getCastleBackgroundStyle(pathname) {
   if (!bgImage) return undefined;
   return {
     backgroundImage: `linear-gradient(rgba(10, 10, 16, 0.30), rgba(5, 5, 8, 0.40)), url("${bgImage}")`,
-    backgroundPosition: "center",
+    backgroundPosition: pathname === "/salon" ? "top center" : "center",
     backgroundRepeat: "no-repeat",
     backgroundSize: "cover",
-    backgroundAttachment: "fixed",
+    backgroundAttachment: pathname === "/salon" ? "scroll" : "fixed",
   };
 }
 
@@ -104,15 +102,16 @@ function EvilLayout() {
   };
 
   const isCasino = ["/casino", "/machine", "/blackjack"].includes(location.pathname);
+  const isSalon = location.pathname === "/salon";
   const castleBgStyle = getCastleBackgroundStyle(location.pathname);
-  const hasCustomBg = isCasino || Boolean(castleBgStyle);
+  const hasCustomBg = isCasino || isSalon || Boolean(castleBgStyle);
   const pageBackground = getPageBackground(location.pathname);
   const casinoIntroBackground = location.pathname === "/casino";
 
   return (
     <div
       className={`min-h-screen ${hasCustomBg ? "" : "bg-gray-950"} casino-layout text-gray-100 font-sans flex flex-col`}
-      style={castleBgStyle}
+      style={isSalon ? undefined : castleBgStyle}
     >
       {/* Barre de navigation Pixel RPG sobre & lumineuse */}
       <header className="navbar-rpg px-4 py-3 flex items-center justify-between sticky top-0 z-50">
@@ -244,7 +243,7 @@ function EvilLayout() {
 
       {/* Contenu dynamique des pages */}
       <div
-        className={`flex-1 w-full ${isDiving ? "p-0 overflow-hidden flex flex-col min-h-0" : isCasino ? "casino-page-stage" : "max-w-7xl mx-auto p-6"}`}
+        className={`flex-1 w-full ${isDiving ? "p-0 overflow-hidden flex flex-col min-h-0" : isSalon ? "salon-layout-stage" : isCasino ? "casino-page-stage" : "max-w-7xl mx-auto p-6"}`}
         style={isCasino ? {
           backgroundImage: casinoIntroBackground
             ? `linear-gradient(rgb(0 0 0 / 42%), rgb(0 0 0 / 42%)), url("${pageBackground}")`

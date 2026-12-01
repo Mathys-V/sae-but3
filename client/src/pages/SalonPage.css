@@ -1,21 +1,29 @@
+.salon-layout-stage {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
 .salon-page {
   width: 100%;
-  padding: 0.25rem 0 1rem;
+  display: flex;
+  flex: 1;
+  padding: 0;
 }
 
 .salon-classroom {
   position: relative;
+  container-type: size;
   width: 100%;
+  flex: 1;
   min-height: 560px;
-  aspect-ratio: 16 / 9;
   overflow: hidden;
   border: 0;
-  background: transparent;
   image-rendering: pixelated;
 }
 
 .salon-desk-overlay {
-  position: fixed;
+  position: absolute;
   z-index: 1;
   inset: 0;
   pointer-events: none;
@@ -23,82 +31,305 @@
 
 .salon-desk-image {
   position: absolute;
-  top: calc(50% + max(1vh, 0.43vw));
+  top: max(calc(51% - 42.857%), 3.456vw);
   left: 50%;
   width: auto;
-  height: max(85.714vh, 36.364vw);
+  height: max(85.714%, 36.364vw);
   aspect-ratio: 2752 / 1536;
-  transform: translate(-50%, -50%);
+  transform: translateX(-50%);
   image-rendering: pixelated;
   pointer-events: none;
   transition: filter 160ms ease;
 }
 
 .salon-desk-overlay:has(.salon-desk-hotspot:hover) .salon-desk-image {
-  filter: drop-shadow(0 0 8px #fff) drop-shadow(0 0 18px rgb(255 255 255 / 90%));
+  filter: drop-shadow(0 0 3px rgb(255 255 255 / 82%))
+    drop-shadow(0 0 6px rgb(255 255 255 / 48%));
 }
 
 .salon-desk-hotspot {
   position: absolute;
-  top: max(19.87vh, 8.43vw);
+  top: max(19.87%, 8.43vw);
   left: 50%;
-  width: max(31.92vh, 13.54vw);
-  height: max(29.91vh, 12.69vw);
+  width: max(31.92%, 13.54vw);
+  height: max(29.91%, 12.69vw);
   transform: translateX(-50%);
   pointer-events: auto;
 }
 
-.salon-room-panel {
+.salon-room-code-hud {
   position: absolute;
   z-index: 2;
-  top: 1rem;
-  left: 1rem;
+  top: 8%;
+  left: 50%;
   display: flex;
   align-items: center;
-  gap: 1.25rem;
-  padding: 0.7rem 0.9rem;
-  border: 2px solid #d2a44e;
-  border-radius: 0.25rem;
-  background: rgb(17 19 29 / 92%);
-  color: #fff5d8;
-  box-shadow: 0 5px 16px rgb(0 0 0 / 30%);
+  gap: 0.7rem;
+  padding: 0.25rem;
+  color: #eeefdf;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  rotate: -1deg;
 }
 
-.salon-room-eyebrow {
-  margin: 0;
-  color: #e6bd67;
+.salon-room-code-hud span {
+  color: rgb(239 241 221 / 78%);
+  font-family: "Segoe Print", "Comic Sans MS", cursive;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-shadow: 0 0 1px rgb(245 246 230 / 85%), 0 0 4px rgb(235 239 217 / 35%);
+}
+
+.salon-room-code-hud strong {
+  color: #f4f3df;
+  font-family: "Segoe Print", "Comic Sans MS", cursive;
+  font-size: 1.4rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-shadow:
+    0 0 1px rgb(255 255 245 / 90%),
+    0.5px 0.4px 0 rgb(255 255 245 / 50%),
+    -0.5px -0.4px 0 rgb(225 232 209 / 55%),
+    0 0 5px rgb(239 242 225 / 32%);
+}
+
+.salon-chat-toggle {
+  position: absolute;
+  z-index: 6;
+  top: 1rem;
+  right: 1rem;
+  display: grid;
+  width: 2.8rem;
+  height: 2.8rem;
+  place-items: center;
+  border: 2px solid #d4a74a;
+  border-radius: 0;
+  background: #1b2236;
+  color: #fff3d2;
+  box-shadow: 3px 3px 0 #0b0d13;
+  transition: background 120ms ease, transform 120ms ease;
+}
+
+.salon-chat-toggle:hover,
+.salon-chat-toggle[aria-expanded="true"] {
+  transform: translate(1px, 1px);
+  background: #8c4838;
+}
+
+.salon-chat-toggle svg {
+  width: 1.4rem;
+  height: 1.4rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+  stroke-width: 2.2;
+  shape-rendering: crispEdges;
+}
+
+.salon-chat-panel {
+  position: absolute;
+  z-index: 5;
+  top: 4.5rem;
+  right: 1rem;
+  display: flex;
+  width: min(360px, calc(100% - 2rem));
+  height: min(68%, 520px);
+  min-height: 300px;
+  flex-direction: column;
+  overflow: hidden;
+  border: 3px solid #d4a74a;
+  border-radius: 0;
+  background: #111827;
+  font-family: "VCR_OSD", monospace;
+  color: #f9f2df;
+  box-shadow: inset 0 0 0 2px #39425a, 4px 4px 0 #090b10;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(calc(100% + 2rem));
+  transition: transform 220ms ease, opacity 180ms ease, visibility 220ms;
+  visibility: hidden;
+}
+
+.salon-chat-panel.is-open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(0);
+  visibility: visible;
+}
+
+.salon-chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.9rem 1rem;
+  border-bottom: 2px solid #806735;
+  background: #242e47;
+}
+
+.salon-chat-header p {
+  margin: 0 0 0.15rem;
+  color: #f0c877;
   font-size: 0.65rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.13em;
   text-transform: uppercase;
 }
 
-.salon-room-panel h1 {
-  margin: 0.1rem 0;
-  color: #fff;
-  font-family: monospace;
-  font-size: 1.15rem;
-  letter-spacing: 0.12em;
-}
-
-.salon-room-panel > div > p:last-child {
+.salon-chat-header h2 {
   margin: 0;
-  color: #d3d0c7;
-  font-size: 0.72rem;
+  font-size: 1rem;
+  font-weight: 700;
 }
 
-.salon-room-panel button {
-  padding: 0.55rem 0.7rem;
-  border: 1px solid #a34a3d;
-  border-radius: 0.2rem;
-  background: #7e302b;
+.salon-chat-header button {
+  width: 2rem;
+  height: 2rem;
+  border: 2px solid #66728c;
+  border-radius: 0;
+  background: #1b2236;
+  color: #fff;
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.salon-chat-messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.65rem;
+  background: repeating-linear-gradient(
+    0deg,
+    #111827 0,
+    #111827 23px,
+    #141c2c 24px
+  );
+  overflow-y: auto;
+  padding: 1rem;
+}
+
+.salon-chat-empty {
+  margin: auto;
+  color: rgb(255 255 255 / 60%);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.salon-chat-message {
+  padding: 0.65rem 0.75rem;
+  border: 2px solid #39425a;
+  border-left: 4px solid #c79a48;
+  border-radius: 0;
+  background: #1b2236;
+}
+
+.salon-chat-message > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.salon-chat-message strong {
+  color: #ffd879;
+  font-size: 0.78rem;
+}
+
+.salon-chat-message time {
+  color: rgb(255 255 255 / 50%);
+  font-size: 0.65rem;
+}
+
+.salon-chat-message p {
+  margin: 0.35rem 0 0;
+  overflow-wrap: anywhere;
+  color: #f3efe6;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.salon-chat-form {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-top: 2px solid #806735;
+  background: #171e30;
+}
+
+.salon-chat-form input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.7rem 0.8rem;
+  border: 2px solid #47536d;
+  border-radius: 0;
+  outline: none;
+  background: #0c1018;
   color: white;
-  font-size: 0.75rem;
-  font-weight: 800;
+  font-size: 0.85rem;
+  font-family: "VCR_OSD", monospace;
 }
 
-.salon-room-panel button:hover {
-  background: #a44036;
+.salon-chat-form input:focus {
+  border-color: #e2b95e;
+}
+
+.salon-chat-form button {
+  display: grid;
+  width: 2.7rem;
+  min-height: 2.7rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 2px solid #d4a74a;
+  border-radius: 0;
+  background: #804137;
+  color: white;
+  box-shadow: 3px 3px 0 #090b10;
+}
+
+.salon-chat-form button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.salon-chat-form button svg {
+  width: 1.2rem;
+  height: 1.2rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+  stroke-width: 2.2;
+  shape-rendering: crispEdges;
+}
+
+.salon-door-exit {
+  position: absolute;
+  z-index: 49;
+  top: 0;
+  left: clamp(0px, calc(50% - 88.913cqh), 12.28%);
+  width: max(18.006cqh, 7.64cqw);
+  height: max(19.345cqh, 8.207cqw);
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  outline: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.salon-door-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  image-rendering: pixelated;
+  pointer-events: none;
+  transition: filter 160ms ease;
+}
+
+.salon-door-exit:hover .salon-door-image {
+  filter: drop-shadow(0 0 3px rgb(255 255 255 / 82%))
+    drop-shadow(0 0 6px rgb(255 255 255 / 48%));
 }
 
 .salon-player {
@@ -162,34 +393,32 @@
   left: 74%;
 }
 
-.salon-classroom-hint {
-  position: absolute;
-  right: 1rem;
-  bottom: 1rem;
-  margin: 0;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid rgb(255 224 155 / 70%);
-  border-radius: 0.2rem;
-  background: rgb(18 21 29 / 86%);
-  color: #fff2cc;
-  font-size: 0.8rem;
-}
-
 @media (max-width: 700px) {
   .salon-classroom {
     min-height: 460px;
-    aspect-ratio: auto;
   }
 
-  .salon-room-panel {
-    top: 0.5rem;
-    left: 0.5rem;
+  .salon-room-code-hud {
+    top: 8%;
     gap: 0.5rem;
-    padding: 0.5rem;
+    max-width: calc(100% - 1rem);
+    padding-left: 0.65rem;
   }
 
-  .salon-room-panel button {
-    max-width: 90px;
+  .salon-room-code-hud span {
+    font-size: 0.55rem;
+  }
+
+  .salon-chat-toggle {
+    top: 0.5rem;
+    right: 0.5rem;
+  }
+
+  .salon-chat-panel {
+    top: 4rem;
+    right: 0.5rem;
+    width: min(340px, calc(100% - 1rem));
+    height: min(70%, 500px);
   }
 
   .salon-player-teacher {
@@ -208,11 +437,4 @@
     left: 80%;
   }
 
-  .salon-classroom-hint {
-    right: 0.5rem;
-    bottom: 0.5rem;
-    left: 0.5rem;
-    font-size: 0.7rem;
-    text-align: center;
-  }
 }

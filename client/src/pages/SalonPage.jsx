@@ -1,6 +1,9 @@
+import { useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore.js";
 import deskImage from "../assets/desk.png";
+import doorImage from "../assets/door.png";
+import classroomBackground from "../assets/backgrounds/classroombg.jpg";
 import "./SalonPage.css";
 
 const ROOM_STORAGE_KEY = "evil_multiplayer_room";
@@ -18,6 +21,9 @@ function SalonPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, role, avatar, userId } = useAuthStore();
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatDraft, setChatDraft] = useState("");
+  const [chatMessages, setChatMessages] = useState([]);
   const room = location.state?.room || readStoredRoom();
 
   if (!room?.code) return <Navigate to="/multijoueur" replace />;
@@ -32,24 +38,127 @@ function SalonPage() {
     }
     navigate("/multijoueur");
   };
+  const sendChatMessage = (event) => {
+    event.preventDefault();
+    const text = chatDraft.trim();
+    if (!text) return;
+    setChatMessages((messages) => [
+      ...messages,
+      {
+        id: `${Date.now()}-${messages.length}`,
+        author: user || "Invité",
+        text,
+        time: new Date().toLocaleTimeString("fr-FR", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      },
+    ]);
+    setChatDraft("");
+  };
 
   return (
     <main className="salon-page">
-      <section className="salon-classroom" aria-label="Salle de classe du salon">
+      <section
+        className="salon-classroom"
+        aria-label="Salle de classe du salon"
+        style={{
+          backgroundImage: `linear-gradient(rgba(10, 10, 16, 0.30), rgba(5, 5, 8, 0.40)), url("${classroomBackground}")`,
+          backgroundPosition: "top center",
+          backgroundRepeat: "no-repeat",
+          backgroundSize: "cover",
+        }}
+      >
         <div className="salon-desk-overlay" aria-hidden="true">
           <img className="salon-desk-image" src={deskImage} alt="" />
           <span className="salon-desk-hotspot" />
         </div>
-        <div className="salon-room-panel">
-          <div>
-            <p className="salon-room-eyebrow">Salon de classe</p>
-            <h1>{room.code}</h1>
-            <p>{room.mode === "create" ? "Salon créé" : "Salon rejoint"}</p>
-          </div>
-          <button type="button" onClick={leaveRoom}>Quitter la salle</button>
+        <div className="salon-room-code-hud">
+          <span>Code du salon : </span>
+          <strong>{room.code}</strong>
         </div>
+        <button
+          className="salon-chat-toggle"
+          type="button"
+          onClick={() => setChatOpen((open) => !open)}
+          aria-label={chatOpen ? "Fermer le chat" : "Ouvrir le chat"}
+          aria-expanded={chatOpen}
+          aria-controls="salon-chat-panel"
+          title={chatOpen ? "Fermer le chat" : "Ouvrir le chat"}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-5.5A7.5 7.5 0 1 1 20 11.5Z" />
+            <path d="M8 11h.01M12 11h.01M16 11h.01" />
+          </svg>
+        </button>
+        <aside
+          id="salon-chat-panel"
+          className={`salon-chat-panel ${chatOpen ? "is-open" : ""}`}
+          aria-hidden={!chatOpen}
+        >
+          <header className="salon-chat-header">
+            <div>
+              <h2>Chat</h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setChatOpen(false)}
+              aria-label="Fermer le chat"
+            >
+              ×
+            </button>
+          </header>
+          <div className="salon-chat-messages" aria-live="polite">
+            {chatMessages.length === 0 ? (
+              <p className="salon-chat-empty">La conversation commence ici.</p>
+            ) : (
+              chatMessages.map((message) => (
+                <article className="salon-chat-message" key={message.id}>
+                  <div>
+                    <strong>{message.author}</strong>
+                    <time>{message.time}</time>
+                  </div>
+                  <p>{message.text}</p>
+                </article>
+              ))
+            )}
+          </div>
+          <form className="salon-chat-form" onSubmit={sendChatMessage}>
+            <label className="sr-only" htmlFor="salon-chat-input">
+              Ton message
+            </label>
+            <input
+              id="salon-chat-input"
+              value={chatDraft}
+              onChange={(event) => setChatDraft(event.target.value)}
+              maxLength={400}
+              placeholder="Écrire un message…"
+            />
+            <button
+              type="submit"
+              disabled={!chatDraft.trim()}
+              aria-label="Envoyer le message"
+              title="Envoyer"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m22 2-7 20-4-9-9-4Z" />
+                <path d="M22 2 11 13" />
+              </svg>
+            </button>
+          </form>
+        </aside>
+        <button
+          className="salon-door-exit"
+          type="button"
+          onClick={leaveRoom}
+          aria-label="Quitter le salon par la porte"
+        >
+          <img className="salon-door-image" src={doorImage} alt="" />
+        </button>
 
-        <div className={`salon-player ${isAdmin ? "salon-player-teacher" : `salon-player-student salon-seat-${seatIndex}`}`}>
+        <div
+          className={`salon-player ${isAdmin ? "salon-player-teacher" : `salon-player-student salon-seat-${seatIndex}`}`}
+        >
           <img
             src={`/assets/ui/Barre-de-Navigation/Icones_profil/${avatar || (isAdmin ? "Icon48" : "Icon1")}.png`}
             alt=""
@@ -59,9 +168,6 @@ function SalonPage() {
             <span>{isAdmin ? "Professeur · Admin" : "Élève"}</span>
           </div>
         </div>
-        <p className="salon-classroom-hint">
-          {isAdmin ? "Tu es installé à la place du professeur." : "Tu es installé à une place d’élève."}
-        </p>
       </section>
     </main>
   );
