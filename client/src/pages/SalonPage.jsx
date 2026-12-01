@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore.js";
 import { ressourcesBUT } from "../data/ressources.js";
@@ -47,6 +47,7 @@ function SalonPage() {
   const [chatMessages, setChatMessages] = useState([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [launchNotice, setLaunchNotice] = useState(false);
+  const settingsDialogRef = useRef(null);
   const [commonGameKey, setCommonGameKey] = useState(
     () => readRoomSettings(room?.code)?.gameKey || room?.commonGameKey || "",
   );
@@ -54,6 +55,9 @@ function SalonPage() {
   const isAdmin = room?.mode === "create" || role === "admin";
   const commonGame = GAME_OPTIONS.find((game) => game.id === commonGameKey);
   const seatIndex = Math.abs(Number(userId) || (user || "").length) % 3;
+  const playerClassName = isAdmin
+    ? "salon-player salon-player-teacher"
+    : "salon-player salon-player-student salon-seat-" + seatIndex;
   const leaveRoom = () => {
     try {
       sessionStorage.removeItem(ROOM_STORAGE_KEY);
@@ -108,6 +112,51 @@ function SalonPage() {
     window.addEventListener("storage", syncRoomSettings);
     return () => window.removeEventListener("storage", syncRoomSettings);
   }, [room?.code]);
+
+  useEffect(() => {
+    if (settingsOpen && settingsDialogRef.current && !settingsDialogRef.current.open) {
+      settingsDialogRef.current.showModal();
+    }
+  }, [settingsOpen]);
+
+  const closeSettings = () => {
+    if (settingsDialogRef.current?.open) settingsDialogRef.current.close();
+    setSettingsOpen(false);
+  };
+
+  let commonGameDisplay;
+  if (isAdmin) {
+    commonGameDisplay = (
+      <label className="salon-game-select-label" htmlFor="salon-common-game">
+        <span>Choisis le jeu pour tout le salon</span>
+        <select
+          id="salon-common-game"
+          value={commonGameKey}
+          onChange={(event) => selectCommonGame(event.target.value)}
+        >
+          <option value="">Sélectionner un jeu</option>
+          {GAME_OPTIONS.map((game) => (
+            <option value={game.id} key={game.id}>
+              {game.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  } else if (commonGame) {
+    commonGameDisplay = (
+      <div className="salon-common-game-value">
+        {commonGame.icon && <img src={commonGame.icon} alt="" />}
+        <strong>{commonGame.name}</strong>
+      </div>
+    );
+  } else {
+    commonGameDisplay = (
+      <p className="salon-no-common-game">
+        L’admin n’a pas encore choisi de jeu.
+      </p>
+    );
+  }
 
   if (!room?.code) return <Navigate to="/multijoueur" replace />;
 
@@ -217,9 +266,9 @@ function SalonPage() {
         </button>
         <div className="salon-launch-area">
           {launchNotice && (
-            <p className="salon-launch-notice" role="status">
+            <output className="salon-launch-notice">
               Le lancement multijoueur sera bientôt disponible.
-            </p>
+            </output>
           )}
           <button
             className="salon-launch-button"
@@ -232,17 +281,13 @@ function SalonPage() {
         </div>
 
         {settingsOpen && (
-          <div
+          <dialog
+            ref={settingsDialogRef}
             className="salon-settings-scrim"
-            onClick={() => setSettingsOpen(false)}
+            aria-labelledby="salon-settings-title"
+            onClose={() => setSettingsOpen(false)}
           >
-            <section
-              className="salon-settings-panel"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="salon-settings-title"
-              onClick={(event) => event.stopPropagation()}
-            >
+            <section className="salon-settings-panel">
               <header className="salon-settings-header">
                 <div>
                   <p>Configuration du salon</p>
@@ -250,7 +295,7 @@ function SalonPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setSettingsOpen(false)}
+                  onClick={closeSettings}
                   aria-label="Fermer les paramètres"
                 >
                   ×
@@ -278,37 +323,7 @@ function SalonPage() {
                       <h3>Jeu commun</h3>
                     </div>
                   </div>
-                  {isAdmin ? (
-                    <label
-                      className="salon-game-select-label"
-                      htmlFor="salon-common-game"
-                    >
-                      Choisis le jeu pour tout le salon
-                      <select
-                        id="salon-common-game"
-                        value={commonGameKey}
-                        onChange={(event) =>
-                          selectCommonGame(event.target.value)
-                        }
-                      >
-                        <option value="">Sélectionner un jeu</option>
-                        {GAME_OPTIONS.map((game) => (
-                          <option value={game.id} key={game.id}>
-                            {game.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : commonGame ? (
-                    <div className="salon-common-game-value">
-                      {commonGame.icon && <img src={commonGame.icon} alt="" />}
-                      <strong>{commonGame.name}</strong>
-                    </div>
-                  ) : (
-                    <p className="salon-no-common-game">
-                      L’admin n’a pas encore choisi de jeu.
-                    </p>
-                  )}
+                  {commonGameDisplay}
                 </div>
               </div>
               {isAdmin ? null : (
@@ -318,12 +333,10 @@ function SalonPage() {
                 </footer>
               )}
             </section>
-          </div>
+          </dialog>
         )}
 
-        <div
-          className={`salon-player ${isAdmin ? "salon-player-teacher" : `salon-player-student salon-seat-${seatIndex}`}`}
-        >
+        <div className={playerClassName}>
           <img
             src={`/assets/ui/Barre-de-Navigation/Icones_profil/${avatar || (isAdmin ? "Icon48" : "Icon1")}.png`}
             alt=""

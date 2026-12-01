@@ -68,12 +68,22 @@
 }
 
 .salon-settings-scrim {
-  position: absolute;
-  z-index: 60;
+  position: fixed;
   inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
   display: grid;
   place-items: center;
   padding: 1rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: auto;
+}
+
+.salon-settings-scrim::backdrop {
   background: rgb(5 8 14 / 62%);
 }
 
@@ -579,6 +589,7 @@
 }
 
 .salon-launch-notice {
+  display: block;
   max-width: min(320px, calc(100vw - 3rem));
   margin: 0;
   padding: 0.6rem 0.75rem;
@@ -589,6 +600,17 @@
   font-size: 0.7rem;
   line-height: 1.5;
   box-shadow: 3px 3px 0 #090b10;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .salon-page *,
+  .salon-page *::before,
+  .salon-page *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 .salon-player {

@@ -96,6 +96,17 @@
   background: #bd4d3e;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .multiplayer-page *,
+  .multiplayer-page *::before,
+  .multiplayer-page *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 .multiplayer-join-form {
   display: flex;
   width: 100%;
