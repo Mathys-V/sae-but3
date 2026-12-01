@@ -35,6 +35,8 @@ class PersonalGameSummaryItem(BaseModel):
     total_players: int = 0
     best_score: int | None = None
     best_time_seconds: int | None = None
+    played: bool = False
+    last_played_ts: float | None = None
 
 
 class PersonalSummaryResponse(BaseModel):

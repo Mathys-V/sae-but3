@@ -5,6 +5,44 @@ import {
 } from "./accountStorage";
 
 const STORAGE_KEY = "personal_records";
+const PLAYED_GAMES_KEY = "played_games";
+
+function normalizePlayedKey(gameKey) {
+  return gameKey === "blackjack" ? "casino" : gameKey;
+}
+
+/**
+ * Charge la liste des jeux déjà joués par le compte actif ({ [gameKey]: { lastPlayedAt, count } }).
+ */
+export function loadPlayedGames() {
+  const data = readAccountJson(PLAYED_GAMES_KEY, {});
+  return data && typeof data === "object" ? data : {};
+}
+
+/**
+ * Marque un jeu comme joué pour le compte actif (local + BDD).
+ * @param {string} gameKey
+ */
+export function markGamePlayed(gameKey) {
+  const normalized = normalizePlayedKey(gameKey);
+  if (!normalized) return;
+  const current = loadPlayedGames();
+  const prev = current[normalized];
+  const updated = {
+    ...current,
+    [normalized]: {
+      lastPlayedAt: Date.now(),
+      count: (prev?.count || 0) + 1,
+    },
+  };
+  writeAccountJson(PLAYED_GAMES_KEY, updated);
+  pushProgressToServer(PLAYED_GAMES_KEY, updated);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent("evil-played-games-updated", { detail: { gameKey: normalized } }),
+    );
+  }
+}
 
 /**
  * Formate une durée en secondes au format MM:SS.
@@ -46,6 +84,7 @@ export function recordPersonalBest(
   gameKey,
   { score = 0, timeSeconds = null, mode = "score_desc" } = {},
 ) {
+  markGamePlayed(gameKey);
   const all = loadPersonalRecords();
   const prev = all[gameKey] || null;
 

@@ -1,9 +1,13 @@
+import json
+from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from database import get_db
+from models.progression import UserGameProgress
 from models.stats import Game, Score
 from models.user import User
 from routers.gameplay import find_game_by_identifier
@@ -86,13 +90,62 @@ def _compute_ranked_players(
     return ranking_mode, ranked_items
 
 
+def _to_unix_ts(dt_val: datetime | str | None) -> float | None:
+    if dt_val is None:
+        return None
+    if isinstance(dt_val, str):
+        try:
+            dt_val = datetime.fromisoformat(dt_val)
+        except ValueError:
+            return None
+    if dt_val.tzinfo is None:
+        dt_val = dt_val.replace(tzinfo=timezone.utc)
+    return dt_val.timestamp()
+
+
+def _load_progress_activity(db: Session, user_id: int) -> dict[str, float]:
+    """Récupère les jeux ayant une trace de progression ou de lancement dans user_game_progress."""
+    activity: dict[str, float] = {}
+    rows = db.query(UserGameProgress).filter(UserGameProgress.user_id == user_id).all()
+    key_to_game = {
+        "plongee_meta": "plongee",
+        "plongee_run": "plongee",
+        "plongee_bestiary": "plongee",
+        "blackjack": "casino",
+    }
+    for row in rows:
+        ts = _to_unix_ts(row.updated_at) or 0.0
+        mapped = key_to_game.get(row.game_key)
+        if mapped:
+            activity[mapped] = max(activity.get(mapped, 0.0), ts)
+        if row.game_key == "played_games" and row.data_json:
+            try:
+                parsed = json.loads(row.data_json)
+            except json.JSONDecodeError:
+                parsed = {}
+            if isinstance(parsed, dict):
+                for gk, meta in parsed.items():
+                    last_ms = (meta or {}).get("lastPlayedAt") if isinstance(meta, dict) else None
+                    item_ts = float(last_ms) / 1000.0 if isinstance(last_ms, (int, float)) else ts
+                    normalized = "casino" if gk == "blackjack" else gk
+                    activity[normalized] = max(activity.get(normalized, 0.0), item_ts)
+    return activity
+
+
 @router.get("/me/summary", response_model=PersonalSummaryResponse)
 def get_my_records_summary(
     db: Annotated[Session, Depends(get_db)],
     current_user: Annotated[User, Depends(get_current_user)],
 ):
-    """Renvoie le record personnel et le rang mondial du joueur connecté pour tous les jeux."""
+    """Renvoie le record personnel, le rang mondial et l'activité de jeu du joueur connecté."""
     games = db.query(Game).filter(Game.active_flag.is_(True)).all()
+    score_dates = dict(
+        db.query(Score.game_id, func.max(Score.created_at))
+        .filter(Score.user_id == current_user.user_id)
+        .group_by(Score.game_id)
+        .all()
+    )
+    progress_activity = _load_progress_activity(db, current_user.user_id)
     records: dict[str, PersonalGameSummaryItem] = {}
 
     for game in games:
@@ -107,6 +160,12 @@ def get_my_records_summary(
                 found_score = sc
                 break
 
+        score_ts = _to_unix_ts(score_dates.get(game.game_id))
+        prog_ts = progress_activity.get(game_key)
+        played = score_ts is not None or prog_ts is not None
+        candidates = [t for t in (score_ts, prog_ts) if t is not None]
+        last_played_ts = max(candidates) if candidates else None
+
         records[game_key] = PersonalGameSummaryItem(
             game_key=game_key,
             game_id=game.game_id,
@@ -116,6 +175,8 @@ def get_my_records_summary(
             total_players=len(ranked_items),
             best_score=found_score.score if found_score else None,
             best_time_seconds=found_score.time if found_score else None,
+            played=played,
+            last_played_ts=last_played_ts,
         )
 
     return PersonalSummaryResponse(records=records)

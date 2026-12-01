@@ -24,7 +24,7 @@ import {
   formatKeyLabel,
   useKeybindingsStore,
 } from "../store/keybindingsStore";
-import { recordPersonalBest } from "../utils/personalRecords";
+import { markGamePlayed, recordPersonalBest } from "../utils/personalRecords";
 
 const TIMER_TOTAL_MS = 15000;
 
@@ -428,6 +428,7 @@ export default function IhmClashGame() {
 
   const handleStartSolo = () => {
     playIhmSfx("click");
+    markGamePlayed("ihm-clash");
     hasRecordedRef.current = false;
     setIsNewRecord(false);
     setExpandedRounds({});
@@ -440,6 +441,7 @@ export default function IhmClashGame() {
 
   const handleStartThematic = (axisId) => {
     playIhmSfx("click");
+    markGamePlayed("ihm-clash");
     hasRecordedRef.current = false;
     setIsNewRecord(false);
     setExpandedRounds({});
@@ -491,6 +493,7 @@ export default function IhmClashGame() {
   });
 
   const handleStartMultiBattle = (players) => {
+    markGamePlayed("ihm-clash");
     hasRecordedRef.current = false;
     setExpandedRounds({});
     resetRoundTimer();

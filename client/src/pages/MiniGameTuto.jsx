@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import kaplay from "kaplay";
 import { recordGameSession } from "../services/api.js";
 import { useAuthStore } from "../store/authStore.js";
-import { recordPersonalBest } from "../utils/personalRecords.js";
+import { markGamePlayed, recordPersonalBest } from "../utils/personalRecords.js";
 
 function MiniGameTuto() {
   const canvasRef = useRef(null);
@@ -13,6 +13,7 @@ function MiniGameTuto() {
 
   useEffect(() => {
     document.title = "EvilJV | Tutoriel";
+    markGamePlayed("tutoriel");
     startTimeRef.current = Date.now();
     completedRef.current = false;
 

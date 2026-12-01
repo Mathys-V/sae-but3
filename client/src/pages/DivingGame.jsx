@@ -28,6 +28,7 @@ import {
 } from "../utils/accountStorage.js";
 import {
   formatSpeedrunTime,
+  markGamePlayed,
   recordPersonalBest,
 } from "../utils/personalRecords.js";
 
@@ -97,6 +98,7 @@ function DivingGame({
 
   useEffect(() => {
     document.title = "EvilJV | L'Odyssée (R5.A.06)";
+    markGamePlayed("plongee");
   }, []);
 
   useEffect(() => {

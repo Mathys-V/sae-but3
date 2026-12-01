@@ -54,11 +54,11 @@ function PersonalBestCard({
 
   if (!hasServerBest && !hasLocalBest) {
     return (
-      <div className="mt-3 rounded-lg border border-slate-700/80 bg-slate-950/80 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-        <span className="text-slate-300 font-semibold">
+      <div className="mt-3 border border-[#8e6f33]/70 bg-[#1a2234] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+        <span className="text-amber-100 font-semibold">
           ⭐ Mon record personnel
         </span>
-        <span className="text-slate-400 italic">
+        <span className="text-slate-300 italic">
           Aucune partie terminée pour le moment
         </span>
       </div>
@@ -83,32 +83,32 @@ function PersonalBestCard({
       : null;
 
   return (
-    <div className="mt-3 rounded-lg border border-amber-500/50 bg-amber-950/35 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+    <div className="mt-3 border-2 border-[#c4973f] bg-[#362814]/85 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
       <div className="flex items-center gap-2.5 min-w-0">
-        <span className="text-amber-300 font-bold text-xs uppercase tracking-wide shrink-0">
+        <span className="text-amber-200 font-bold text-xs uppercase tracking-wide shrink-0">
           ⭐ Mon record
         </span>
         {hasServerBest && personalBest.rank ? (
-          <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-amber-900/70 text-amber-200 border border-amber-600/60">
+          <span className="text-[11px] font-mono font-bold px-2 py-0.5 bg-amber-900/80 text-amber-100 border border-amber-500">
             Rang #{personalBest.rank}
             {totalPlayers > 0 ? ` / ${totalPlayers}` : ""}
           </span>
         ) : (
-          <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-600">
+          <span className="text-[11px] font-mono px-2 py-0.5 bg-[#1e273d] text-slate-200 border border-slate-500">
             {isGuest ? `${pseudo || "Invité"} (local)` : "Hors classement"}
           </span>
         )}
       </div>
 
       <div className="flex items-center gap-2 font-mono">
-        <span className="text-sm font-bold text-amber-300">{metricText}</span>
+        <span className="text-sm font-bold text-amber-200">{metricText}</span>
         {secondaryText && (
-          <span className="text-[11px] text-slate-300">({secondaryText})</span>
+          <span className="text-[11px] text-amber-100/80">({secondaryText})</span>
         )}
       </div>
 
       {isGuest && (
-        <p className="w-full text-[11px] text-slate-400">
+        <p className="w-full text-[11px] text-amber-100/75">
           Connectez-vous avec un compte pour enregistrer votre record dans le classement mondial.
         </p>
       )}
@@ -178,25 +178,25 @@ export default function Leaderboard({
   const displayName = title || data?.game_name || gameId;
 
   return (
-    <div className="bg-slate-900/95 border border-slate-700/90 rounded-xl p-4 shadow-lg">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2 border-b border-slate-800">
+    <div className="bg-[#21293e]/95 border-2 border-[#b58c3c] p-4 shadow-md">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2 border-b border-[#b58c3c]/40">
         <div className="flex items-center gap-2">
           <span className="text-base" aria-hidden="true">🏆</span>
-          <h3 className="text-sm sm:text-base font-bold text-slate-100">
+          <h3 className="text-sm sm:text-base font-bold text-amber-100">
             {displayName}
           </h3>
         </div>
-        <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-800 text-cyan-300 border border-slate-700">
+        <span className="text-[11px] font-mono px-2 py-0.5 bg-[#192032] text-amber-200 border border-[#9e7b36]">
           {rankingMode === "time_asc" ? "⏱️ Plus rapide" : "🎯 Meilleur score"}
         </span>
       </div>
 
       {loading ? (
-        <p className="text-slate-400 text-xs py-4 text-center">
+        <p className="text-slate-300 text-xs py-4 text-center">
           Chargement du classement...
         </p>
       ) : rows.length === 0 ? (
-        <p className="text-slate-400 text-xs py-4 text-center">
+        <p className="text-slate-300 text-xs py-4 text-center">
           Aucun score enregistré dans le classement mondial pour ce jeu.
         </p>
       ) : (
@@ -204,26 +204,26 @@ export default function Leaderboard({
           {rows.map((entry) => (
             <li
               key={`${entry.rank}-${entry.pseudo}`}
-              className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm border transition ${
+              className={`flex items-center justify-between gap-2 px-3 py-2 text-xs sm:text-sm border transition ${
                 entry.is_current_user
-                  ? "bg-cyan-950/60 border-cyan-500/70 text-white"
-                  : "bg-slate-950/75 border-slate-800 text-slate-200"
+                  ? "bg-amber-950/60 border-amber-400 text-white"
+                  : "bg-[#1a2235] border-[#435174] text-slate-100"
               }`}
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-7 text-center font-mono font-bold text-amber-400 shrink-0">
+                <span className="w-7 text-center font-mono font-bold text-amber-300 shrink-0">
                   {getRankMedal(entry.rank)}
                 </span>
                 <span className="font-semibold truncate">{entry.pseudo}</span>
                 {entry.is_current_user && (
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-800 text-cyan-100 shrink-0">
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 bg-amber-700 text-amber-50 shrink-0">
                     Vous
                   </span>
                 )}
               </div>
 
               <div className="flex items-center gap-2 font-mono shrink-0">
-                <span className="font-bold text-emerald-400">
+                <span className="font-bold text-emerald-300">
                   {formatPrimaryMetric(
                     rankingMode,
                     entry.score,
@@ -231,7 +231,7 @@ export default function Leaderboard({
                   )}
                 </span>
                 {rankingMode === "time_asc" && (
-                  <span className="text-[11px] text-slate-400 hidden sm:inline">
+                  <span className="text-[11px] text-slate-300 hidden sm:inline">
                     {entry.score} pts
                   </span>
                 )}

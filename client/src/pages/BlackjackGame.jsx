@@ -16,6 +16,7 @@ import {
 } from "../utils/accountStorage.js";
 import {
   getPersonalRecord,
+  markGamePlayed,
   recordPersonalBest,
 } from "../utils/personalRecords.js";
 import "./BlackjackGame.css";
@@ -65,6 +66,7 @@ export default function BlackjackGame() {
   );
 
   useEffect(() => {
+    markGamePlayed("casino");
     const reload = () => {
       const next = readBankroll();
       setBankroll(next);

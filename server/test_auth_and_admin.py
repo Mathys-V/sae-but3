@@ -261,6 +261,8 @@ def run_tests():
     assert "plongee" in summary.records
     assert summary.records["plongee"].rank == 2
     assert summary.records["plongee"].best_time_seconds == 120
+    assert summary.records["plongee"].played is True
+    assert summary.records["plongee"].last_played_ts is not None
 
     # Vérification isolation et persistance de la progression par compte
     save_game_progress(

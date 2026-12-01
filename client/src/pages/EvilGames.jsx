@@ -16,7 +16,7 @@ const COURSE_TO_GAME_KEY = {
 
 function formatCourseRecordBadge(courseId, serverSummary, localRecords) {
   const gameKey = COURSE_TO_GAME_KEY[courseId];
-  if (!gameKey) return "Bientôt disponible";
+  if (!gameKey) return "Aucun record";
 
   const srv = serverSummary?.[gameKey] || null;
   const loc = localRecords?.[gameKey] || null;
@@ -44,133 +44,54 @@ function formatCourseRecordBadge(courseId, serverSummary, localRecords) {
   return `🏆 Record : ${bestScore} pts${rankSuffix}`;
 }
 
-const THEME_CLASSES = {
-  casino: {
-    border: "border-red-500/70 bg-red-950/90 hover:border-red-400 hover:shadow-red-900/40 hover:shadow-lg",
-    badgeId: "bg-red-950/80 text-red-200 border-red-700/60",
-    badgeTag: "bg-red-950/80 text-red-200 border border-red-700/60",
-    titleHover: "group-hover:text-red-200",
-    bottomBar: "border-red-800/60 bg-red-950/60",
-    btn: "bg-red-700 hover:bg-red-600 text-white shadow-md hover:shadow-red-500/40",
-  },
-  ihm: {
-    border: "border-emerald-500/70 bg-emerald-950/90 hover:border-emerald-400 hover:shadow-emerald-900/40 hover:shadow-lg",
-    badgeId: "bg-emerald-950/80 text-emerald-200 border-emerald-700/60",
-    badgeTag: "bg-emerald-950/80 text-emerald-200 border border-emerald-700/60",
-    titleHover: "group-hover:text-emerald-200",
-    bottomBar: "border-emerald-800/60 bg-emerald-950/60",
-    btn: "bg-emerald-700 hover:bg-emerald-600 text-white shadow-md hover:shadow-emerald-500/40",
-  },
-  plongee: {
-    border: "border-sky-500/70 bg-sky-950/90 hover:border-sky-400 hover:shadow-sky-900/40 hover:shadow-lg",
-    badgeId: "bg-sky-950/80 text-sky-200 border-sky-700/60",
-    badgeTag: "bg-sky-950/80 text-sky-200 border border-sky-700/60",
-    titleHover: "group-hover:text-sky-200",
-    bottomBar: "border-sky-800/60 bg-sky-950/60",
-    btn: "bg-sky-700 hover:bg-sky-600 text-white shadow-md hover:shadow-sky-500/40",
-  },
-  default: {
-    border: "border-cyan-500/60 bg-slate-900/90 hover:border-cyan-400 hover:shadow-cyan-900/30 hover:shadow-lg",
-    badgeId: "bg-gray-700/80 text-cyan-300 border-gray-600/50",
-    badgeTag: "bg-cyan-950/80 text-cyan-300 border border-cyan-700/50",
-    titleHover: "group-hover:text-cyan-200",
-    bottomBar: "border-gray-700/60 bg-slate-950/40",
-    btn: "bg-cyan-700 hover:bg-cyan-600 text-white shadow-md hover:shadow-cyan-500/40",
-  },
-};
-
-function themeKeyFor(cours) {
-  if (cours.id === "R1.06") return "casino";
-  if (cours.id === "R3.01") return "ihm";
-  if (cours.id === "R5.A.06") return "plongee";
-  return "default";
-}
-
 /**
- * Composant de carte de ressource / mini-jeu (le profil du bloc de jeu).
- * Met en valeur les jeux dotés d'assets dédiés (fond d'ambiance, sprite pixel art, tag).
+ * Carte RPG pixel-art d'un jeu jouable dans le catalogue Mes jeux.
  */
 function CourseCard({ cours, recordLabel }) {
-  const hasGame = Boolean(cours.path);
-  const theme = themeKeyFor(cours);
-  const isCasino = theme === "casino";
-  const isIhm = theme === "ihm";
-  const isPlongee = theme === "plongee";
-  const themeClasses = THEME_CLASSES[theme];
-
-  const getBackgroundGradient = () => {
-    if (!cours.bgImage) return undefined;
-    if (isCasino) {
-      return `linear-gradient(to right, rgba(35, 8, 16, 0.72) 0%, rgba(48, 10, 22, 0.45) 55%, rgba(48, 10, 22, 0.2) 100%), url(${cours.bgImage})`;
-    }
-    if (isIhm) {
-      return `linear-gradient(to right, rgba(6, 35, 18, 0.75) 0%, rgba(10, 48, 25, 0.45) 55%, rgba(10, 48, 25, 0.2) 100%), url(${cours.bgImage})`;
-    }
-    if (isPlongee) {
-      return `linear-gradient(to right, rgba(8, 25, 45, 0.75) 0%, rgba(12, 38, 65, 0.45) 55%, rgba(12, 38, 65, 0.2) 100%), url(${cours.bgImage})`;
-    }
-    return `linear-gradient(to right, rgba(8, 18, 35, 0.72) 0%, rgba(12, 28, 52, 0.45) 55%, rgba(12, 28, 52, 0.2) 100%), url(${cours.bgImage})`;
-  };
-
   return (
     <div
-      className={`relative rounded-lg border overflow-hidden p-3.5 flex flex-col justify-between min-h-[9.5rem] transition-all duration-300 group shadow-md ${
-        hasGame
-          ? themeClasses.border
-          : "bg-gray-800 border-gray-700 hover:border-gray-600"
-      }`}
+      className="pixel-rpg-card relative overflow-hidden p-4 flex flex-col justify-between min-h-[10.5rem] group"
       style={
         cours.bgImage
           ? {
-              backgroundImage: getBackgroundGradient(),
+              backgroundImage: `linear-gradient(to right, rgba(28, 36, 56, 0.86) 0%, rgba(34, 44, 68, 0.62) 60%, rgba(28, 36, 56, 0.38) 100%), url("${cours.bgImage}")`,
               backgroundSize: "cover",
               backgroundPosition: "center",
             }
           : undefined
       }
     >
-      {/* Sprite ou illustration du jeu dans le coin supérieur droit (uniquement si configuré) */}
       {cours.spriteIcon && (
-        <div className="absolute top-2 right-2 pointer-events-none opacity-85 group-hover:opacity-100 group-hover:scale-110 transition-transform duration-300">
+        <div className="absolute top-3 right-3 pointer-events-none transition-transform duration-200 group-hover:scale-110">
           <img
             src={cours.spriteIcon}
             alt={cours.nom}
-            className="w-16 h-16 object-contain filter drop-shadow-[0_4px_10px_rgba(0,0,0,0.8)] [image-rendering:pixelated]"
+            className="w-16 h-16 object-contain pixelated filter drop-shadow-[0_4px_10px_rgba(0,0,0,0.85)]"
           />
         </div>
       )}
 
-      {/* En-tête : Badge identifiant & Titre du cours */}
-      <div className="relative z-10 pr-14">
-        <div className="flex flex-wrap items-center gap-2 mb-1.5">
-          <span className={`font-mono text-xs font-bold px-1.5 py-0.5 rounded border ${hasGame ? themeClasses.badgeId : "bg-gray-700/80 text-gray-300 border-gray-600/50"}`}>
+      <div className="relative z-10 pr-20 space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-vcr text-xs font-bold px-2 py-0.5 bg-[#1b2236]/95 text-amber-200 border border-[#b58c3c]">
             {cours.id}
           </span>
           {cours.tag && (
-            <span className={`text-[10px] font-semibold tracking-wide uppercase px-2 py-0.5 rounded-full ${hasGame ? themeClasses.badgeTag : "bg-gray-900/80 text-gray-300 border border-gray-700/50"}`}>
+            <span className="font-vcr text-[11px] font-bold tracking-wide uppercase px-2 py-0.5 bg-[#2d2240]/90 text-amber-100 border border-[#cfa349]">
               {cours.tag}
             </span>
           )}
         </div>
-        <div className={`font-bold text-sm text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] line-clamp-2 leading-snug transition-colors ${hasGame ? themeClasses.titleHover : "group-hover:text-gray-200"}`}>
+        <h3 className="font-bold text-base text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] group-hover:text-amber-200 transition-colors">
           {cours.nom}
-        </div>
+        </h3>
       </div>
 
-      {/* Bas de carte : Record personnel & Bouton d'accès */}
-      <div className={`flex justify-between items-center mt-3 pt-2 border-t -mx-3.5 -mb-3.5 px-3.5 pb-2.5 rounded-b-lg relative z-10 backdrop-blur-[2px] ${hasGame ? themeClasses.bottomBar : "border-gray-700/60 bg-slate-950/40"}`}>
-        <span className="text-xs text-amber-200 font-semibold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+      <div className="flex justify-between items-center gap-3 mt-4 pt-3 border-t border-[#b58c3c]/60 -mx-4 -mb-4 px-4 pb-3 bg-[#1d253a]/90 relative z-10">
+        <span className="text-xs text-amber-200 font-semibold font-vcr">
           {recordLabel}
         </span>
-        <Link
-          to={cours.path ? cours.path : `/evil/jeux/${cours.id}`}
-          style={hasGame ? { color: "#ffffff" } : undefined}
-          className={`font-bold text-xs sm:text-sm flex items-center gap-1.5 px-3 py-1.5 rounded transition-all duration-200 ${
-            hasGame
-              ? themeClasses.btn
-              : "text-blue-400 hover:text-blue-300 hover:bg-blue-950/40"
-          }`}
-        >
+        <Link to={cours.path} className="pixel-btn-rpg-gold text-xs sm:text-sm py-1.5 px-3.5">
           <span>▶</span>
           <span>Lancer</span>
         </Link>
@@ -181,7 +102,10 @@ function CourseCard({ cours, recordLabel }) {
 
 function EvilGames() {
   const { token, isGuest, userId, guestSessionId } = useAuthStore();
-  const [serverSummary, setServerSummary] = useState(null);
+  const [serverSummaryState, setServerSummaryState] = useState({
+    token: null,
+    records: null,
+  });
   const [recordTick, setRecordTick] = useState(0);
 
   const localRecords = useMemo(
@@ -190,60 +114,70 @@ function EvilGames() {
     [userId, isGuest, guestSessionId, recordTick],
   );
 
-  // Ressources BUT 1
-  const jeuxBUT1 = ressourcesBUT.BUT1.slice(0, 6);
-
-  // Ressources BUT 2 (Déverrouillées pour le développement)
-  const jeuxBUT2 = ressourcesBUT.BUT2.slice(0, 3);
-
-  // Ressources BUT 3 : inclut en priorité le jeu de plongée R5.A.06
-  const divingGame = ressourcesBUT.BUT3.find((c) => c.id === "R5.A.06");
-  const otherBUT3 = ressourcesBUT.BUT3.filter((c) => c.id !== "R5.A.06").slice(0, 2);
-  const jeuxBUT3 = divingGame ? [divingGame, ...otherBUT3] : ressourcesBUT.BUT3.slice(0, 3);
+  // Uniquement les ressources qui possèdent un vrai jeu jouable
+  const jeuxBUT1 = ressourcesBUT.BUT1.filter((c) => Boolean(c.path));
+  const jeuxBUT2 = ressourcesBUT.BUT2.filter((c) => Boolean(c.path));
+  const jeuxBUT3 = ressourcesBUT.BUT3.filter((c) => Boolean(c.path));
 
   useEffect(() => {
     document.title = "EvilJV | Mes Jeux";
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-
-    async function loadSummary() {
-      if (!token || isGuest) {
-        if (!cancelled) setServerSummary(null);
-        return;
-      }
-      const res = await fetchMyRecordsSummary(token);
-      if (!cancelled) {
-        setServerSummary(res?.records || null);
-      }
-    }
-
-    void loadSummary();
     const handleSync = () => setRecordTick((t) => t + 1);
     window.addEventListener("evil-account-progress-synced", handleSync);
     window.addEventListener("evil-personal-record-updated", handleSync);
     window.addEventListener("evil-account-changed", handleSync);
     return () => {
-      cancelled = true;
       window.removeEventListener("evil-account-progress-synced", handleSync);
       window.removeEventListener("evil-personal-record-updated", handleSync);
       window.removeEventListener("evil-account-changed", handleSync);
     };
-  }, [token, isGuest, userId, guestSessionId]);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!token || isGuest) return undefined;
+
+    async function loadSummary() {
+      const res = await fetchMyRecordsSummary(token);
+      if (!cancelled) {
+        setServerSummaryState({
+          token,
+          records: res?.records || null,
+        });
+      }
+    }
+
+    void loadSummary();
+    return () => {
+      cancelled = true;
+    };
+  }, [token, isGuest, userId]);
+
+  const serverSummary =
+    !isGuest && token && serverSummaryState.token === token
+      ? serverSummaryState.records
+      : null;
 
   return (
-    <main className="space-y-8">
-      <div className="bg-blue-900 text-white p-6 text-center rounded shadow-lg">
-        <h1 className="text-4xl font-bold">Mes jeux</h1>
+    <main className="space-y-6 pb-8 animate-fade-in">
+      {/* Bannière Pixel RPG claire */}
+      <div className="pixel-rpg-banner p-6 text-center">
+        <h1 className="font-alagard text-4xl sm:text-5xl text-amber-200 tracking-wider">
+          Mes jeux
+        </h1>
+        <p className="text-xs sm:text-sm text-amber-100/85 mt-1 font-vcr">
+          Lancez les mini-jeux disponibles du cursus BUT Informatique
+        </p>
       </div>
 
-      {/* BUT 1 - Débloqué */}
-      <section>
-        <h2 className="text-2xl font-bold mb-4">
-          But 1 : complétez toutes les ressources
+      {/* BUT 1 */}
+      <section className="pixel-rpg-panel p-5 space-y-4">
+        <h2 className="font-alagard text-2xl sm:text-3xl text-amber-200 tracking-wide">
+          BUT 1 : Ressources jouables
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {jeuxBUT1.map((cours) => (
             <CourseCard
               key={cours.id}
@@ -254,17 +188,17 @@ function EvilGames() {
         </div>
       </section>
 
-      {/* BUT 2 - Déverrouillé pour le dev */}
-      <section>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-2xl font-bold">
-            But 2 : complétez toutes les ressources
+      {/* BUT 2 - Badge Déverrouillé (Dev) conservé */}
+      <section className="pixel-rpg-panel p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-alagard text-2xl sm:text-3xl text-amber-200 tracking-wide">
+            BUT 2 : Ressources jouables
           </h2>
-          <span className="text-xs px-2.5 py-1 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono font-semibold">
+          <span className="font-vcr text-xs px-2.5 py-1 bg-amber-900/75 text-amber-200 border border-amber-400 font-bold">
             🔓 Déverrouillé (Dev)
           </span>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {jeuxBUT2.map((cours) => (
             <CourseCard
               key={cours.id}
@@ -275,17 +209,17 @@ function EvilGames() {
         </div>
       </section>
 
-      {/* BUT 3 - Déverrouillé pour le dev */}
-      <section>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-2xl font-bold">
-            But 3 : complétez toutes les ressources
+      {/* BUT 3 - Badge Déverrouillé (Dev) conservé */}
+      <section className="pixel-rpg-panel p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-alagard text-2xl sm:text-3xl text-amber-200 tracking-wide">
+            BUT 3 : Ressources jouables
           </h2>
-          <span className="text-xs px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-mono font-semibold">
+          <span className="font-vcr text-xs px-2.5 py-1 bg-emerald-900/75 text-emerald-200 border border-emerald-400 font-bold">
             🔓 Déverrouillé (Dev)
           </span>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {jeuxBUT3.map((cours) => (
             <CourseCard
               key={cours.id}
@@ -295,26 +229,6 @@ function EvilGames() {
           ))}
         </div>
       </section>
-
-      {/* Widgets du bas */}
-      <div className="space-y-4">
-        <div className="bg-gray-800 p-4 rounded border border-gray-700">
-          <h3 className="font-bold mb-2">CHRONOLOGIE</h3>
-          <p className="text-gray-500 text-sm text-center py-4">
-            Aucune activité ne nécessite d'action
-          </p>
-        </div>
-
-        <div className="bg-gray-800 p-4 rounded border border-red-900/50 relative overflow-hidden">
-          <h3 className="font-bold mb-2 text-red-500">
-            CALENDRIER DE LA CORRUPTION
-          </h3>
-          <p className="text-center text-lg py-8 font-mono">
-            Les joueurs ont X jours pour compléter le jeu sinon tout l'IUT est
-            corrompu !
-          </p>
-        </div>
-      </div>
     </main>
   );
 }

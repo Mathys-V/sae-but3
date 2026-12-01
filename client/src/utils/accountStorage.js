@@ -148,6 +148,7 @@ const SYNCABLE_KEYS = [
   "economy",
   "blackjack",
   "personal_records",
+  "played_games",
 ];
 
 /**

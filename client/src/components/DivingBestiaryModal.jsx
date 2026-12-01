@@ -181,7 +181,7 @@ export default function DivingBestiaryModal({ isOpen, onClose }) {
                       <>
                         <span>•</span>
                         <span className="text-emerald-300 font-semibold">
-                          Captures : {kills}
+                          {kills > 1 ? "Tués" : "Tué"} : {kills}
                         </span>
                       </>
                     )}

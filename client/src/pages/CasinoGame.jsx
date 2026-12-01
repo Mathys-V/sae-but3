@@ -11,7 +11,7 @@ import "./CasinoGame.css";
 import { recordGameSession } from "../services/api.js";
 import { useAuthStore } from "../store/authStore.js";
 import Leaderboard from "../components/Leaderboard.jsx";
-import { recordPersonalBest } from "../utils/personalRecords.js";
+import { markGamePlayed, recordPersonalBest } from "../utils/personalRecords.js";
 
 const SYMBOL_SPRITES = {
   seven: { x: 3, y: 3, label: "7" },
@@ -92,6 +92,7 @@ export default function CasinoGame() {
 
   useEffect(() => {
     document.title = "EvilJV | Casino";
+    markGamePlayed("casino");
     startTimeRef.current = Date.now();
     savedRef.current = false;
     return () => {
