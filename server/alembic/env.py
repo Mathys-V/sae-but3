@@ -1,25 +1,44 @@
+import os
 import sys
 from pathlib import Path
 
 from alembic import context
+from dotenv import load_dotenv
 from sqlalchemy import create_engine, pool
 
 # Ajouter le dossier server au chemin Python
 SERVER_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SERVER_DIR))
 
-# Charger la configuration existante et les modèles
-from database import DATABASE_URL, Base
+# Charger le .env situé dans le dossier database
+ENV_FILE = SERVER_DIR.parent / "database" / ".env"
+
+if ENV_FILE.exists():
+    load_dotenv(ENV_FILE)
+
+from database import Base
 import models
 
-# Métadonnées des modèles SQLAlchemy
-target_metadata = Base.metadata
+# Récupérer l'URL de connexion
+DATABASE_URL = os.getenv("ALEMBIC_DATABASE_URL")
 
+if not DATABASE_URL:
+    raise RuntimeError(
+        "ALEMBIC_DATABASE_URL n'est pas définie. "
+        "Aucune migration ne sera exécutée."
+    )
+
+if DATABASE_URL.startswith("postgresql://"):
+    DATABASE_URL = DATABASE_URL.replace(
+        "postgresql://", "postgresql+psycopg2://", 1
+    )
+
+target_metadata = Base.metadata
 config = context.config
 
 
 def run_migrations_offline():
-    """Exécute les migrations sans connexion directe à la base."""
+    """Exécute les migrations sans connexion directe."""
     context.configure(
         url=DATABASE_URL,
         target_metadata=target_metadata,
@@ -33,7 +52,7 @@ def run_migrations_offline():
 
 
 def run_migrations_online():
-    """Exécute les migrations avec une connexion à la base."""
+    """Exécute les migrations avec une connexion."""
     engine = create_engine(DATABASE_URL, poolclass=pool.NullPool)
 
     with engine.connect() as connection:
