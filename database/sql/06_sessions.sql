@@ -14,6 +14,7 @@ CREATE TABLE sessions (
     current_game_id  INTEGER     -- NULL au départ, jeu en cours ensuite
         REFERENCES games(game_id) ON DELETE SET NULL,
     invite_code VARCHAR(25) NOT NULL UNIQUE,    -- généré même en solo
+	settings JSONB NULL,
     max_players SMALLINT NOT NULL
         CHECK (max_players BETWEEN 1 AND 4),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
