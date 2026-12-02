@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { generateSessionQuestions } from "../../ihm/data/questionGenerator.js";
 import IhmViewportSimulator from "../../ihm/components/IhmViewportSimulator.jsx";
 import IhmCardViewer from "../../ihm/components/IhmCardViewer.jsx";
-import { scrollAppToTop } from "../../../utils/scrollToTop.js";
 import { playBossSfx } from "../bossAudio.js";
 import BossSpriteAvatar from "./BossSpriteAvatar.jsx";
 import BossAdwareOverlays from "./BossAdwareOverlays.jsx";
@@ -151,7 +150,6 @@ export default function BossPhaseIhm({
     setTimeLeft(validatedCount >= 4 ? 16 : 15);
     setTrapWarning("");
     setAdwareState(createAdwareStateForAudit(validatedCount));
-    scrollAppToTop();
   };
 
   const quote = getDuelQuote(validatedCount, hasAnswered, isCorrect, isTimeout);

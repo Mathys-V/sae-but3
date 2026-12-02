@@ -23,6 +23,14 @@ function loadBossArenaAssets(k) {
     ["obs-air-vent", "/assets/plongee/obstacles/air_vent.png"],
     ["obs-hazard-crystal", "/assets/plongee/obstacles/hazard_crystal.png"],
     ["mine", "/assets/plongee/enemies/monsters/mine.png"],
+    ["proj-player-bolt", "/assets/boss/proj_player_bolt.png"],
+    ["proj-super-ects", "/assets/boss/proj_super_ects.png"],
+    ["orb-sonar", "/assets/boss/orb_sonar.png"],
+    ["orb-glitch-404", "/assets/boss/orb_glitch_404.png"],
+    ["orb-parry-gold", "/assets/boss/orb_parry_gold.png"],
+    ["wave-shock", "/assets/boss/wave_shock.png"],
+    ["platform-desk", "/assets/boss/platform_desk.png"],
+    ["coffee-mug", "/assets/boss/coffee_mug.png"],
   ];
   for (const [key, path] of sprites) {
     k.loadSprite(key, path);
@@ -73,11 +81,9 @@ function buildArenaGeometry(k, state) {
   // 3 pupitres-plateformes traversables par le bas (et désactivées pendant l'inondation)
   for (const plat of ARENA_PLATFORMS) {
     const platObj = k.add([
-      k.rect(plat.w, plat.h),
+      k.sprite("platform-desk"),
       k.pos(plat.x, plat.y),
-      k.color(68, 44, 28),
-      k.outline(2, k.rgb(214, 162, 54)),
-      k.area(),
+      k.area({ shape: new k.Rect(k.vec2(0, 0), plat.w, plat.h) }),
       k.body({ isStatic: true }),
       k.platformEffector({ surfaceArc: 170 }),
       k.z(20),

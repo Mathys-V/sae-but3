@@ -103,14 +103,15 @@ function fireAllySupportBolt(k, origin, target, isPhase3) {
   const dir = target.pos.sub(origin);
   if (dir.len() < 4) return;
   const unitDir = dir.unit();
+  const angleDeg = (Math.atan2(unitDir.y, unitDir.x) * 180) / Math.PI;
 
   const bolt = k.add([
-    k.circle(5),
+    k.sprite("proj-player-bolt"),
     k.pos(origin.x, origin.y),
     k.anchor("center"),
-    k.color(125, 211, 252),
-    k.outline(1, k.rgb(255, 255, 255)),
-    k.area(),
+    k.rotate(angleDeg),
+    k.scale(0.95),
+    k.area({ shape: new k.Rect(k.vec2(0, 0), 14, 9) }),
     k.z(60),
     "ally-support-bolt",
   ]);

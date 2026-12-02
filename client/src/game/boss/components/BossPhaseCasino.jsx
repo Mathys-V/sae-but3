@@ -5,7 +5,6 @@ import {
   scoreHand,
   settleHand,
 } from "../../casino/blackjackLogic.js";
-import { scrollAppToTop } from "../../../utils/scrollToTop.js";
 import { playBossSfx } from "../bossAudio.js";
 import BossSpriteAvatar from "./BossSpriteAvatar.jsx";
 
@@ -238,7 +237,6 @@ export default function BossPhaseCasino({
     setPhaseState("acting");
     setTimeLeft(nextModifier === "overclock" ? 9 : BASE_TURN_SECONDS);
     setRoundFeedback(null);
-    scrollAppToTop();
   };
 
   const isShaking = Boolean(roundFeedback && !roundFeedback.won);

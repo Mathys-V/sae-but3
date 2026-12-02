@@ -88,16 +88,16 @@ export function launchShockwave(k, boss, bossState, enraged) {
 
     for (const dir of [-1, 1]) {
       const wave = k.add([
-        k.rect(28, 36),
-        k.pos(originX + dir * 20, FLOOR_Y - 18),
+        k.sprite("wave-shock"),
+        k.pos(originX + dir * 20, FLOOR_Y - 22),
+        k.scale(1.15),
         k.anchor("center"),
-        k.color(251, 146, 60),
-        k.outline(2, k.rgb(255, 248, 204)),
-        k.area(),
+        k.area({ shape: new k.Rect(k.vec2(0, 0), 24, 34) }),
         k.z(55),
         "boss-hazard",
         { damage: 16 },
       ]);
+      wave.flipX = dir < 0;
       wave.onUpdate(() => {
         wave.pos.x += dir * speed * k.dt();
         if ((wave.pos.x < LEFT_WALL - 30 || wave.pos.x > RIGHT_WALL + 30) && wave.exists()) {
@@ -144,9 +144,33 @@ export function launchQualityGateLaser(k, bossState, enraged) {
       "boss-hazard",
       { damage: 22 },
     ]);
+    const coreBeam = k.add([
+      k.rect(ARENA_W - 74, 8),
+      k.pos(ARENA_W / 2, laserY),
+      k.anchor("center"),
+      k.color(255, 241, 242),
+      k.z(57),
+    ]);
+    const leftEmitter = k.add([
+      k.sprite("orb-glitch-404"),
+      k.pos(LEFT_WALL - 4, laserY),
+      k.anchor("center"),
+      k.scale(1.3),
+      k.z(58),
+    ]);
+    const rightEmitter = k.add([
+      k.sprite("orb-glitch-404"),
+      k.pos(RIGHT_WALL + 4, laserY),
+      k.anchor("center"),
+      k.scale(1.3),
+      k.z(58),
+    ]);
 
     k.wait(0.45, () => {
       if (beam.exists()) k.destroy(beam);
+      if (coreBeam.exists()) k.destroy(coreBeam);
+      if (leftEmitter.exists()) k.destroy(leftEmitter);
+      if (rightEmitter.exists()) k.destroy(rightEmitter);
     });
   });
 }
@@ -169,12 +193,14 @@ export function launchBugVolleyWithParry(k, boss, player, bossState, onParryHitB
     const vy = Math.sin(ang) * orbSpeed;
 
     const orb = k.add([
-      k.circle(isParryOrb ? 14 : 10),
+      k.sprite(isParryOrb ? "orb-parry-gold" : "orb-glitch-404"),
       k.pos(origin.x, origin.y),
       k.anchor("center"),
-      k.color(...(isParryOrb ? [250, 204, 21] : [239, 68, 68])),
-      k.outline(2, k.rgb(...(isParryOrb ? [255, 255, 255] : [254, 202, 202]))),
-      k.area(),
+      k.scale(isParryOrb ? 1.2 : 1.05),
+      k.rotate(0),
+      k.area({
+        shape: new k.Rect(k.vec2(0, 0), isParryOrb ? 24 : 18, isParryOrb ? 24 : 18),
+      }),
       k.z(58),
       isParryOrb ? "boss-parry-orb" : "boss-hazard",
       {
@@ -184,9 +210,11 @@ export function launchBugVolleyWithParry(k, boss, player, bossState, onParryHitB
     ]);
 
     orb.onUpdate(() => {
+      const dt = k.dt();
+      orb.angle += (isParryOrb ? 160 : 240) * dt;
       if (orb.parried) return;
-      orb.pos.x += vx * k.dt();
-      orb.pos.y += vy * k.dt();
+      orb.pos.x += vx * dt;
+      orb.pos.y += vy * dt;
       if (
         (orb.pos.x < 10 || orb.pos.x > ARENA_W - 10 || orb.pos.y < 10 || orb.pos.y > FLOOR_Y + 40) &&
         orb.exists()

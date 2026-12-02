@@ -53,8 +53,8 @@ export const KEYBINDING_SCHEMA = [
     subtitle: "Phases 2D : saut, dash d'esquive, tir directionnel et Super-Tir ECTS",
     actions: [
       { id: "shoot", label: "Tirer / Parer l'Orbe Doré", allowMouse: true },
-      { id: "jump", label: "Sauter / Double-saut (Phase 4)" },
-      { id: "dash", label: "Dash d'esquive" },
+      { id: "jump", label: "Sauter / Double-saut" },
+      { id: "dash", label: "Dash d'esquive", allowMouse: true },
       { id: "special", label: "Super-Tir ECTS (3 pièces)" },
     ],
   },
@@ -85,8 +85,8 @@ export const DEFAULT_KEYBINDINGS = {
   },
   boss: {
     shoot: { primary: "MouseLeft", secondary: "j" },
-    jump: { primary: "z", secondary: "ArrowUp" },
-    dash: { primary: "Space", secondary: "Shift" },
+    jump: { primary: "Space", secondary: "z" },
+    dash: { primary: "Shift", secondary: "MouseRight" },
     special: { primary: "e", secondary: "k" },
   },
 };
@@ -118,8 +118,8 @@ export const KEYBINDING_PRESETS = {
     },
     boss: {
       shoot: { primary: "j", secondary: "Enter" },
-      jump: { primary: "z", secondary: "ArrowUp" },
-      dash: { primary: "Space", secondary: "Shift" },
+      jump: { primary: "Space", secondary: "z" },
+      dash: { primary: "Shift", secondary: "l" },
       special: { primary: "e", secondary: "k" },
     },
   },
@@ -148,21 +148,34 @@ export const KEYBINDING_PRESETS = {
     },
     boss: {
       shoot: { primary: "MouseLeft", secondary: "j" },
-      jump: { primary: "w", secondary: "ArrowUp" },
-      dash: { primary: "Space", secondary: "Shift" },
+      jump: { primary: "Space", secondary: "w" },
+      dash: { primary: "Shift", secondary: "MouseRight" },
       special: { primary: "e", secondary: "k" },
     },
   },
 };
 
+function migrateLegacyBossBindings(bossCandidate) {
+  if (!bossCandidate) return bossCandidate;
+  const legacyDashSpace = bossCandidate.dash?.primary === "Space";
+  const legacyJumpKey = bossCandidate.jump?.primary === "z" || bossCandidate.jump?.primary === "w";
+  if (!legacyDashSpace || !legacyJumpKey) return bossCandidate;
+  return {
+    ...bossCandidate,
+    jump: { ...DEFAULT_KEYBINDINGS.boss.jump },
+    dash: { ...DEFAULT_KEYBINDINGS.boss.dash },
+  };
+}
+
 function mergeWithDefaults(candidate) {
   const result = {};
   for (const section of KEYBINDING_SCHEMA) {
     const cat = section.category;
+    const rawCategory = cat === "boss" ? migrateLegacyBossBindings(candidate?.[cat]) : candidate?.[cat];
     result[cat] = {};
     for (const action of section.actions) {
       const def = DEFAULT_KEYBINDINGS[cat][action.id];
-      const incoming = candidate?.[cat]?.[action.id];
+      const incoming = rawCategory?.[action.id];
       result[cat][action.id] = {
         primary: incoming && "primary" in incoming ? incoming.primary : def.primary,
         secondary: incoming && "secondary" in incoming ? incoming.secondary : def.secondary,

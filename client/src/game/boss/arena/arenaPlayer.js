@@ -19,6 +19,8 @@ function buildBossKeyCache(bindings) {
     special: getActionKaplayKeys(bindings, "boss", "special"),
     shootMouseLeft: actionUsesMouse(bindings, "boss", "shoot", "MouseLeft"),
     shootMouseRight: actionUsesMouse(bindings, "boss", "shoot", "MouseRight"),
+    dashMouseRight: actionUsesMouse(bindings, "boss", "dash", "MouseRight"),
+    dashMouseLeft: actionUsesMouse(bindings, "boss", "dash", "MouseLeft"),
   };
 }
 
@@ -43,19 +45,21 @@ function spawnBulletImpactDamage(k, target, damage, isSuper) {
 function fireArenaProjectile(k, origin, dirVec, isSuper, onShootNetwork) {
   const speed = isSuper ? 760 : 660;
   const damage = isSuper ? 115 : 13;
-  const radius = isSuper ? 14 : 6;
   const color = isSuper ? [253, 224, 71] : [103, 232, 249];
+  const angleDeg = (Math.atan2(dirVec.y, dirVec.x) * 180) / Math.PI;
 
   playBossSfx(isSuper ? "special" : "hit", isSuper ? 0.8 : 0.45);
   onShootNetwork?.({ x: origin.x, y: origin.y, dx: dirVec.x, dy: dirVec.y, isSuper });
 
   const bullet = k.add([
-    k.circle(radius),
+    k.sprite(isSuper ? "proj-super-ects" : "proj-player-bolt"),
     k.pos(origin.x, origin.y),
     k.anchor("center"),
-    k.color(color[0], color[1], color[2]),
-    k.outline(2, k.rgb(255, 255, 255)),
-    k.area(),
+    k.rotate(angleDeg),
+    k.scale(isSuper ? 1.35 : 1.25),
+    k.area({
+      shape: new k.Rect(k.vec2(0, 0), isSuper ? 22 : 16, isSuper ? 14 : 10),
+    }),
     k.z(62),
     "player-projectile",
   ]);
@@ -259,7 +263,11 @@ export function setupArenaPlayer(k, state, callbacks) {
 
   const tryStartDash = (inputX, inputY) => {
     if (pState.dashCooldown > 0 || pState.dashTimer > 0) return;
-    if (!wasPressed(k, keys.dash)) return;
+    const keyDash = wasPressed(k, keys.dash);
+    const mouseDash =
+      (keys.dashMouseRight && k.isMousePressed("right")) ||
+      (keys.dashMouseLeft && k.isMousePressed("left"));
+    if (!keyDash && !mouseDash) return;
     pState.dashTimer = 0.2;
     pState.dashCooldown = 1.6;
     pState.invulnTimer = Math.max(pState.invulnTimer, 0.28);
@@ -331,10 +339,12 @@ export function setupArenaPlayer(k, state, callbacks) {
       player.pos.x += dx * 320 * dt;
     }
 
-    if (wasPressed(k, keys.jump) && pState.jumpsLeft > 0) {
-      player.jump(690);
+    const jumpTriggered = wasPressed(k, keys.jump) || wasPressed(k, keys.moveUp);
+    if (jumpTriggered && pState.jumpsLeft > 0) {
+      player.jump(710);
       pState.jumpsLeft -= 1;
-      playBossSfx("dash", 0.35);
+      playBossSfx("click", 0.55);
+      spawnImpactRing(k, player.pos.add(0, 14), [226, 232, 240]);
     }
 
     if (isHeld(k, keys.moveDown) && player.isGrounded() && player.pos.y < FLOOR_Y - 40) {
@@ -382,12 +392,14 @@ export function setupArenaPlayer(k, state, callbacks) {
 
     if (pState.mode === "swim") {
       updateSwimMotion(dt, dx, dy);
+      player.pos.y = k.clamp(player.pos.y, CEILING_Y + 20, FLOOR_Y - 18);
     } else {
       updatePlatformMotion(dt, dx);
+      if (player.pos.y < CEILING_Y + 20) player.pos.y = CEILING_Y + 20;
+      if (player.pos.y > FLOOR_Y + 12) player.pos.y = FLOOR_Y - 16;
     }
 
     player.pos.x = k.clamp(player.pos.x, LEFT_WALL + 14, RIGHT_WALL - 14);
-    player.pos.y = k.clamp(player.pos.y, CEILING_Y + 20, FLOOR_Y - 18);
 
     handleCombatInputs();
   });

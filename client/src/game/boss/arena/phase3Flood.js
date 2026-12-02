@@ -196,20 +196,22 @@ function fireSonarFanOrRing(k, shieldBoss, player, patternIdx) {
     const vx = Math.cos(ang) * speed;
     const vy = Math.sin(ang) * speed;
     const orb = k.add([
-      k.circle(isRing ? 8 : 9),
+      k.sprite("orb-sonar"),
       k.pos(shieldBoss.pos.x, shieldBoss.pos.y + 12),
       k.anchor("center"),
-      k.color(isRing ? 34 : 56, isRing ? 211 : 189, isRing ? 238 : 248),
-      k.outline(2, k.rgb(224, 242, 254)),
-      k.area(),
+      k.scale(isRing ? 0.95 : 1.1),
+      k.rotate(0),
+      k.area({ shape: new k.Rect(k.vec2(0, 0), 16, 16) }),
       k.z(42),
       "boss-hazard",
       "phase3-prop",
       { damage: 14 },
     ]);
     orb.onUpdate(() => {
-      orb.pos.x += vx * k.dt();
-      orb.pos.y += vy * k.dt();
+      const dt = k.dt();
+      orb.pos.x += vx * dt;
+      orb.pos.y += vy * dt;
+      orb.angle += 220 * dt;
       if (
         (orb.pos.x < 10 || orb.pos.x > ARENA_W - 10 || orb.pos.y < 40 || orb.pos.y > ARENA_H) &&
         orb.exists()

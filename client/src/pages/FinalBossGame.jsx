@@ -153,6 +153,8 @@ function BossArenaCanvasStage({
     const canvas = document.createElement("canvas");
     canvas.tabIndex = 0;
     canvas.className = "w-full h-full block focus:outline-none";
+    const preventContext = (e) => e.preventDefault();
+    canvas.addEventListener("contextmenu", preventContext);
     host.appendChild(canvas);
 
     const opts = bootOptionsRef.current;
@@ -175,6 +177,7 @@ function BossArenaCanvasStage({
     canvas.focus({ preventScroll: true });
 
     return () => {
+      canvas.removeEventListener("contextmenu", preventContext);
       cleanup?.();
       canvas.remove();
     };
@@ -191,15 +194,15 @@ function BossArenaCanvasStage({
   const specialSummary = formatKeyLabel(bossBindings?.special?.primary);
 
   return (
-    <div className="max-w-4xl mx-auto space-y-2">
+    <div className="w-full space-y-1.5">
       <div className="border-2 border-[#d4a74a] bg-[#0e1320] shadow-[0_6px_0_#090d16]">
         <div ref={stageHostRef} className="w-full aspect-[4/3]" />
       </div>
-      <div className="bg-[#1b2236]/95 border border-[#9e7b36]/80 px-3 py-2 flex flex-wrap justify-between gap-2 text-[11px] font-vcr text-slate-200">
+      <div className="bg-[#1b2236]/95 border border-[#9e7b36]/80 px-2.5 py-1 flex flex-wrap justify-between gap-2 text-[10px] sm:text-[11px] font-vcr text-slate-200">
         <span>🏃 Bouger : {moveSummary}</span>
         <span>🦘 Sauter (x2) : {jumpSummary}</span>
         <span>💨 Dash (invuln.) : {dashSummary}</span>
-        <span>⚡ Tirer / Parer Orbe Doré : {shootSummary}</span>
+        <span>⚡ Tirer / Parer : {shootSummary}</span>
         <span>★ Super-Tir (3 ECTS) : {specialSummary}</span>
       </div>
     </div>
@@ -354,10 +357,6 @@ export default function FinalBossGame({
   }, []);
 
   useEffect(() => {
-    scrollAppToTop();
-  }, [stage, arenaRunKey]);
-
-  useEffect(() => {
     const bump = () => setUnlockTick((t) => t + 1);
     window.addEventListener("evil-boss-unlock-changed", bump);
     window.addEventListener("evil-account-changed", bump);
@@ -465,6 +464,7 @@ export default function FinalBossGame({
     setArenaRunKey((k) => k + 1);
     setIsPaused(false);
     setStage(4);
+    scrollAppToTop();
   };
 
   const handleDamagePlayer = useCallback(
@@ -547,8 +547,10 @@ export default function FinalBossGame({
     );
   }
 
+  const isArenaStage = stage === 3 || stage === 4;
+
   return (
-    <main className="space-y-4 pb-8">
+    <main className={isArenaStage ? "py-1" : "space-y-4 pb-8"}>
       {stage === "briefing" && (
         <div className="space-y-4">
           <div className="max-w-4xl mx-auto">
@@ -570,7 +572,18 @@ export default function FinalBossGame({
       )}
 
       {isInActiveCombat && (
-        <>
+        <div
+          className={
+            isArenaStage
+              ? "mx-auto flex flex-col justify-center gap-1.5 min-h-[calc(100dvh-4.6rem)]"
+              : "space-y-4"
+          }
+          style={
+            isArenaStage
+              ? { width: "min(100%, 880px, calc((100dvh - 10.8rem) * 4 / 3))" }
+              : undefined
+          }
+        >
           <BossUnifiedHeader
             phase={stage}
             bossHp={bossHp}
@@ -584,6 +597,7 @@ export default function FinalBossGame({
             teammates={teammates}
             isPaused={isPaused}
             usedCheckpoint={usedCheckpoint}
+            compact={isArenaStage}
             onQuit={handleQuit}
             onTogglePause={() => setIsPaused((p) => !p)}
             onOpenKeys={() => setIsKeysOpen(true)}
@@ -620,6 +634,7 @@ export default function FinalBossGame({
               });
               setArenaRunKey((k) => k + 1);
               setStage(3);
+              scrollAppToTop();
             }}
             onHudUpdate={(data) => {
               setStage(data.phase);
@@ -633,7 +648,7 @@ export default function FinalBossGame({
             onVictory={handleArenaVictory}
             onDefeat={handleArenaDefeat}
           />
-        </>
+        </div>
       )}
 
       {stage === "defeat" && (

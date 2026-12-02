@@ -37,5 +37,5 @@ Tous les fichiers audio et visuels listés ci-dessous proviennent de créateurs 
 
 ## 🎓 Boss Final — *Le Doyen 404* (`boss/` & `ui/games/icon_boss_final.png`)
 
-- **Sprites & Arène (`boss/doyen_404_sheet.png`, `boss/doyen_hand.png`, `boss/stamp_ajourne.png`, `boss/ects_coin.png`, `boss/bg_amphi_boss.png`, `ui/games/icon_boss_final.png`)** : Pixel art 16-bit original créé pour le projet SAE-BUT3.
+- **Sprites & Arène (`boss/doyen_404_sheet.png`, `boss/doyen_hand.png`, `boss/stamp_ajourne.png`, `boss/ects_coin.png`, `boss/bg_amphi_boss.png`, `boss/proj_player_bolt.png`, `boss/proj_super_ects.png`, `boss/orb_sonar.png`, `boss/orb_glitch_404.png`, `boss/orb_parry_gold.png`, `boss/wave_shock.png`, `boss/platform_desk.png`, `boss/coffee_mug.png`, `ui/games/icon_boss_final.png`)** : Pixel art 16-bit original créé pour le projet SAE-BUT3.
 - **Musiques & Effets Sonores** : réutilisation des pistes et effets CC0 de **Juhani Junkala** (`ihm/sounds/` & `plongee/sounds/`) et **Kenney** cités ci-dessus.

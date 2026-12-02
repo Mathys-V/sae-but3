@@ -85,6 +85,7 @@ function EvilLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const isDiving = location.pathname.includes("/plongee");
+  const isBossRoute = location.pathname === "/evil/jeux/boss-final";
   const { user, userId, token, role, isGuest, guestSessionId, avatar, logout } = useAuthStore();
   const { coins, reloadForCurrentAccount } = useEconomyStore();
   const syncKeybindingsFromServer = useKeybindingsStore((s) => s.syncFromServer);
@@ -277,7 +278,7 @@ function EvilLayout() {
 
       {/* Contenu dynamique des pages */}
       <div
-        className={`flex-1 w-full ${isDiving ? "p-0 overflow-hidden flex flex-col min-h-0" : isCasino ? "casino-page-stage" : "max-w-7xl mx-auto p-6"}`}
+        className={`flex-1 w-full ${isDiving ? "p-0 overflow-hidden flex flex-col min-h-0" : isCasino ? "casino-page-stage" : isBossRoute ? "max-w-7xl mx-auto px-3 sm:px-5 py-2" : "max-w-7xl mx-auto p-6"}`}
         style={isCasino ? {
           backgroundImage: casinoIntroBackground
             ? `linear-gradient(rgb(0 0 0 / 42%), rgb(0 0 0 / 42%)), url("${pageBackground}")`
@@ -290,10 +291,12 @@ function EvilLayout() {
         {isCasino ? <div className="max-w-7xl mx-auto p-6"><Outlet /></div> : <Outlet />}
       </div>
 
-      {/* Footer fixe visible sur toutes les pages */}
-      <footer className={`${location.pathname === "/casino" ? "casino-intro-footer" : ""} footer-rpg text-center p-3 text-xs text-amber-100/80 shrink-0 font-vcr tracking-wide`}>
-        Projet étudiant SAE — Evil MesCoursJV
-      </footer>
+      {/* Footer fixe visible sur toutes les pages (masqué dans les arènes 2D) */}
+      {!isDiving && !isBossRoute && (
+        <footer className={`${location.pathname === "/casino" ? "casino-intro-footer" : ""} footer-rpg text-center p-3 text-xs text-amber-100/80 shrink-0 font-vcr tracking-wide`}>
+          Projet étudiant SAE — Evil MesCoursJV
+        </footer>
+      )}
     </div>
   );
 }

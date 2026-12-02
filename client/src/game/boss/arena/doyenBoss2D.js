@@ -47,33 +47,18 @@ function createCoffeeMugOnDesk(k) {
   const px = plat.x + plat.w / 2;
   const py = plat.y - 24;
   const cup = k.add([
-    k.rect(20, 18),
+    k.sprite("coffee-mug"),
     k.pos(px, py),
+    k.scale(1.35),
     k.anchor("center"),
-    k.color(146, 64, 14),
-    k.outline(2, k.rgb(253, 224, 71)),
-    k.area(),
+    k.area({ shape: new k.Rect(k.vec2(0, 0), 20, 20) }),
     k.z(39),
     "coffee-pickup",
-  ]);
-  const foam = k.add([
-    k.rect(14, 4),
-    k.pos(px, py - 5),
-    k.anchor("center"),
-    k.color(254, 243, 199),
-    k.z(40),
   ]);
   let t = 0;
   cup.onUpdate(() => {
     t += k.dt();
     cup.pos.y = py + Math.sin(t * 3.5) * 4;
-    if (foam.exists()) {
-      foam.pos.x = cup.pos.x;
-      foam.pos.y = cup.pos.y - 5;
-    }
-  });
-  cup.onDestroy(() => {
-    if (foam.exists()) k.destroy(foam);
   });
 }
 
