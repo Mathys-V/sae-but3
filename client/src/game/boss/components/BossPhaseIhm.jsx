@@ -2,27 +2,46 @@ import { useCallback, useEffect, useState } from "react";
 import { generateSessionQuestions } from "../../ihm/data/questionGenerator.js";
 import IhmViewportSimulator from "../../ihm/components/IhmViewportSimulator.jsx";
 import IhmCardViewer from "../../ihm/components/IhmCardViewer.jsx";
+import { scrollAppToTop } from "../../../utils/scrollToTop.js";
 import { playBossSfx } from "../bossAudio.js";
 import BossSpriteAvatar from "./BossSpriteAvatar.jsx";
+import BossAdwareOverlays from "./BossAdwareOverlays.jsx";
+import { createAdwareStateForAudit, spawnHydraPopups } from "./bossAdwareState.js";
 
-const DUEL_COUNT = 3;
-const DUEL_SECONDS = 12;
+const REQUIRED_VALIDATIONS = 5;
+const DUEL_SECONDS = 15;
+const MICRO_PIXEL_IDS = new Set(["H01", "H02", "H03", "H04", "H05"]);
 
-const SABOTAGE_TYPES = ["popup", "dimmed", "both"];
+function buildBossIhmQuestionDeck() {
+  const raw = generateSessionQuestions({ easyCount: 6, mediumCount: 8, hardCount: 8 });
+  const readable = raw.filter((q) => !MICRO_PIXEL_IDS.has(q.sourceId));
+  return readable.length >= 12 ? readable : raw;
+}
 
-function getDuelQuote(roundIdx, hasResult, isCorrect, isTimeout) {
+function getDuelQuote(validatedCount, hasResult, isCorrect, isTimeout) {
   if (!hasResult) {
-    if (roundIdx === 0) return "Voyons si vous repérez les pièges ergonomiques malgré mes pop-ups !";
-    if (roundIdx === 1) return "Oups, j'ai baissé l'éclairage du projecteur… bonne chance pour lire !";
-    return "Double sabotage activé ! Faites le bon choix avant la fin du chrono !";
+    if (validatedCount === 0) {
+      return "Faites attention aux faux boutons de mes adwares : fermez uniquement la croix [✕] !";
+    }
+    if (validatedCount < 3) {
+      return "Cookies forcés, coupure vidéo… voyez-vous encore l'erreur ergonomique ?";
+    }
+    return "TEMPÊTE MALWARE ACTIVÉE ! Gardez votre œil critique sous la pression !";
   }
-  if (isCorrect) return "Aïe ! Votre Œil Critique perce mon sabotage !";
-  if (isTimeout) return "Trop lent ! L'ajournement vous frappe de plein fouet !";
-  return "Piégé ! Cette interface viole les standards ergonomiques !";
+  if (isCorrect) return "Aïe ! Vous avez nettoyé mon sabotage et percé le piège IHM !";
+  if (isTimeout) return "Chrono écoulé dans mes pop-ups ! L'audit échoue… recommencez !";
+  return "Piégé ! L'autre interface violait l'ergonomie… ce sceau reste verrouillé !";
+}
+
+function getTimerBadgeClass(timeLeft, hasAnswered) {
+  if (timeLeft <= 4 && !hasAnswered) {
+    return "bg-rose-950 border-rose-400 text-rose-200 animate-pulse";
+  }
+  return "bg-[#1a2236] border-[#d4a74a] text-amber-200";
 }
 
 /**
- * Phase 2 : 3 duels d'Audit IHM rapides sous sabotage actif du Doyen 404 (75 % -> 50 % PV).
+ * Phase 2 : 5 Audits IHM réussis requis sous attaques Adware du Doyen 404 (75 % -> 50 % PV).
  */
 export default function BossPhaseIhm({
   bossMaxHp,
@@ -34,40 +53,27 @@ export default function BossPhaseIhm({
   onAddScore,
   onPhaseComplete,
 }) {
-  const [questions] = useState(() =>
-    generateSessionQuestions({ easyCount: 1, mediumCount: 1, hardCount: 1 }),
-  );
-  const [roundIdx, setRoundIdx] = useState(0);
+  const [questions, setQuestions] = useState(buildBossIhmQuestionDeck);
+  const [qCursor, setQCursor] = useState(0);
+  const [validatedCount, setValidatedCount] = useState(0);
   const [selectedOption, setSelectedOption] = useState(null);
   const [isTimeout, setIsTimeout] = useState(false);
   const [timeLeft, setTimeLeft] = useState(DUEL_SECONDS);
-  const [popupDismissed, setPopupDismissed] = useState(false);
-  const [lightRestored, setLightRestored] = useState(false);
 
-  const currentQ = questions[roundIdx] || questions[0];
-  const sabotageMode = SABOTAGE_TYPES[roundIdx % SABOTAGE_TYPES.length];
-  const showPopup =
-    selectedOption === null &&
-    !isTimeout &&
-    !popupDismissed &&
-    (sabotageMode === "popup" || sabotageMode === "both");
-  const showDimmer =
-    selectedOption === null &&
-    !isTimeout &&
-    !lightRestored &&
-    (sabotageMode === "dimmed" || sabotageMode === "both");
+  const [adwareState, setAdwareState] = useState(() => createAdwareStateForAudit(0));
+  const [trapWarning, setTrapWarning] = useState("");
 
+  const currentQ = questions[qCursor % questions.length];
   const hasAnswered = selectedOption !== null || isTimeout;
   const isCorrect = selectedOption !== null && selectedOption === currentQ.correctOption;
 
   const resolveTimeout = useCallback(() => {
     if (hasAnswered) return;
     setIsTimeout(true);
-    onDamageBoss(Math.round(bossMaxHp * 0.04));
-    onDamagePlayer(20);
-    onAddScore(30);
+    onDamagePlayer(18);
+    onAddScore(20);
     playBossSfx("hurt");
-  }, [bossMaxHp, hasAnswered, onAddScore, onDamageBoss, onDamagePlayer]);
+  }, [hasAnswered, onAddScore, onDamagePlayer]);
 
   useEffect(() => {
     if (paused || hasAnswered) return undefined;
@@ -81,7 +87,7 @@ export default function BossPhaseIhm({
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [paused, hasAnswered, roundIdx]);
+  }, [paused, hasAnswered, qCursor]);
 
   useEffect(() => {
     if (timeLeft === 0 && !hasAnswered && !paused) {
@@ -91,61 +97,91 @@ export default function BossPhaseIhm({
     return undefined;
   }, [hasAnswered, paused, resolveTimeout, timeLeft]);
 
+  const handleClosePopup = (popupId) => {
+    playBossSfx("click");
+    setAdwareState((prev) => ({
+      ...prev,
+      popups: prev.popups.filter((p) => p.id !== popupId),
+    }));
+  };
+
+  const handleTriggerTrap = () => {
+    playBossSfx("wrong", 0.75);
+    setTimeLeft((t) => Math.max(1, t - 2));
+    setTrapWarning("🦠 PIÈGE ADWARE CLIQUÉ ! +2 pop-ups parasites & -2s au chrono !");
+    setAdwareState((prev) => ({
+      ...prev,
+      popups: [...prev.popups, ...spawnHydraPopups(prev.popups.length)].slice(0, 7),
+    }));
+  };
+
   const handleSelect = (opt) => {
     if (hasAnswered || paused) return;
     setSelectedOption(opt);
     const right = opt === currentQ.correctOption;
     if (right) {
-      onDamageBoss(Math.round(bossMaxHp * 0.09));
-      onAddScore(300 + timeLeft * 10);
+      onDamageBoss(Math.round(bossMaxHp * 0.05));
+      onAddScore(320 + timeLeft * 12);
+      setValidatedCount((v) => Math.min(REQUIRED_VALIDATIONS, v + 1));
       playBossSfx("correct");
       return;
     }
-    onDamageBoss(Math.round(bossMaxHp * 0.04));
-    onDamagePlayer(20);
-    onAddScore(40);
+    onDamagePlayer(18);
+    onAddScore(30);
     playBossSfx("hurt");
   };
 
   const handleNext = () => {
     playBossSfx("click");
-    if (roundIdx + 1 >= DUEL_COUNT) {
+    if (validatedCount >= REQUIRED_VALIDATIONS) {
       onPhaseComplete();
       return;
     }
-    setRoundIdx((i) => i + 1);
+
+    const nextCursor = qCursor + 1;
+    if (nextCursor >= questions.length) {
+      setQuestions(buildBossIhmQuestionDeck());
+      setQCursor(0);
+    } else {
+      setQCursor(nextCursor);
+    }
+
     setSelectedOption(null);
     setIsTimeout(false);
-    setTimeLeft(DUEL_SECONDS);
-    setPopupDismissed(false);
-    setLightRestored(false);
+    setTimeLeft(validatedCount >= 4 ? 16 : 15);
+    setTrapWarning("");
+    setAdwareState(createAdwareStateForAudit(validatedCount));
+    scrollAppToTop();
   };
 
-  const quote = getDuelQuote(roundIdx, hasAnswered, isCorrect, isTimeout);
+  const quote = getDuelQuote(validatedCount, hasAnswered, isCorrect, isTimeout);
 
   return (
     <div className="pixel-rpg-panel p-5 space-y-4 max-w-5xl mx-auto animate-fade-in">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#b58c3c]/40 pb-3">
         <div>
           <span className="font-vcr text-xs text-rose-300 uppercase tracking-wider">
-            Épreuve B.U.T. 2 (R3.01 — Audit Ergonomique Saboté)
+            Épreuve B.U.T. 2 (R3.01 — Audit IHM sous Adware)
           </span>
           <h2 className="font-alagard text-2xl sm:text-3xl text-amber-200">
-            Duel {roundIdx + 1} / {DUEL_COUNT} : {currentQ.title}
+            Validations : {validatedCount} / {REQUIRED_VALIDATIONS} — {currentQ.title}
           </h2>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="font-vcr text-xs px-2 py-1 bg-[#1e2740] border border-[#64748b] text-amber-200">
-            {currentQ.viewportLabel || "Standard"}
-          </span>
-          <span
-            className={`font-vcr text-sm px-3 py-1 border-2 ${
-              timeLeft <= 4 && !hasAnswered
-                ? "bg-rose-950 border-rose-400 text-rose-200 animate-pulse"
-                : "bg-[#1a2236] border-[#d4a74a] text-amber-200"
-            }`}
-          >
+          <div className="flex items-center gap-1 px-2 py-1 bg-[#141a2b] border border-[#64748b]">
+            {[0, 1, 2, 3, 4].map((idx) => (
+              <span
+                key={idx}
+                className={`w-3 h-3 border ${
+                  idx < validatedCount
+                    ? "bg-emerald-400 border-emerald-200"
+                    : "bg-[#1f293d] border-slate-500"
+                }`}
+              />
+            ))}
+          </div>
+          <span className={`font-vcr text-sm px-3 py-1 border-2 ${getTimerBadgeClass(timeLeft, hasAnswered)}`}>
             ⏱️ {hasAnswered ? "RÉSOLU" : `${timeLeft}s`}
           </span>
         </div>
@@ -158,6 +194,11 @@ export default function BossPhaseIhm({
         compact
       />
 
+      <div className="bg-[#161e31] border-2 border-[#d4a74a] px-4 py-2.5 text-xs sm:text-sm text-amber-100">
+        <span className="font-vcr text-amber-300 mr-2">🔍 CRITÈRE À VÉRIFIER :</span>
+        <span>{currentQ.instruction}</span>
+      </div>
+
       {isMultiplayer && teammates.length > 0 && (
         <div className="bg-[#151c2e] border border-[#475569] px-3 py-1.5 flex flex-wrap items-center gap-2 text-xs font-vcr">
           <span className="text-amber-300">Audit Co-op :</span>
@@ -169,70 +210,51 @@ export default function BossPhaseIhm({
         </div>
       )}
 
-      {/* Zone maquettes avec sabotages actifs */}
-      <div className="relative">
-        {showPopup && (
-          <div className="mb-3 p-3 bg-rose-950 border-2 border-rose-400 flex flex-wrap items-center justify-between gap-2 shadow-lg animate-pulse">
-            <span className="font-vcr text-xs text-rose-100">
-              ⚠️ SABOTAGE DU DOYEN : « Pop-up Rattrapage ! » Fermez cette fenêtre pour inspecter sereinement !
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                playBossSfx("click");
-                setPopupDismissed(true);
-              }}
-              className="pixel-btn-rpg-gold text-xs py-1 px-2.5"
-            >
-              ✕ Fermer le pop-up
-            </button>
-          </div>
+      {/* Zone maquettes avec adwares malveillants superposés directement sur les interfaces */}
+      <div className="relative min-h-[340px]">
+        {!hasAnswered && (
+          <BossAdwareOverlays
+            popups={adwareState.popups}
+            cookieWall={adwareState.cookieWall}
+            blackoutSide={adwareState.blackoutSide}
+            trapWarning={trapWarning}
+            onClosePopup={handleClosePopup}
+            onTriggerTrap={handleTriggerTrap}
+            onDismissCookieWall={() => {
+              playBossSfx("click");
+              setAdwareState((prev) => ({ ...prev, cookieWall: false }));
+            }}
+            onRestoreBlackout={() => {
+              playBossSfx("click");
+              setAdwareState((prev) => ({ ...prev, blackoutSide: null }));
+            }}
+          />
         )}
 
-        {showDimmer && (
-          <div className="mb-3 p-3 bg-[#141928] border-2 border-amber-400 flex flex-wrap items-center justify-between gap-2">
-            <span className="font-vcr text-xs text-amber-200">
-              💡 SABOTAGE DU DOYEN : Projecteur atténué ! Rallumez pour voir les contrastes !
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                playBossSfx("click");
-                setLightRestored(true);
-              }}
-              className="pixel-btn-rpg-gold text-xs py-1 px-2.5"
-            >
-              💡 Rallumer le projecteur
-            </button>
+        <IhmViewportSimulator targetViewport={currentQ.targetViewport || "mobile"}>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 w-full items-stretch">
+            <IhmCardViewer
+              variant={currentQ.variantA}
+              targetViewport={currentQ.targetViewport || "mobile"}
+              optionLabel="A"
+              onSelect={handleSelect}
+              isSelected={selectedOption === "A"}
+              showResult={hasAnswered}
+              isCorrect={currentQ.correctOption === "A"}
+              showXRay={hasAnswered}
+            />
+            <IhmCardViewer
+              variant={currentQ.variantB}
+              targetViewport={currentQ.targetViewport || "mobile"}
+              optionLabel="B"
+              onSelect={handleSelect}
+              isSelected={selectedOption === "B"}
+              showResult={hasAnswered}
+              isCorrect={currentQ.correctOption === "B"}
+              showXRay={hasAnswered}
+            />
           </div>
-        )}
-
-        <div className={showDimmer ? "opacity-35 transition-opacity" : "transition-opacity"}>
-          <IhmViewportSimulator targetViewport={currentQ.targetViewport || "mobile"}>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 w-full items-stretch">
-              <IhmCardViewer
-                variant={currentQ.variantA}
-                targetViewport={currentQ.targetViewport || "mobile"}
-                optionLabel="A"
-                onSelect={handleSelect}
-                isSelected={selectedOption === "A"}
-                showResult={hasAnswered}
-                isCorrect={currentQ.correctOption === "A"}
-                showXRay={hasAnswered}
-              />
-              <IhmCardViewer
-                variant={currentQ.variantB}
-                targetViewport={currentQ.targetViewport || "mobile"}
-                optionLabel="B"
-                onSelect={handleSelect}
-                isSelected={selectedOption === "B"}
-                showResult={hasAnswered}
-                isCorrect={currentQ.correctOption === "B"}
-                showXRay={hasAnswered}
-              />
-            </div>
-          </IhmViewportSimulator>
-        </div>
+        </IhmViewportSimulator>
       </div>
 
       {hasAnswered && (
@@ -246,9 +268,9 @@ export default function BossPhaseIhm({
               onClick={handleNext}
               className="pixel-btn-rpg-gold px-6 py-2 text-sm"
             >
-              {roundIdx + 1 >= DUEL_COUNT
-                ? "🌊 PASSER À LA PHASE 3 (INONDATION) →"
-                : `DUEL SUIVANT (${roundIdx + 2}/${DUEL_COUNT}) →`}
+              {validatedCount >= REQUIRED_VALIDATIONS
+                ? "🌊 PASSER À L'ÉPREUVE SUIVANTE →"
+                : `AUDIT SUIVANT (${validatedCount}/${REQUIRED_VALIDATIONS}) →`}
             </button>
           </div>
         </div>

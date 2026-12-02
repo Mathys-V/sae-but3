@@ -42,7 +42,7 @@ function spawnBulletImpactDamage(k, target, damage, isSuper) {
 
 function fireArenaProjectile(k, origin, dirVec, isSuper, onShootNetwork) {
   const speed = isSuper ? 760 : 660;
-  const damage = isSuper ? 110 : 18;
+  const damage = isSuper ? 115 : 13;
   const radius = isSuper ? 14 : 6;
   const color = isSuper ? [253, 224, 71] : [103, 232, 249];
 
@@ -85,6 +85,13 @@ function fireArenaProjectile(k, origin, dirVec, isSuper, onShootNetwork) {
     if (typeof orb.reflectToBoss === "function") {
       orb.reflectToBoss();
     }
+    if (!isSuper) destroyBullet();
+  });
+
+  bullet.onCollide("boss-drone", (drone) => {
+    if (!alive) return;
+    spawnImpactRing(k, bullet.pos, color);
+    drone.hitDrone?.(damage);
     if (!isSuper) destroyBullet();
   });
 
@@ -222,6 +229,15 @@ export function setupArenaPlayer(k, state, callbacks) {
     callbacks.syncHud();
   });
 
+  player.onCollide("coffee-pickup", (cup) => {
+    if (!cup.exists()) return;
+    k.destroy(cup);
+    playBossSfx("correct", 0.65);
+    state.playerHp = Math.min(state.playerMaxHp, state.playerHp + 22);
+    spawnFloatingText(k, player.pos.add(0, -30), "+22 PV CAFÉ ☕", [110, 231, 183], 15);
+    callbacks.syncHud();
+  });
+
   const resolveAimDirection = () => {
     const usesMouse =
       (keys.shootMouseLeft || keys.shootMouseRight) && mouseCanvasPos !== null;
@@ -248,8 +264,9 @@ export function setupArenaPlayer(k, state, callbacks) {
     pState.dashCooldown = 1.6;
     pState.invulnTimer = Math.max(pState.invulnTimer, 0.28);
     const hasDir = inputX !== 0 || inputY !== 0;
+    const dashY = pState.mode === "swim" ? inputY : 0;
     pState.dashDir = hasDir
-      ? k.vec2(inputX, pState.mode === "swim" ? inputY : 0).unit()
+      ? k.vec2(inputX, dashY).unit()
       : k.vec2(pState.facingX, 0);
     playBossSfx("dash", 0.55);
     spawnImpactRing(k, player.pos, [165, 243, 252]);
@@ -266,7 +283,7 @@ export function setupArenaPlayer(k, state, callbacks) {
         pState.facingX = aimDir.x < 0 ? -1 : 1;
         player.flipX = pState.facingX < 0;
         fireArenaProjectile(k, player.pos.add(aimDir.scale(20)), aimDir, false, callbacks.onShootNetwork);
-        pState.shootCooldown = 0.2;
+        pState.shootCooldown = 0.25;
       }
     }
 

@@ -6,6 +6,7 @@ import { useAuthStore } from "../store/authStore.js";
 import { useEconomyStore } from "../game/casino/economyStore.js";
 import { formatKeyLabel, matchesDomKey, useKeybindingsStore } from "../store/keybindingsStore.js";
 import { loadPersonalRecords, markGamePlayed } from "../utils/personalRecords.js";
+import { scrollAppToTop } from "../utils/scrollToTop.js";
 import {
   computeBossUnlockStatus,
   loadBossDevUnlock,
@@ -308,8 +309,8 @@ export default function FinalBossGame({
   const [stage, setStage] = useState("briefing");
   const [arenaLaunchConfig, setArenaLaunchConfig] = useState({
     startPhase: 3,
-    bossMaxHp: 1000,
-    initialBossHp: 500,
+    bossMaxHp: 2400,
+    initialBossHp: 1200,
     initialScore: 0,
   });
   const [arenaRunKey, setArenaRunKey] = useState(0);
@@ -323,7 +324,7 @@ export default function FinalBossGame({
   const [bossMaxHp, setBossMaxHp] = useState(() =>
     getScaledBossMaxHp(Math.max(1, playerList.length || 1)),
   );
-  const [bossHp, setBossHp] = useState(1000);
+  const [bossHp, setBossHp] = useState(2400);
   const [playerHp, setPlayerHp] = useState(100);
   const [o2, setO2] = useState(100);
   const [ects, setEcts] = useState(0);
@@ -353,8 +354,8 @@ export default function FinalBossGame({
   }, []);
 
   useEffect(() => {
-    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-  }, [stage]);
+    scrollAppToTop();
+  }, [stage, arenaRunKey]);
 
   useEffect(() => {
     const bump = () => setUnlockTick((t) => t + 1);

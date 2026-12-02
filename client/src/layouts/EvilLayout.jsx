@@ -10,6 +10,7 @@ import {
   syncAllProgressFromServer,
 } from "../utils/accountStorage";
 import { loadDiplomaData } from "../game/boss/bossPersistence";
+import { scrollAppToTop } from "../utils/scrollToTop";
 import rouletteBackground from "../assets/backgrounds/roulettebg.png";
 import flamingoBackground from "../assets/backgrounds/flamingobg.png";
 import tableBackground from "../assets/backgrounds/tablebg.png";
@@ -90,7 +91,7 @@ function EvilLayout() {
   const [diplomaTick, setDiplomaTick] = useState(0);
 
   useEffect(() => {
-    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    scrollAppToTop();
   }, [location.pathname]);
 
   const diplomaData = useMemo(

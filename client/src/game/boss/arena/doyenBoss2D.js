@@ -8,6 +8,7 @@ import {
   launchQualityGateLaser,
   launchShockwave,
   launchStampRain,
+  launchTrackerBugs,
 } from "./bossPatterns.js";
 import {
   spawnConfettiBurst,
@@ -23,23 +24,100 @@ function resolveBossRestColor(k, bossState, state) {
   return k.rgb(255, 255, 255);
 }
 
+function createEctsCoinAt(k, px, py) {
+  const coin = k.add([
+    k.sprite("ects-coin"),
+    k.pos(px, py),
+    k.scale(1.3),
+    k.anchor("center"),
+    k.area(),
+    k.z(38),
+    "ects-pickup",
+  ]);
+  let t = 0;
+  coin.onUpdate(() => {
+    t += k.dt();
+    coin.pos.y = py + Math.sin(t * 4) * 5;
+  });
+}
+
+function createCoffeeMugOnDesk(k) {
+  if (k.get("coffee-pickup").length > 0) return;
+  const plat = ARENA_PLATFORMS[Math.floor(Math.random() * ARENA_PLATFORMS.length)];
+  const px = plat.x + plat.w / 2;
+  const py = plat.y - 24;
+  const cup = k.add([
+    k.rect(20, 18),
+    k.pos(px, py),
+    k.anchor("center"),
+    k.color(146, 64, 14),
+    k.outline(2, k.rgb(253, 224, 71)),
+    k.area(),
+    k.z(39),
+    "coffee-pickup",
+  ]);
+  const foam = k.add([
+    k.rect(14, 4),
+    k.pos(px, py - 5),
+    k.anchor("center"),
+    k.color(254, 243, 199),
+    k.z(40),
+  ]);
+  let t = 0;
+  cup.onUpdate(() => {
+    t += k.dt();
+    cup.pos.y = py + Math.sin(t * 3.5) * 4;
+    if (foam.exists()) {
+      foam.pos.x = cup.pos.x;
+      foam.pos.y = cup.pos.y - 5;
+    }
+  });
+  cup.onDestroy(() => {
+    if (foam.exists()) k.destroy(foam);
+  });
+}
+
+function formatDamageText(totalDmg, firewallProtected, isSuper) {
+  if (firewallProtected) return `PARE-FEU -${totalDmg}`;
+  if (isSuper) return `SUPER -${totalDmg}!`;
+  return `-${totalDmg}`;
+}
+
+function computeIncomingDamage(rawDmg, isSuper, bossState) {
+  if (bossState.firewallActive && !isSuper) {
+    return {
+      totalDmg: Math.max(2, Math.round(rawDmg * 0.2)),
+      brokeFirewall: false,
+      stunMult: 1,
+    };
+  }
+  const brokeFirewall = Boolean(bossState.firewallActive && isSuper);
+  const stunMult = bossState.stunTimer > 0 ? 2 : 1;
+  return {
+    totalDmg: Math.round(rawDmg * stunMult),
+    brokeFirewall,
+    stunMult,
+  };
+}
+
 /**
  * Instancie Le Doyen 404 en Phase 4 (combat plateforme 2D classique) avec mains flottantes,
- * états Rage / Stun BSOD, pièces ECTS collectables et boucle de patterns télégraphiés.
+ * Pare-Feu du Jury à mi-phase, Stun BSOD, drones traqueurs, pièces ECTS et cafés de soin.
  */
 export function startPhase4DoyenBoss(k, state, player, callbacks) {
   const bossState = {
     active: true,
     defeated: false,
     stunTimer: 0,
-    attackTimer: 1.4,
+    attackTimer: 1.35,
     patternCursor: 0,
-    ectsSpawnTimer: 3.0,
+    ectsSpawnTimer: 2.8,
+    coffeeSpawnTimer: 13.0,
     moveTime: 0,
-    pendingVictory: false,
+    firewallTriggered: false,
+    firewallActive: false,
   };
 
-  // Frame 3 = Rage, Frame 4 = Stun BSOD X_X
   const boss = k.add([
     k.sprite("doyen-sheet", { frame: 3 }),
     k.pos(ARENA_W / 2, 200),
@@ -69,6 +147,8 @@ export function startPhase4DoyenBoss(k, state, player, callbacks) {
   ]);
   rightHand.flipX = true;
 
+  let firewallRing = null;
+
   spawnFloatingText(
     k,
     k.vec2(ARENA_W / 2, 110),
@@ -77,7 +157,38 @@ export function startPhase4DoyenBoss(k, state, player, callbacks) {
     20,
   );
 
-  const applyStun = (duration = 3.0) => {
+  const destroyFirewallVisual = () => {
+    if (firewallRing?.exists?.()) {
+      k.destroy(firewallRing);
+    }
+    firewallRing = null;
+  };
+
+  const activateFirewall = () => {
+    bossState.firewallTriggered = true;
+    bossState.firewallActive = true;
+    playBossSfx("phaseChange", 0.8);
+    triggerArenaShake(k, 7);
+    spawnImpactRing(k, boss.pos, [253, 224, 71]);
+    spawnFloatingText(
+      k,
+      k.vec2(ARENA_W / 2, 130),
+      "🛡️ PARE-FEU ! PAREZ L'ORBE DORÉE OU SUPER-TIR [E] !",
+      [125, 211, 252],
+      16,
+    );
+    firewallRing = k.add([
+      k.circle(64),
+      k.pos(boss.pos.x, boss.pos.y),
+      k.anchor("center"),
+      k.color(56, 189, 248),
+      k.opacity(0.24),
+      k.outline(3, k.rgb(253, 224, 71)),
+      k.z(39),
+    ]);
+  };
+
+  const applyStun = (duration = 3.2) => {
     if (bossState.defeated) return;
     bossState.stunTimer = Math.max(bossState.stunTimer, duration);
     boss.frame = 4;
@@ -91,7 +202,9 @@ export function startPhase4DoyenBoss(k, state, player, callbacks) {
     if (bossState.defeated) return;
     bossState.defeated = true;
     bossState.active = false;
+    bossState.firewallActive = false;
     state.bossHp = 0;
+    destroyFirewallVisual();
 
     for (const haz of k.get("boss-hazard")) {
       if (haz.exists()) k.destroy(haz);
@@ -117,11 +230,22 @@ export function startPhase4DoyenBoss(k, state, player, callbacks) {
 
   boss.takeBossDamage = (rawDmg, isSuper = false) => {
     if (bossState.defeated || !bossState.active) return;
-    const stunMult = bossState.stunTimer > 0 ? 2 : 1;
-    const totalDmg = Math.round(rawDmg * stunMult);
+    const { totalDmg, brokeFirewall, stunMult } = computeIncomingDamage(rawDmg, isSuper, bossState);
+
+    if (brokeFirewall) {
+      bossState.firewallActive = false;
+      destroyFirewallVisual();
+      applyStun(3.2);
+      spawnFloatingText(k, boss.pos.add(0, -90), "💥 PARE-FEU BRISÉ !", [253, 224, 71], 19);
+    }
+
     state.bossHp = Math.max(0, state.bossHp - totalDmg);
-    state.score += isSuper ? 120 : 25 * stunMult;
+    state.score += isSuper ? 140 : 22 * stunMult;
     callbacks.onBossHpNetworkSync?.(state.bossHp);
+
+    if (!bossState.firewallTriggered && state.bossHp > 0 && state.bossHp <= state.bossMaxHp * 0.125) {
+      activateFirewall();
+    }
 
     boss.color = k.rgb(255, 130, 130);
     k.wait(0.08, () => {
@@ -129,7 +253,7 @@ export function startPhase4DoyenBoss(k, state, player, callbacks) {
       boss.color = resolveBossRestColor(k, bossState, state);
     });
 
-    const label = isSuper ? `SUPER -${totalDmg}!` : `-${totalDmg}`;
+    const label = formatDamageText(totalDmg, bossState.firewallActive && !isSuper, isSuper);
     const col = stunMult > 1 || isSuper ? [253, 224, 71] : [255, 255, 255];
     spawnFloatingText(k, boss.pos.add(k.rand(-28, 28), -52), label, col, isSuper ? 20 : 15);
     callbacks.syncHud();
@@ -142,43 +266,44 @@ export function startPhase4DoyenBoss(k, state, player, callbacks) {
   const spawnEctsPickup = () => {
     if (k.get("ects-pickup").length >= 2) return;
     const plat = ARENA_PLATFORMS[Math.floor(Math.random() * ARENA_PLATFORMS.length)];
-    const px = plat.x + plat.w / 2;
-    const py = plat.y - 26;
-    const coin = k.add([
-      k.sprite("ects-coin"),
-      k.pos(px, py),
-      k.scale(1.3),
-      k.anchor("center"),
-      k.area(),
-      k.z(38),
-      "ects-pickup",
-    ]);
-    let t = 0;
-    coin.onUpdate(() => {
-      t += k.dt();
-      coin.pos.y = py + Math.sin(t * 4) * 5;
-    });
+    createEctsCoinAt(k, plat.x + plat.w / 2, plat.y - 26);
+  };
+
+  const onParryHitBoss = () => {
+    boss.takeBossDamage(90, true);
+    applyStun(3.2);
   };
 
   const dispatchNextPattern = (enraged) => {
-    const idx = bossState.patternCursor % 4;
+    const cursor = bossState.patternCursor;
     bossState.patternCursor += 1;
 
+    // Pendant le Pare-Feu, on propose souvent l'Orbe Dorée parable pour que le joueur puisse le briser
+    if (bossState.firewallActive && cursor % 2 === 1) {
+      launchBugVolleyWithParry(k, boss, player, bossState, onParryHitBoss, enraged);
+      return;
+    }
+
+    const idx = cursor % 5;
     if (idx === 0) {
       launchStampRain(k, bossState, enraged);
     } else if (idx === 1) {
       launchShockwave(k, boss, bossState, enraged);
     } else if (idx === 2) {
       launchQualityGateLaser(k, bossState, enraged);
+    } else if (idx === 3) {
+      launchBugVolleyWithParry(k, boss, player, bossState, onParryHitBoss, enraged);
     } else {
-      launchBugVolleyWithParry(
+      launchTrackerBugs(
         k,
         boss,
         player,
         bossState,
-        () => {
-          boss.takeBossDamage(65, true);
-          applyStun(3.0);
+        (pos) => {
+          state.score += 35;
+          if (Math.random() < 0.65 && k.get("ects-pickup").length < 2) {
+            createEctsCoinAt(k, pos.x, Math.min(FLOOR_Y - 30, pos.y));
+          }
         },
         enraged,
       );
@@ -190,7 +315,11 @@ export function startPhase4DoyenBoss(k, state, player, callbacks) {
     const dt = k.dt();
     const enraged = state.bossHp <= state.bossMaxHp * 0.1;
 
-    // État étourdi (Stun BSOD)
+    if (firewallRing?.exists?.()) {
+      firewallRing.pos = boss.pos;
+      firewallRing.opacity = 0.18 + Math.abs(Math.sin(k.time() * 5)) * 0.14;
+    }
+
     if (bossState.stunTimer > 0) {
       bossState.stunTimer = Math.max(0, bossState.stunTimer - dt);
       boss.pos.y = k.lerp(boss.pos.y, FLOOR_Y - 125, dt * 4);
@@ -203,7 +332,6 @@ export function startPhase4DoyenBoss(k, state, player, callbacks) {
       return;
     }
 
-    // Flottement latéral fluide au-dessus de l'arène
     bossState.moveTime += dt * (enraged ? 1.35 : 0.95);
     const targetX = ARENA_W / 2 + Math.sin(bossState.moveTime) * 290;
     const targetY = 205 + Math.cos(bossState.moveTime * 1.7) * 32;
@@ -213,18 +341,24 @@ export function startPhase4DoyenBoss(k, state, player, callbacks) {
     leftHand.pos = boss.pos.add(-84, 14 + Math.sin(bossState.moveTime * 3) * 8);
     rightHand.pos = boss.pos.add(84, 14 + Math.cos(bossState.moveTime * 3) * 8);
 
-    // Cycle des 4 patterns
     bossState.attackTimer -= dt;
     if (bossState.attackTimer <= 0) {
       dispatchNextPattern(enraged);
-      bossState.attackTimer = enraged ? 1.85 : 2.55;
+      bossState.attackTimer = enraged ? 1.8 : 2.4;
     }
 
-    // Apparition périodique des pièces ECTS
     bossState.ectsSpawnTimer -= dt;
     if (bossState.ectsSpawnTimer <= 0) {
       spawnEctsPickup();
-      bossState.ectsSpawnTimer = 4.6;
+      bossState.ectsSpawnTimer = bossState.firewallActive ? 3.4 : 4.5;
+    }
+
+    bossState.coffeeSpawnTimer -= dt;
+    if (bossState.coffeeSpawnTimer <= 0) {
+      if (state.playerHp < 85) {
+        createCoffeeMugOnDesk(k);
+      }
+      bossState.coffeeSpawnTimer = 17.0;
     }
   });
 

@@ -680,10 +680,10 @@ function NestedBorderRadius({ data }) {
   const isProportional = data.proportionalRadius ?? data.nestedMath ?? true;
   return (
     <div className="w-full flex justify-center p-2">
-      <div className="w-full max-w-[320px] p-3.5 bg-slate-800 rounded-2xl border-2 border-slate-700 shadow-md">
+      <div className="w-full max-w-[320px] p-4 bg-slate-800 rounded-2xl border-2 border-slate-600 shadow-md">
         <div
-          className={`p-3 bg-slate-900 border border-slate-700/80 transition-all ${
-            isProportional ? "rounded-lg" : "rounded-2xl"
+          className={`bg-slate-900 border-2 border-slate-500 transition-all ${
+            isProportional ? "p-3.5 rounded-lg" : "p-2 rounded-full"
           }`}
         >
           <div className="flex items-center gap-2.5">

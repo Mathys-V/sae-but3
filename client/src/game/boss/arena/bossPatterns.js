@@ -222,3 +222,64 @@ export function launchBugVolleyWithParry(k, boss, player, bossState, onParryHitB
     }
   });
 }
+
+/**
+ * Pattern 5 : Drones traqueurs « Bug 500 » destructibles (peuvent lâcher un jeton ECTS).
+ */
+export function launchTrackerBugs(k, boss, player, bossState, onSpawnEctsAt, enraged) {
+  const count = enraged ? 3 : 2;
+  const speed = enraged ? 155 : 135;
+
+  const offsets = [-74, 74, 0];
+  for (let i = 0; i < count; i += 1) {
+    const offsetX = offsets[i] ?? 0;
+    const drone = k.add([
+      k.sprite("mine"),
+      k.pos(boss.pos.x + offsetX, boss.pos.y + 32),
+      k.scale(1.35),
+      k.anchor("center"),
+      k.color(255, 130, 145),
+      k.opacity(1),
+      k.area({ shape: new k.Rect(k.vec2(0, 0), 22, 22) }),
+      k.z(56),
+      "boss-drone",
+      "boss-hazard",
+      { damage: 14, hp: 26 },
+    ]);
+
+    let age = 0;
+    drone.onUpdate(() => {
+      if (bossState.defeated || !bossState.active) {
+        if (drone.exists()) k.destroy(drone);
+        return;
+      }
+      const dt = k.dt();
+      age += dt;
+      if (age >= 6.8 && drone.exists()) {
+        k.destroy(drone);
+        return;
+      }
+      if (!player?.pos) return;
+      const dir = player.pos.sub(drone.pos);
+      if (dir.len() > 6) {
+        drone.pos = drone.pos.add(dir.unit().scale(speed * dt));
+      }
+    });
+
+    drone.hitDrone = (dmg) => {
+      if (!drone.exists()) return;
+      drone.hp -= dmg;
+      drone.color = k.rgb(255, 255, 255);
+      k.wait(0.07, () => {
+        if (drone.exists()) drone.color = k.rgb(255, 130, 145);
+      });
+      if (drone.hp <= 0) {
+        const dropPos = k.vec2(drone.pos.x, drone.pos.y);
+        k.destroy(drone);
+        playBossSfx("special", 0.55);
+        spawnImpactRing(k, dropPos, [244, 114, 182]);
+        onSpawnEctsAt?.(dropPos);
+      }
+    };
+  }
+}

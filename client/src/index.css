@@ -631,6 +631,22 @@
   animation: stamp-pop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
 }
 
+@keyframes adware-drift {
+  0% {
+    transform: translate(0, 0) rotate(-0.6deg);
+  }
+  50% {
+    transform: translate(12px, -8px) rotate(0.7deg);
+  }
+  100% {
+    transform: translate(-8px, 6px) rotate(-0.4deg);
+  }
+}
+
+.animate-adware-drift {
+  animation: adware-drift 2.6s ease-in-out infinite alternate;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -641,6 +657,7 @@
     scroll-behavior: auto;
   }
   .animate-stamp,
+  .animate-adware-drift,
   .pixel-key-btn.listening {
     animation: none;
   }

@@ -14,10 +14,15 @@ export const ARENA_PLATFORMS = [
   { id: "desk-right", x: 692, y: 505, w: 196, h: 16 },
 ];
 
-export const PHASE3_BEACON_POSITIONS = [
-  { x: 195, y: 270 },
+export const PHASE3_WAVE1_BEACONS = [
+  { x: 220, y: 280 },
+  { x: 804, y: 280 },
+];
+
+export const PHASE3_WAVE2_BEACONS = [
+  { x: 185, y: 235 },
   { x: 512, y: 175 },
-  { x: 829, y: 270 },
+  { x: 839, y: 235 },
 ];
 
 /**
@@ -25,5 +30,5 @@ export const PHASE3_BEACON_POSITIONS = [
  */
 export function getScaledBossMaxHp(playerCount = 1) {
   const count = Math.max(1, Math.min(4, Number(playerCount) || 1));
-  return 1000 + (count - 1) * 550;
+  return 2400 + (count - 1) * 1100;
 }
