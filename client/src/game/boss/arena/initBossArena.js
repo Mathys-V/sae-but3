@@ -154,6 +154,7 @@ export function initBossArena(canvasElement, options = {}) {
   let multiController = null;
 
   k.scene("boss-arena", () => {
+    k.setGravity(1550);
     buildArenaGeometry(k, state);
 
     const player = setupArenaPlayer(k, state, {

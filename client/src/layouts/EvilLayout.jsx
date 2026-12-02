@@ -89,6 +89,10 @@ function EvilLayout() {
   const syncKeybindingsFromServer = useKeybindingsStore((s) => s.syncFromServer);
   const [diplomaTick, setDiplomaTick] = useState(0);
 
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [location.pathname]);
+
   const diplomaData = useMemo(
     () => loadDiplomaData(),
     // eslint-disable-next-line react-hooks/exhaustive-deps

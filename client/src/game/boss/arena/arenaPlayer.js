@@ -81,7 +81,7 @@ function fireArenaProjectile(k, origin, dirVec, isSuper, onShootNetwork) {
   });
 
   bullet.onCollide("boss-parry-orb", (orb) => {
-    if (!alive) return;
+    if (!alive || orb.parried) return;
     if (typeof orb.reflectToBoss === "function") {
       orb.reflectToBoss();
     }
@@ -118,6 +118,8 @@ export function setupArenaPlayer(k, state, callbacks) {
     k.pos(ARENA_W * 0.25, FLOOR_Y - 36),
     k.scale(2.15),
     k.anchor("center"),
+    k.color(255, 255, 255),
+    k.opacity(1),
     k.area({ shape: new k.Rect(k.vec2(0, 0), 14, 15) }),
     k.body(),
     k.z(50),
@@ -152,6 +154,7 @@ export function setupArenaPlayer(k, state, callbacks) {
 
   const pState = {
     mode: "swim", // "swim" | "platform"
+    spriteMode: "idle",
     facingX: 1,
     jumpsLeft: 2,
     dashTimer: 0,
@@ -166,13 +169,15 @@ export function setupArenaPlayer(k, state, callbacks) {
   player.setPhysicsMode = (mode) => {
     pState.mode = mode;
     if (mode === "swim") {
-      k.setGravity(0);
+      player.gravityScale = 0;
+      pState.spriteMode = "idle";
       player.use(k.sprite("diver-idle"));
       player.play("idle");
       return;
     }
-    k.setGravity(1550);
+    player.gravityScale = 1;
     pState.jumpsLeft = 2;
+    pState.spriteMode = "walk";
     player.use(k.sprite("diver-walk"));
     player.play("walk");
   };
@@ -275,6 +280,14 @@ export function setupArenaPlayer(k, state, callbacks) {
   };
 
   const updateSwimMotion = (dt, dx, dy) => {
+    const isMoving = dx !== 0 || dy !== 0 || pState.dashTimer > 0;
+    const nextSpriteMode = isMoving ? "swim" : "idle";
+    if (pState.spriteMode !== nextSpriteMode) {
+      pState.spriteMode = nextSpriteMode;
+      player.use(k.sprite(isMoving ? "diver-swim" : "diver-idle"));
+      player.play(nextSpriteMode);
+    }
+
     if (pState.dashTimer > 0) {
       player.pos.x += pState.dashDir.x * 640 * dt;
       player.pos.y += pState.dashDir.y * 640 * dt;

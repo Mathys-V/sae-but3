@@ -199,7 +199,6 @@ export function launchBugVolleyWithParry(k, boss, player, bossState, onParryHitB
       orb.reflectToBoss = () => {
         if (orb.parried || !orb.exists()) return;
         orb.parried = true;
-        orb.unuse("boss-parry-orb");
         playBossSfx("special", 0.85);
         spawnImpactRing(k, orb.pos, [253, 224, 71]);
         spawnFloatingText(k, orb.pos.add(0, -18), "PARÉ !", [253, 224, 71], 16);

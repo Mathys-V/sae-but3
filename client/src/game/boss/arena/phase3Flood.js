@@ -158,6 +158,8 @@ export function startPhase3Flood(k, state, player, callbacks) {
       k.pos(posCfg.x, posCfg.y),
       k.scale(1.65),
       k.anchor("center"),
+      k.color(255, 255, 255),
+      k.opacity(1),
       k.area({ shape: new k.Rect(k.vec2(0, 0), 34, 40) }),
       k.z(38),
       "phase3-beacon",
@@ -181,6 +183,7 @@ export function startPhase3Flood(k, state, player, callbacks) {
       });
 
       if (beacon.hp <= 0) {
+        const hitPos = k.vec2(beacon.pos.x, beacon.pos.y);
         k.destroy(beacon);
         remainingBeacons -= 1;
         state.bossHp = Math.max(
@@ -189,8 +192,8 @@ export function startPhase3Flood(k, state, player, callbacks) {
         );
         state.score += 200;
         playBossSfx("special", 0.75);
-        spawnImpactRing(k, beacon.pos, [103, 232, 249]);
-        spawnFloatingText(k, beacon.pos, "BALISE DÉTRUITE !", [253, 224, 71], 16);
+        spawnImpactRing(k, hitPos, [103, 232, 249]);
+        spawnFloatingText(k, hitPos, "BALISE DÉTRUITE !", [253, 224, 71], 16);
         callbacks.syncHud();
         if (remainingBeacons <= 0) {
           completePhase3();

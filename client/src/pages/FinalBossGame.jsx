@@ -111,10 +111,7 @@ function BossPauseModal({ isMultiplayer, onResume, onOpenKeys, onRestart, onQuit
 
 function BossArenaCanvasStage({
   arenaKey,
-  startPhase,
-  bossMaxHp,
-  initialBossHp,
-  initialScore,
+  launchConfig,
   sessionConfig,
   externalSocket,
   externalSessionId,
@@ -123,9 +120,24 @@ function BossArenaCanvasStage({
   onVictory,
   onDefeat,
 }) {
-  const canvasRef = useRef(null);
+  const stageHostRef = useRef(null);
   const bossBindings = useKeybindingsStore((s) => s.bindings.boss);
   const generalBindings = useKeybindingsStore((s) => s.bindings.general);
+
+  const bootOptionsRef = useRef({
+    launchConfig,
+    sessionConfig,
+    externalSocket,
+    externalSessionId,
+  });
+  useEffect(() => {
+    bootOptionsRef.current = {
+      launchConfig,
+      sessionConfig,
+      externalSocket,
+      externalSessionId,
+    };
+  }, [launchConfig, sessionConfig, externalSocket, externalSessionId]);
 
   const callbacksRef = useRef({ onHudUpdate, onVictory, onDefeat });
   useEffect(() => {
@@ -133,33 +145,39 @@ function BossArenaCanvasStage({
   }, [onHudUpdate, onVictory, onDefeat]);
 
   useEffect(() => {
-    if (!canvasRef.current) return undefined;
-    const cleanup = initBossArena(canvasRef.current, {
-      startPhase,
-      bossMaxHp,
-      initialBossHp,
+    const host = stageHostRef.current;
+    if (!host) return undefined;
+
+    host.innerHTML = "";
+    const canvas = document.createElement("canvas");
+    canvas.tabIndex = 0;
+    canvas.className = "w-full h-full block focus:outline-none";
+    host.appendChild(canvas);
+
+    const opts = bootOptionsRef.current;
+    const cleanup = initBossArena(canvas, {
+      startPhase: opts.launchConfig.startPhase,
+      bossMaxHp: opts.launchConfig.bossMaxHp,
+      initialBossHp: opts.launchConfig.initialBossHp,
       initialPlayerHp: 100,
-      initialScore,
-      isMultiplayer: sessionConfig.isMultiplayer,
-      socket: externalSocket || null,
-      sessionId: externalSessionId || sessionConfig.sessionId || null,
-      players: sessionConfig.players || [],
-      mockTeammate: Boolean(sessionConfig.mockTeammate),
+      initialScore: opts.launchConfig.initialScore,
+      isMultiplayer: opts.sessionConfig.isMultiplayer,
+      socket: opts.externalSocket || null,
+      sessionId: opts.externalSessionId || opts.sessionConfig.sessionId || null,
+      players: opts.sessionConfig.players || [],
+      mockTeammate: Boolean(opts.sessionConfig.mockTeammate),
       onHudUpdate: (data) => callbacksRef.current.onHudUpdate(data),
       onVictory: (data) => callbacksRef.current.onVictory(data),
       onDefeat: (data) => callbacksRef.current.onDefeat(data),
     });
-    return cleanup;
-  }, [
-    arenaKey,
-    startPhase,
-    bossMaxHp,
-    initialBossHp,
-    initialScore,
-    sessionConfig,
-    externalSocket,
-    externalSessionId,
-  ]);
+
+    canvas.focus({ preventScroll: true });
+
+    return () => {
+      cleanup?.();
+      canvas.remove();
+    };
+  }, [arenaKey]);
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent("boss-arena-set-paused", { detail: Boolean(paused) }));
@@ -174,12 +192,7 @@ function BossArenaCanvasStage({
   return (
     <div className="max-w-4xl mx-auto space-y-2">
       <div className="border-2 border-[#d4a74a] bg-[#0e1320] shadow-[0_6px_0_#090d16]">
-        <canvas
-          key={arenaKey}
-          ref={canvasRef}
-          tabIndex={0}
-          className="w-full h-auto aspect-[4/3] block focus:outline-none"
-        />
+        <div ref={stageHostRef} className="w-full aspect-[4/3]" />
       </div>
       <div className="bg-[#1b2236]/95 border border-[#9e7b36]/80 px-3 py-2 flex flex-wrap justify-between gap-2 text-[11px] font-vcr text-slate-200">
         <span>🏃 Bouger : {moveSummary}</span>
@@ -213,10 +226,8 @@ function useBossKeyboardShortcut(isInActiveCombat, isKeysOpen, pausePair, onClos
 function BossActivePhaseContent({
   stage,
   arenaRunKey,
-  arenaStartPhase,
+  arenaLaunchConfig,
   bossMaxHp,
-  bossHp,
-  score,
   sessionConfig,
   socket,
   sessionId,
@@ -263,10 +274,7 @@ function BossActivePhaseContent({
   return (
     <BossArenaCanvasStage
       arenaKey={arenaRunKey}
-      startPhase={arenaStartPhase}
-      bossMaxHp={bossMaxHp}
-      initialBossHp={bossHp}
-      initialScore={score}
+      launchConfig={arenaLaunchConfig}
       sessionConfig={sessionConfig}
       externalSocket={socket}
       externalSessionId={sessionId}
@@ -298,7 +306,12 @@ export default function FinalBossGame({
 
   // "briefing" | 1 | 2 | 3 | 4 | "defeat" | "victory"
   const [stage, setStage] = useState("briefing");
-  const [arenaStartPhase, setArenaStartPhase] = useState(3);
+  const [arenaLaunchConfig, setArenaLaunchConfig] = useState({
+    startPhase: 3,
+    bossMaxHp: 1000,
+    initialBossHp: 500,
+    initialScore: 0,
+  });
   const [arenaRunKey, setArenaRunKey] = useState(0);
   const [sessionConfig, setSessionConfig] = useState(() => ({
     isMultiplayer: externalIsMultiplayer,
@@ -338,6 +351,10 @@ export default function FinalBossGame({
   useEffect(() => {
     document.title = "EvilJV | Boss Final — Le Doyen 404";
   }, []);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [stage]);
 
   useEffect(() => {
     const bump = () => setUnlockTick((t) => t + 1);
@@ -432,12 +449,18 @@ export default function FinalBossGame({
 
   const retryPhase4Checkpoint = () => {
     playBossSfx("phaseChange", 0.8);
+    const checkpointBossHp = Math.round(bossMaxHp * 0.25);
     setUsedCheckpoint(true);
     setElapsedSeconds((s) => s + 30);
-    setBossHp(Math.round(bossMaxHp * 0.25));
+    setBossHp(checkpointBossHp);
     setPlayerHp(100);
     setEcts(0);
-    setArenaStartPhase(4);
+    setArenaLaunchConfig({
+      startPhase: 4,
+      bossMaxHp,
+      initialBossHp: checkpointBossHp,
+      initialScore: score,
+    });
     setArenaRunKey((k) => k + 1);
     setIsPaused(false);
     setStage(4);
@@ -568,10 +591,8 @@ export default function FinalBossGame({
           <BossActivePhaseContent
             stage={stage}
             arenaRunKey={arenaRunKey}
-            arenaStartPhase={arenaStartPhase}
+            arenaLaunchConfig={arenaLaunchConfig}
             bossMaxHp={bossMaxHp}
-            bossHp={bossHp}
-            score={score}
             sessionConfig={sessionConfig}
             socket={socket}
             sessionId={sessionId}
@@ -588,8 +609,14 @@ export default function FinalBossGame({
             }}
             onCompletePhase2={() => {
               playBossSfx("phaseChange", 0.8);
-              setBossHp(Math.round(bossMaxHp * 0.5));
-              setArenaStartPhase(3);
+              const nextBossHp = Math.round(bossMaxHp * 0.5);
+              setBossHp(nextBossHp);
+              setArenaLaunchConfig({
+                startPhase: 3,
+                bossMaxHp,
+                initialBossHp: nextBossHp,
+                initialScore: score,
+              });
               setArenaRunKey((k) => k + 1);
               setStage(3);
             }}

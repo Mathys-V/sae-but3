@@ -45,6 +45,8 @@ export function startPhase4DoyenBoss(k, state, player, callbacks) {
     k.pos(ARENA_W / 2, 200),
     k.scale(1.65),
     k.anchor("center"),
+    k.color(255, 255, 255),
+    k.opacity(1),
     k.area({ shape: new k.Rect(k.vec2(0, 4), 56, 72) }),
     k.z(40),
     "doyen-boss",

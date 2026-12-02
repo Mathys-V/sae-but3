@@ -115,7 +115,7 @@ function FinalExamBossSection({
             🎓 EXAMEN FINAL — SOUTENANCE DU DIPLÔME
           </h2>
           <p className="text-xs text-slate-300 font-sans mt-0.5">
-            Complétez les 3 ressources du cursus ({unlockStatus.completedCount} / {unlockStatus.totalCount}) pour affronter Le Doyen 404 en Solo ou Co-op et décrocher le diplôme.
+            Complétez les 3 ressources du cursus ({unlockStatus.completedCount} / {unlockStatus.totalCount}) pour affronter Le Doyen 404 et décrocher le diplôme.
           </p>
         </div>
 
@@ -178,9 +178,6 @@ function FinalExamBossSection({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-vcr text-xs font-bold px-2 py-0.5 bg-[#241c38] text-amber-200 border border-[#d4a74a]">
                 BOSS FINAL
-              </span>
-              <span className="font-vcr text-[11px] px-2 py-0.5 bg-[#1b2236] text-cyan-200 border border-cyan-500/70">
-                Solo &amp; Co-op 2–4j
               </span>
               {diplomaData && (
                 <span className="font-vcr text-[11px] px-2 py-0.5 bg-amber-800/90 text-amber-100 border border-amber-400">
@@ -298,7 +295,7 @@ function EvilGames() {
   const bossRecordLabel =
     bossBestScore !== null
       ? `🏆 Record : ${bossBestScore} pts`
-      : "Aucun record — 4 phases + Combat 2D final";
+      : "Aucun record";
 
   return (
     <main className="space-y-6 pb-8 animate-fade-in">

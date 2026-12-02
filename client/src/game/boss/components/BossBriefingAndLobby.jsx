@@ -3,33 +3,6 @@ import Leaderboard from "../../../components/Leaderboard.jsx";
 import { useAuthStore } from "../../../store/authStore.js";
 import BossSpriteAvatar from "./BossSpriteAvatar.jsx";
 
-const PHASE_PREVIEW = [
-  {
-    step: "Phase 1",
-    title: "Blackjack Truqué",
-    tag: "R1.06 Maths",
-    desc: "3 manches éclairs contre la main du Doyen 404.",
-  },
-  {
-    step: "Phase 2",
-    title: "Audit sous Sabotage",
-    tag: "R3.01 IHM",
-    desc: "3 duels ergonomiques malgré ses pop-ups pièges.",
-  },
-  {
-    step: "Phase 3",
-    title: "Amphi Inondé",
-    tag: "R5.A.06 Odyssée",
-    desc: "Nage 2D et destruction des 3 Balises Abyssales.",
-  },
-  {
-    step: "Phase 4",
-    title: "Soutenance Ultime",
-    tag: "Combat 2D Inédit",
-    desc: "Esquives, sauts, Super-Tir ECTS et Orbe Parable !",
-  },
-];
-
 function buildInitialPlayers(user, avatar, withBot) {
   const list = [
     {
@@ -187,35 +160,14 @@ export default function BossBriefingAndLobby({
             Le Doyen 404 — Grand Examen
           </h1>
           <p className="text-xs sm:text-sm text-slate-300 mt-1 font-sans">
-            Enchaînez les 4 phases dans le Grand Amphithéâtre pour obtenir votre diplôme officiel !
+            Affrontez Le Doyen 404 dans le Grand Amphithéâtre pour obtenir votre diplôme.
           </p>
         </div>
 
         <BossSpriteAvatar
           frameIndex={3}
-          quote="Vous croyez mériter le diplôme du B.U.T. ? Prouvez-le face à mes 4 épreuves… et survivez à ma Soutenance Ultime !"
+          quote="Vous croyez mériter le diplôme du B.U.T. ? Entrez dans l'Amphithéâtre et prouvez-le !"
         />
-
-        {/* Aperçu des 4 Phases */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {PHASE_PREVIEW.map((item) => (
-            <div
-              key={item.step}
-              className="bg-[#1b2236] border-2 border-[#9e7b36]/80 p-3 space-y-1"
-            >
-              <div className="flex items-center justify-between gap-1">
-                <span className="font-vcr text-[11px] text-amber-300 font-bold">
-                  {item.step}
-                </span>
-                <span className="font-vcr text-[10px] px-1.5 py-0.5 bg-[#2a3450] text-slate-200 border border-[#475569]">
-                  {item.tag}
-                </span>
-              </div>
-              <h2 className="font-bold text-sm text-white">{item.title}</h2>
-              <p className="text-xs text-slate-300 leading-snug">{item.desc}</p>
-            </div>
-          ))}
-        </div>
 
         {/* Choix Solo / Multijoueur Co-op */}
         <div className="pt-2 border-t border-[#b58c3c]/45 space-y-4">
