@@ -5,18 +5,21 @@ Revises: e20b8fbdda07
 Create Date: 2026-12-02 04:39:51.515702
 
 """
-from typing import Sequence, Union
 
-from alembic import op
+from typing import Sequence
+
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-# Identifiants de migration
-revision: str = '9df40ec3cc2f'
-down_revision: Union[str, None] = 'e20b8fbdda07'
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+from alembic import op
 
+revision: str = '9df40ec3cc2f'
+down_revision: str | None = 'e20b8fbdda07'
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
+
+NOW_DEFAULT = sa.text("now()")
+USERS_USER_ID = "users.user_id"
 
 def upgrade() -> None:
     """Applique les modifications de la migration."""
@@ -28,10 +31,13 @@ def upgrade() -> None:
     sa.Column('source', sa.String(length=30), nullable=False),
     sa.Column('reference_id', sa.Integer(), nullable=True),
     sa.Column('description', sa.String(length=200), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("source IN ('game_reward', 'shop_purchase', 'admin_grant')", name='coin_transactions_source_check'),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=NOW_DEFAULT, nullable=False),
+    sa.CheckConstraint(
+        "source IN ('game_reward', 'shop_purchase', 'admin_grant')",
+        name='coin_transactions_source_check',
+    ),
     sa.CheckConstraint('amount <> 0', name='coin_transactions_amount_check'),
-    sa.ForeignKeyConstraint(['user_id'], ['users.user_id'], name='fk_coin_tr_user', ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['user_id'], [USERS_USER_ID], name='fk_coin_tr_user', ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('transaction_id')
     )
     op.create_index('idx_coin_tr_user', 'coin_transactions', ['user_id', 'created_at'], unique=False)
@@ -43,13 +49,13 @@ def upgrade() -> None:
     sa.Column('image_url', sa.String(length=255), nullable=False),
     sa.Column('description', sa.String(length=200), nullable=True),
     sa.Column('active_flag', sa.Boolean(), server_default='true', nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=NOW_DEFAULT, nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('fk_shop_items_creator', sa.Integer(), nullable=True),
     sa.Column('fk_shop_items_modifier', sa.Integer(), nullable=True),
     sa.CheckConstraint('price > 0', name='shop_items_price_check'),
-    sa.ForeignKeyConstraint(['fk_shop_items_creator'], ['users.user_id'], ),
-    sa.ForeignKeyConstraint(['fk_shop_items_modifier'], ['users.user_id'], ),
+    sa.ForeignKeyConstraint(['fk_shop_items_creator'], [USERS_USER_ID], ),
+    sa.ForeignKeyConstraint(['fk_shop_items_modifier'], [USERS_USER_ID], ),
     sa.PrimaryKeyConstraint('item_id'),
     sa.UniqueConstraint('name')
     )
@@ -58,8 +64,8 @@ def upgrade() -> None:
     sa.Column('user_id', sa.Integer(), nullable=False),
     sa.Column('game_key', sa.String(length=50), nullable=False),
     sa.Column('data_json', sa.Text(), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.ForeignKeyConstraint(['user_id'], ['users.user_id'], ondelete='CASCADE'),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=NOW_DEFAULT, nullable=False),
+    sa.ForeignKeyConstraint(['user_id'], [USERS_USER_ID], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('progress_id'),
     sa.UniqueConstraint('user_id', 'game_key', name='unique_user_game_progress')
     )
@@ -69,10 +75,10 @@ def upgrade() -> None:
     sa.Column('user_coins_id', sa.Integer(), autoincrement=True, nullable=False),
     sa.Column('user_id', sa.Integer(), nullable=False),
     sa.Column('coins', sa.Integer(), server_default='0', nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=NOW_DEFAULT, nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=True),
     sa.CheckConstraint('coins >= 0', name='users_coins_coins_check'),
-    sa.ForeignKeyConstraint(['user_id'], ['users.user_id'], name='fk_users_coins_user', ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['user_id'], [USERS_USER_ID], name='fk_users_coins_user', ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('user_coins_id'),
     sa.UniqueConstraint('user_id')
     )
@@ -80,9 +86,9 @@ def upgrade() -> None:
     sa.Column('user_item_id', sa.Integer(), autoincrement=True, nullable=False),
     sa.Column('user_id', sa.Integer(), nullable=False),
     sa.Column('item_id', sa.Integer(), nullable=False),
-    sa.Column('acquired_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('acquired_at', sa.DateTime(timezone=True), server_default=NOW_DEFAULT, nullable=False),
     sa.ForeignKeyConstraint(['item_id'], ['shop_items.item_id'], name='fk_users_items_item'),
-    sa.ForeignKeyConstraint(['user_id'], ['users.user_id'], name='fk_users_items_user', ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['user_id'], [USERS_USER_ID], name='fk_users_items_user', ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('user_item_id'),
     sa.UniqueConstraint('user_id', 'item_id', name='uq_users_items')
     )

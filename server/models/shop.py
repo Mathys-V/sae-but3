@@ -13,6 +13,8 @@ from sqlalchemy import (
 
 from database import Base
 
+USER_ID_REFERENCE = "users.user_id"
+
 
 class UserCoins(Base):
     __tablename__ = "users_coins"
@@ -20,7 +22,7 @@ class UserCoins(Base):
     user_coins_id = Column(Integer, primary_key=True, autoincrement=True)
     user_id = Column(
         Integer,
-        ForeignKey("users.user_id", name="fk_users_coins_user", ondelete="CASCADE"),
+        ForeignKey(USER_ID_REFERENCE, name="fk_users_coins_user", ondelete="CASCADE"),
         nullable=False,
         unique=True,
     )
@@ -39,7 +41,7 @@ class CoinTransaction(Base):
     transaction_id = Column(Integer, primary_key=True, autoincrement=True)
     user_id = Column(
         Integer,
-        ForeignKey("users.user_id", name="fk_coin_tr_user", ondelete="CASCADE"),
+        ForeignKey(USER_ID_REFERENCE, name="fk_coin_tr_user", ondelete="CASCADE"),
         nullable=False,
     )
     amount = Column(Integer, nullable=False)
@@ -70,8 +72,8 @@ class ShopItem(Base):
     active_flag = Column(Boolean, nullable=False, default=True, server_default="true")
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), onupdate=func.now(), nullable=True)
-    created_by = Column(Integer, ForeignKey("users.user_id"), name="fk_shop_items_creator", nullable=True)
-    last_modified_by = Column(Integer, ForeignKey("users.user_id"), name="fk_shop_items_modifier", nullable=True)
+    created_by = Column(Integer, ForeignKey(USER_ID_REFERENCE), name="fk_shop_items_creator", nullable=True)
+    last_modified_by = Column(Integer, ForeignKey(USER_ID_REFERENCE), name="fk_shop_items_modifier", nullable=True)
 
     __table_args__ = (
         CheckConstraint("price > 0", name="shop_items_price_check"),
@@ -84,7 +86,7 @@ class UserItem(Base):
     user_item_id = Column(Integer, primary_key=True, autoincrement=True)
     user_id = Column(
         Integer,
-        ForeignKey("users.user_id", name="fk_users_items_user", ondelete="CASCADE"),
+        ForeignKey(USER_ID_REFERENCE, name="fk_users_items_user", ondelete="CASCADE"),
         nullable=False,
     )
     item_id = Column(

@@ -27,6 +27,8 @@ dsn = url.set(drivername="postgresql").render_as_string(
     hide_password=False
 )
 
+SEPARATOR = "=" * 40
+
 # Données de démonstration
 USERS = {
     "alice": 300,
@@ -37,9 +39,11 @@ USERS = {
     "troll": 0,
 }
 
+ITEM_AVATAR_RENARD = "DEV - Avatar Renard"
+
 ITEMS = [
     {
-        "name": "DEV - Avatar Renard",
+        "name": ITEM_AVATAR_RENARD,
         "type": "avatar",
         "price": 50,
         "image_url": "https://placehold.co/200x200?text=Renard",
@@ -77,11 +81,11 @@ ITEMS = [
 
 # Achats de démonstration : pseudo utilisateur -> nom de l'article
 PURCHASES = [
-    ("alice", "DEV - Avatar Renard"),
+    ("alice", ITEM_AVATAR_RENARD),
     ("bob", "DEV - Couronne Royale"),
     ("chloe", "DEV - Fond Galaxie"),
     ("chloe", "DEV - Avatar Dragon"),
-    ("damien", "DEV - Avatar Renard"),
+    ("damien", ITEM_AVATAR_RENARD)
 ]
 
 # Progressions fictives
@@ -325,9 +329,9 @@ def create_progress(cursor, user_id, game_key, data):
 # --------------------------------------------------
 
 def main():
-    print("========================================")
+    print(SEPARATOR)
     print(" INSTALLATION DES DONNEES DE DEMONSTRATION")
-    print("========================================")
+    print(SEPARATOR)
     print(f"Hôte : {url.host}")
     print(f"Base : {url.database}")
     print(f"Utilisateur : {url.username}")
@@ -344,8 +348,7 @@ def main():
     connection = psycopg2.connect(dsn)
 
     try:
-        with connection:
-            with connection.cursor() as cursor:
+        with connection, connection.cursor() as cursor:
 
                 # 1. Portefeuilles
                 print("\n=== PORTEFEUILLES ===")
@@ -429,9 +432,9 @@ def main():
                 for pseudo, coins in cursor.fetchall():
                     print(f"  {pseudo} : {coins} pièces")
 
-        print("\n========================================")
+        print(f"\n{SEPARATOR}")
         print(" INSTALLATION TERMINEE AVEC SUCCES")
-        print("========================================")
+        print(SEPARATOR)
         print("Les modifications ont été validées.")
 
     except Exception:
