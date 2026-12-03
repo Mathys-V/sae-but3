@@ -12,6 +12,7 @@ import { resetStatsToDefaults, stats } from "../game/plongee/entities/stats.js";
 import { clearAllRunProgress } from "../game/plongee/core/statsStorage.js";
 import { recordGameSession } from "../services/api.js";
 import { useAuthStore } from "../store/authStore.js";
+import { confirmDialog } from "../store/dialogStore.js";
 import { useEconomyStore } from "../game/casino/economyStore.js";
 import { useAudioSettingsStore } from "../store/audioSettingsStore.js";
 import {
@@ -146,14 +147,19 @@ function DivingGame({
     setRunInstanceKey((n) => n + 1);
   }, []);
 
-  const handlePauseRestart = useCallback(() => {
-    if (
-      !window.confirm(
-        "Recommencer une nouvelle partie à zéro sur la barque ? (Votre Bestiaire et votre Meilleur temps seront conservés.)",
-      )
-    ) {
-      return;
-    }
+  const handlePauseRestart = useCallback(async () => {
+    const ok = await confirmDialog({
+      title: "Recommencer la plongée ?",
+      message: "Voulez-vous recommencer une nouvelle partie à zéro sur la barque ?",
+      consequences: [
+        "Votre inventaire et la plongée actuelle seront réinitialisés.",
+        "✓ Votre Bestiaire et votre meilleur temps restent conservés.",
+      ],
+      confirmLabel: "Recommencer",
+      cancelLabel: "Annuler",
+      danger: true,
+    });
+    if (!ok) return;
     handleStartNewRun();
   }, [handleStartNewRun]);
 

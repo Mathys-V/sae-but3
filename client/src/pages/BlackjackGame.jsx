@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   createDeck,
@@ -8,6 +8,7 @@ import {
   settleHand,
   STARTING_BANKROLL,
 } from "../game/casino/blackjackLogic.js";
+import { recordGameSession } from "../services/api.js";
 import { useAuthStore } from "../store/authStore.js";
 import {
   pushProgressToServer,
@@ -19,6 +20,7 @@ import {
   markGamePlayed,
   recordPersonalBest,
 } from "../utils/personalRecords.js";
+import { useSyncedAudioElement } from "../utils/siteAudio.js";
 import "./BlackjackGame.css";
 
 function readBankroll() {
@@ -49,7 +51,7 @@ function Card({ card, hidden = false }) {
 }
 
 export default function BlackjackGame() {
-  const { userId, isGuest, guestSessionId } = useAuthStore();
+  const { token, userId, isGuest, guestSessionId } = useAuthStore();
   const [bankroll, setBankroll] = useState(readBankroll);
   const [bestBankroll, setBestBankroll] = useState(
     () => getPersonalRecord("blackjack")?.bestScore ?? STARTING_BANKROLL,
@@ -64,6 +66,8 @@ export default function BlackjackGame() {
   const [message, setMessage] = useState(
     "Choisissez votre mise et distribuez.",
   );
+  const audioRef = useRef(null);
+  useSyncedAudioElement(audioRef, 0.35);
 
   useEffect(() => {
     markGamePlayed("casino");
@@ -112,7 +116,21 @@ export default function BlackjackGame() {
     setShoe(remainingShoe);
     setPhase("finished");
     setMessage(messages[outcome.result]);
-    updateBankroll(balanceBeforePayout + outcome.payout);
+    const newBalance = balanceBeforePayout + outcome.payout;
+    updateBankroll(newBalance);
+    if (outcome.result === "win" || outcome.result === "blackjack") {
+      recordPersonalBest("casino", {
+        score: newBalance,
+        mode: "score_desc",
+      });
+      void recordGameSession(token, {
+        game: "casino",
+        score: newBalance,
+        timeSeconds: 30,
+        completed: true,
+        status: "finished",
+      });
+    }
   }
 
   function deal() {
@@ -209,6 +227,7 @@ export default function BlackjackGame() {
   return (
     <main className="blackjack-page">
       <audio
+        ref={audioRef}
         className="blackjack-audio"
         src="/assets/casino/soundtracks/Casino%20Chill.mp3"
         autoPlay

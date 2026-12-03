@@ -23,6 +23,7 @@ const LEADERBOARD_GAMES = [
   { id: "plongee", label: "🌊 L'Odyssée", title: "L'Odyssée — Temps le plus rapide" },
   { id: "ihm-clash", label: "👁️ L'Œil Critique", title: "L'Œil Critique — Meilleur score" },
   { id: "casino", label: "🎰 Casino", title: "Casino Mathématique — Meilleur score" },
+  { id: "boss-final", label: "👑 Boss Final", title: "Le Doyen 404 — Meilleur score" },
   { id: "tutoriel", label: "📖 Tutoriel", title: "Tutoriel EvilJV — Meilleur score" },
 ];
 
@@ -56,6 +57,15 @@ const PLAYABLE_GAME_CATALOG = [
     path: R106.path,
     bgImage: R106.bgImage,
     spriteIcon: R106.spriteIcon,
+    rankingMode: "score_desc",
+  },
+  {
+    gameKey: "boss-final",
+    id: "BOSS",
+    nom: "Le Doyen 404",
+    path: "/evil/jeux/boss-final",
+    bgImage: "/assets/boss/bg_amphi_boss.png",
+    spriteIcon: "/assets/ui/games/icon_boss_final.png",
     rankingMode: "score_desc",
   },
   {

@@ -1,17 +1,22 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import rouletteImage from "../assets/backgrounds/roulettebg.png";
 import tableImage from "../assets/backgrounds/tablebg.png";
 import { markGamePlayed } from "../utils/personalRecords";
+import { useSyncedAudioElement } from "../utils/siteAudio.js";
 import "./CasinoIntro.css";
 
 export default function CasinoIntro() {
+  const audioRef = useRef(null);
+  useSyncedAudioElement(audioRef, 0.35);
+
   useEffect(() => {
     markGamePlayed("casino");
   }, []);
   return (
     <main className="casino-intro">
       <audio
+        ref={audioRef}
         className="casino-intro-audio"
         src="/assets/casino/soundtracks/Accueil%20casino.mp3"
         autoPlay

@@ -19,6 +19,13 @@ function getCanonicalKey(gameId) {
   if (lowered.includes("casino")) return "casino";
   if (lowered.includes("tuto")) return "tutoriel";
   if (lowered.includes("blackjack")) return "blackjack";
+  if (
+    lowered.includes("boss") ||
+    lowered.includes("doyen") ||
+    lowered.includes("soutenance")
+  ) {
+    return "boss-final";
+  }
   return lowered;
 }
 

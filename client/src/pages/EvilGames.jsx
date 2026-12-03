@@ -7,6 +7,12 @@ import {
   formatSpeedrunTime,
   loadPersonalRecords,
 } from "../utils/personalRecords.js";
+import {
+  computeBossUnlockStatus,
+  loadBossDevUnlock,
+  loadDiplomaData,
+  setBossDevUnlock,
+} from "../game/boss/bossPersistence.js";
 
 const COURSE_TO_GAME_KEY = {
   "R1.06": "casino",
@@ -95,6 +101,114 @@ function CourseCard({ cours, recordLabel }) {
   );
 }
 
+function FinalExamBossSection({
+  unlockStatus,
+  diplomaData,
+  bossRecordLabel,
+  onToggleDevUnlock,
+}) {
+  return (
+    <section className="pixel-rpg-panel p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-alagard text-2xl sm:text-3xl text-amber-200 tracking-wide">
+            🎓 EXAMEN FINAL — SOUTENANCE DU DIPLÔME
+          </h2>
+          <p className="text-xs text-slate-300 font-sans mt-0.5">
+            Complétez les 3 ressources du cursus ({unlockStatus.completedCount} / {unlockStatus.totalCount}) pour affronter Le Doyen 404 et décrocher le diplôme.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onToggleDevUnlock(!unlockStatus.devUnlocked)}
+          className={`font-vcr text-xs px-2.5 py-1 border font-bold cursor-pointer transition ${
+            unlockStatus.devUnlocked
+              ? "bg-amber-900/80 text-amber-100 border-amber-400"
+              : "bg-[#1a2236] text-amber-200 border-[#9e7b36] hover:border-amber-400"
+          }`}
+          title="Déverrouiller ou reverrouiller l'accès développeur au Boss Final"
+        >
+          {unlockStatus.devUnlocked ? "🔓 Déverrouillé (Dev)" : "🔓 Déverrouiller (Dev)"}
+        </button>
+      </div>
+
+      {/* Les 3 Sceaux de Validation (sans le tutoriel) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        {unlockStatus.seals.map((seal) => (
+          <div
+            key={seal.gameKey}
+            className={`px-3 py-2 border flex items-center justify-between gap-2 ${
+              seal.completed
+                ? "bg-emerald-950/55 border-emerald-500 text-emerald-100"
+                : "bg-[#182034] border-[#475569] text-slate-300"
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <img src={seal.icon} alt={seal.name} className="w-7 h-7 object-contain pixelated shrink-0" />
+              <div className="truncate">
+                <span className="font-vcr text-[11px] text-amber-200 block">{seal.butLabel} • {seal.code}</span>
+                <span className="text-xs font-semibold truncate block">{seal.name}</span>
+              </div>
+            </div>
+            <span className="font-vcr text-[11px] shrink-0 font-bold">
+              {seal.completed ? "✓ VALIDÉ" : "🔒"}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      {/* Carte Principale du Boss Final */}
+      <div
+        className="pixel-rpg-card relative overflow-hidden p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        style={{
+          backgroundImage:
+            'linear-gradient(to right, rgba(24, 30, 48, 0.90) 0%, rgba(30, 36, 58, 0.72) 60%, rgba(24, 30, 48, 0.50) 100%), url("/assets/boss/bg_amphi_boss.png")',
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+        }}
+      >
+        <div className="flex items-center gap-4">
+          <img
+            src="/assets/ui/games/icon_boss_final.png"
+            alt="Le Doyen 404"
+            className="w-16 h-16 object-contain pixelated shrink-0 drop-shadow-[0_4px_10px_rgba(0,0,0,0.85)]"
+          />
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-vcr text-xs font-bold px-2 py-0.5 bg-[#241c38] text-amber-200 border border-[#d4a74a]">
+                BOSS FINAL
+              </span>
+              {diplomaData && (
+                <span className="font-vcr text-[11px] px-2 py-0.5 bg-amber-800/90 text-amber-100 border border-amber-400">
+                  🎓 Diplômé ({diplomaData.mention})
+                </span>
+              )}
+            </div>
+            <h3 className="font-alagard text-2xl text-amber-200">
+              Le Doyen 404 — Grand Amphithéâtre
+            </h3>
+            <p className="font-vcr text-xs text-amber-100/90">{bossRecordLabel}</p>
+          </div>
+        </div>
+
+        <div className="shrink-0">
+          {unlockStatus.unlocked ? (
+            <Link to="/evil/jeux/boss-final" className="pixel-btn-rpg-gold px-5 py-2.5 text-sm">
+              <span>⚔️</span>
+              <span>Affronter le Boss</span>
+            </Link>
+          ) : (
+            <span className="pixel-btn-rpg opacity-60 cursor-not-allowed text-xs px-4 py-2.5">
+              🔒 Complétez les 3 jeux ({unlockStatus.completedCount}/3)
+            </span>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function EvilGames() {
   const { token, isGuest, userId, guestSessionId } = useAuthStore();
   const [serverSummaryState, setServerSummaryState] = useState({
@@ -105,6 +219,16 @@ function EvilGames() {
 
   const localRecords = useMemo(
     () => loadPersonalRecords(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [userId, isGuest, guestSessionId, recordTick],
+  );
+  const devUnlocked = useMemo(
+    () => loadBossDevUnlock(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [userId, isGuest, guestSessionId, recordTick],
+  );
+  const diplomaData = useMemo(
+    () => loadDiplomaData(),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [userId, isGuest, guestSessionId, recordTick],
   );
@@ -123,10 +247,14 @@ function EvilGames() {
     window.addEventListener("evil-account-progress-synced", handleSync);
     window.addEventListener("evil-personal-record-updated", handleSync);
     window.addEventListener("evil-account-changed", handleSync);
+    window.addEventListener("evil-boss-unlock-changed", handleSync);
+    window.addEventListener("evil-boss-diploma-updated", handleSync);
     return () => {
       window.removeEventListener("evil-account-progress-synced", handleSync);
       window.removeEventListener("evil-personal-record-updated", handleSync);
       window.removeEventListener("evil-account-changed", handleSync);
+      window.removeEventListener("evil-boss-unlock-changed", handleSync);
+      window.removeEventListener("evil-boss-diploma-updated", handleSync);
     };
   }, []);
 
@@ -154,6 +282,20 @@ function EvilGames() {
     !isGuest && token && serverSummaryState.token === token
       ? serverSummaryState.records
       : null;
+
+  const bossUnlockStatus = useMemo(
+    () => computeBossUnlockStatus(serverSummary, localRecords, devUnlocked),
+    [serverSummary, localRecords, devUnlocked],
+  );
+
+  const bossBestScore = resolveNumericMetric(
+    serverSummary?.["boss-final"]?.best_score,
+    localRecords?.["boss-final"]?.bestScore,
+  );
+  const bossRecordLabel =
+    bossBestScore !== null
+      ? `🏆 Record : ${bossBestScore} pts`
+      : "Aucun record";
 
   return (
     <main className="space-y-6 pb-8 animate-fade-in">
@@ -224,6 +366,16 @@ function EvilGames() {
           ))}
         </div>
       </section>
+
+      <FinalExamBossSection
+        unlockStatus={bossUnlockStatus}
+        diplomaData={diplomaData}
+        bossRecordLabel={bossRecordLabel}
+        onToggleDevUnlock={(nextVal) => {
+          setBossDevUnlock(nextVal);
+          setRecordTick((t) => t + 1);
+        }}
+      />
     </main>
   );
 }

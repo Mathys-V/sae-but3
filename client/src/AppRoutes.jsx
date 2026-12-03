@@ -13,6 +13,7 @@ import EvilAdminPanel from "./pages/EvilAdminPanel.jsx";
 import CasinoIntro from "./pages/CasinoIntro.jsx";
 import BlackjackGame from "./pages/BlackjackGame.jsx";
 import IhmClashGame from "./pages/IhmClashGame.jsx";
+import FinalBossGame from "./pages/FinalBossGame.jsx";
 import SuccessPage from "./pages/SuccessPage.jsx";
 import MultiplayerPage from "./pages/MultiplayerPage.jsx";
 import SalonPage from "./pages/SalonPage.jsx";
@@ -33,6 +34,7 @@ function AppRoutes() {
         <Route path="evil/jeux/tutoriel" element={<MiniGameTuto />} />
         <Route path="evil/jeux/plongee" element={<DivingGame />} />
         <Route path="evil/jeux/ihm-clash" element={<IhmClashGame />} />
+        <Route path="evil/jeux/boss-final" element={<FinalBossGame />} />
         <Route path="casino" element={<CasinoIntro />} />
         <Route path="machine" element={<CasinoGame />} />
         <Route path="blackjack" element={<BlackjackGame />} />

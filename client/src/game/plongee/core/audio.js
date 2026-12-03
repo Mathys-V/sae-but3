@@ -3,6 +3,7 @@ import {
   getEffectiveMusicVolume,
   getEffectiveSfxVolume,
 } from "../../../store/audioSettingsStore.js";
+import { stopHubMusic } from "../../../utils/siteAudio.js";
 import { stats } from "../entities/stats.js";
 
 /**
@@ -53,6 +54,7 @@ function resolveDesiredTrack(playerY) {
  * @param {import("kaplay").KaplayCtx} k - Contexte Kaplay.
  */
 export function createDiveMusicController(k) {
+  stopHubMusic();
   let activeKey = null;
   let activeHandle = null;
 

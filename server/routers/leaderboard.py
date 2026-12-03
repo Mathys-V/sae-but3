@@ -30,18 +30,21 @@ def _is_speedrun_game(game: Game) -> bool:
     return "odyss" in lowered or "plong" in lowered
 
 
+_CANONICAL_GAME_KEYWORDS: list[tuple[tuple[str, ...], str]] = [
+    (("odyss", "plong"), "plongee"),
+    (("critique", "oeil", "duel", "ihm", "clash"), "ihm-clash"),
+    (("casino", "manchot"), "casino"),
+    (("tuto",), "tutoriel"),
+    (("blackjack",), "blackjack"),
+    (("boss", "doyen", "soutenance", "diplom"), "boss-final"),
+]
+
+
 def _canonical_game_key(game: Game) -> str:
     lowered = (game.name or "").lower()
-    if "odyss" in lowered or "plong" in lowered:
-        return "plongee"
-    if any(word in lowered for word in ("critique", "oeil", "duel", "ihm", "clash")):
-        return "ihm-clash"
-    if "casino" in lowered or "manchot" in lowered:
-        return "casino"
-    if "tuto" in lowered:
-        return "tutoriel"
-    if "blackjack" in lowered:
-        return "blackjack"
+    for triggers, canonical in _CANONICAL_GAME_KEYWORDS:
+        if any(word in lowered for word in triggers):
+            return canonical
     return str(game.game_id)
 
 
@@ -108,6 +111,7 @@ _PROGRESS_KEY_TO_GAME = {
     "plongee_run": "plongee",
     "plongee_bestiary": "plongee",
     "blackjack": "casino",
+    "boss_diploma": "boss-final",
 }
 
 

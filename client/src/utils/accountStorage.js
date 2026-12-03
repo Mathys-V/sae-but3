@@ -1,9 +1,9 @@
-import { useAuthStore } from "../store/authStore";
+import { useAuthStore } from "../store/authStore.js";
 import {
   deleteGameProgress,
   fetchAllGameProgress,
   saveGameProgress,
-} from "../services/api";
+} from "../services/api.js";
 
 const LEGACY_GLOBAL_KEYS = [
   "plongee_meta_progression",
@@ -149,6 +149,7 @@ const SYNCABLE_KEYS = [
   "blackjack",
   "personal_records",
   "played_games",
+  "boss_diploma",
 ];
 
 /**

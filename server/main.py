@@ -67,47 +67,74 @@ _CORE_PLAYABLE_GAMES = [
         "data": {"zones": ["surface", "ocean_jour", "abysses"], "oxygen_max": 100},
         "config": {"oxygen_depletion_rate": 2.5, "max_possible": 1000},
     },
+    {
+        "slug": "boss-final",
+        "module_name": "Projet final",
+        "module_desc": "Épreuve finale de synthèse : affrontez Le Doyen 404 pour obtenir le diplôme",
+        "cursus_year": 3,
+        "module_img": "/assets/ui/games/icon_boss_final.png",
+        "game_name": "Boss Final — Le Doyen 404",
+        "game_desc": "Combat multi-phases mêlant Blackjack, Audit IHM, Amphi inondé et Duel 2D.",
+        "difficulty": "hard",
+        "multiplayer_flag": True,
+        "max_players": 4,
+        "data": {"phases": ["casino", "ihm", "odyssee", "doyen-2d"], "boss_hp": 1000},
+        "config": {"max_possible": 4000},
+    },
 ]
 
 
+def _seed_or_upgrade_core_game(db, entry: dict) -> bool:
+    existing = gameplay.find_game_by_identifier(db, entry["slug"])
+    if existing is not None:
+        if entry["multiplayer_flag"] and (
+            not existing.multiplayer_flag or existing.max_players < entry["max_players"]
+        ):
+            existing.multiplayer_flag = True
+            existing.max_players = entry["max_players"]
+            return True
+        return False
+
+    mod = db.query(Module).filter(Module.name == entry["module_name"]).first()
+    if mod is None:
+        mod = Module(
+            name=entry["module_name"],
+            description=entry["module_desc"],
+            cursus_year=entry["cursus_year"],
+            image_url=entry["module_img"],
+            by_default_flag=True,
+        )
+        db.add(mod)
+        db.flush()
+    db.add(
+        Game(
+            module_id=mod.module_id,
+            name=entry["game_name"],
+            description=entry["game_desc"],
+            data=entry["data"],
+            difficulty=entry["difficulty"],
+            config=entry["config"],
+            multiplayer_flag=entry["multiplayer_flag"],
+            min_players=1,
+            max_players=entry["max_players"],
+            active_flag=True,
+        )
+    )
+    print(f"[DB] Jeu manquant ajouté automatiquement : {entry['game_name']}")
+    return True
+
+
 def _ensure_core_games_seeded(table_names: set[str]) -> None:
-    """Garantit la présence des 4 jeux jouables dans une base existante (idempotent)."""
+    """Garantit la présence des jeux jouables dans une base existante (idempotent)."""
     if "modules" not in table_names or "games" not in table_names:
         return
     db = SessionLocal()
     try:
-        created_any = False
+        changed = False
         for entry in _CORE_PLAYABLE_GAMES:
-            if gameplay.find_game_by_identifier(db, entry["slug"]) is not None:
-                continue
-            mod = db.query(Module).filter(Module.name == entry["module_name"]).first()
-            if mod is None:
-                mod = Module(
-                    name=entry["module_name"],
-                    description=entry["module_desc"],
-                    cursus_year=entry["cursus_year"],
-                    image_url=entry["module_img"],
-                    by_default_flag=True,
-                )
-                db.add(mod)
-                db.flush()
-            db.add(
-                Game(
-                    module_id=mod.module_id,
-                    name=entry["game_name"],
-                    description=entry["game_desc"],
-                    data=entry["data"],
-                    difficulty=entry["difficulty"],
-                    config=entry["config"],
-                    multiplayer_flag=entry["multiplayer_flag"],
-                    min_players=1,
-                    max_players=entry["max_players"],
-                    active_flag=True,
-                )
-            )
-            created_any = True
-            print(f"[DB] Jeu manquant ajouté automatiquement : {entry['game_name']}")
-        if created_any:
+            if _seed_or_upgrade_core_game(db, entry):
+                changed = True
+        if changed:
             db.commit()
     except Exception as exc:
         db.rollback()
