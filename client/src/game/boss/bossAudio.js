@@ -4,6 +4,9 @@ import {
   getEffectiveSfxVolume,
   useAudioSettingsStore,
 } from "../../store/audioSettingsStore.js";
+import { stopHubMusic } from "../../utils/siteAudio.js";
+
+const BOSS_AUDIO_GLOBAL_KEY = "__evilBossBgmAudio";
 
 const BOSS_SFX_MAP = {
   click: "/assets/ihm/sounds/sfx_click.wav",
@@ -27,6 +30,18 @@ const BOSS_BGM_TRACKS = {
     scale: 0.3,
   },
 };
+
+function stopActiveBossMusic() {
+  const prev = globalThis[BOSS_AUDIO_GLOBAL_KEY];
+  if (!prev) return;
+  globalThis[BOSS_AUDIO_GLOBAL_KEY] = null;
+  try {
+    prev.volume = 0;
+    prev.pause();
+  } catch {
+    /* ignore pause error */
+  }
+}
 
 export function playBossSfx(sfxKey, baseScale = 0.72) {
   const url = BOSS_SFX_MAP[sfxKey];
@@ -52,11 +67,10 @@ export function useBossMusic(trackKey, enabled) {
   const volumeMaster = useAudioSettingsStore((s) => s.volumeMaster);
 
   useEffect(() => {
+    stopHubMusic();
+    stopActiveBossMusic();
     if (!targetUrl || typeof Audio === "undefined") {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
+      audioRef.current = null;
       return undefined;
     }
 
@@ -64,13 +78,24 @@ export function useBossMusic(trackKey, enabled) {
     audio.loop = true;
     audio.volume = getEffectiveMusicVolume(targetScale);
     audioRef.current = audio;
+    globalThis[BOSS_AUDIO_GLOBAL_KEY] = audio;
 
     if (audio.volume > 0) {
-      audio.play().catch(() => {});
+      audio
+        .play()
+        .then(() => {
+          if (globalThis[BOSS_AUDIO_GLOBAL_KEY] !== audio) {
+            audio.pause();
+          }
+        })
+        .catch(() => {});
     }
 
     return () => {
       audio.pause();
+      if (globalThis[BOSS_AUDIO_GLOBAL_KEY] === audio) {
+        globalThis[BOSS_AUDIO_GLOBAL_KEY] = null;
+      }
       if (audioRef.current === audio) {
         audioRef.current = null;
       }
@@ -85,7 +110,14 @@ export function useBossMusic(trackKey, enabled) {
     if (vol <= 0 && !audio.paused) {
       audio.pause();
     } else if (vol > 0 && audio.paused && targetUrl) {
-      audio.play().catch(() => {});
+      audio
+        .play()
+        .then(() => {
+          if (globalThis[BOSS_AUDIO_GLOBAL_KEY] !== audio) {
+            audio.pause();
+          }
+        })
+        .catch(() => {});
     }
   }, [musicEnabled, muted, volumeMaster, targetScale, targetUrl]);
 }

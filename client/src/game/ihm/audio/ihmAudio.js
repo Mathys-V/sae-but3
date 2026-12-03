@@ -3,8 +3,10 @@ import {
   getEffectiveMusicVolume,
   getEffectiveSfxVolume,
 } from "../../../store/audioSettingsStore";
+import { stopHubMusic } from "../../../utils/siteAudio.js";
 
 const BGM_SRC = "/assets/ihm/sounds/bgm_ihm_arcade.ogg";
+const IHM_AUDIO_GLOBAL_KEY = "__evilIhmBgmAudio";
 
 const SFX_MAP = {
   click: "/assets/ihm/sounds/sfx_click.wav",
@@ -15,20 +17,29 @@ const SFX_MAP = {
   victory: "/assets/ihm/sounds/sfx_victory.wav",
 };
 
-let bgmAudio = null;
 let unsubscribeSettings = null;
 let bgmWanted = false;
 
+function getIhmBgmAudio() {
+  return globalThis[IHM_AUDIO_GLOBAL_KEY] || null;
+}
+
 function syncBgmVolume() {
+  const bgmAudio = getIhmBgmAudio();
   if (!bgmAudio) return;
   const vol = getEffectiveMusicVolume(0.2);
   bgmAudio.volume = vol;
   if (vol <= 0 && !bgmAudio.paused) {
     bgmAudio.pause();
   } else if (vol > 0 && bgmWanted && bgmAudio.paused) {
-    bgmAudio.play().catch(() => {
-      /* Autoplay bloqué avant interaction utilisateur */
-    });
+    bgmAudio
+      .play()
+      .then(() => {
+        if (!bgmWanted) bgmAudio.pause();
+      })
+      .catch(() => {
+        /* Autoplay bloqué avant interaction utilisateur */
+      });
   }
 }
 
@@ -42,20 +53,28 @@ function ensureSettingsSubscription() {
  */
 export function startIhmBgm() {
   if (typeof Audio === "undefined") return;
+  stopHubMusic();
   ensureSettingsSubscription();
   bgmWanted = true;
 
+  let bgmAudio = getIhmBgmAudio();
   if (!bgmAudio) {
     bgmAudio = new Audio(BGM_SRC);
     bgmAudio.loop = true;
+    globalThis[IHM_AUDIO_GLOBAL_KEY] = bgmAudio;
   }
 
   const vol = getEffectiveMusicVolume(0.2);
   bgmAudio.volume = vol;
   if (vol > 0) {
-    bgmAudio.play().catch(() => {
-      /* Autoplay ignoré tant que l'utilisateur n'a pas cliqué */
-    });
+    bgmAudio
+      .play()
+      .then(() => {
+        if (!bgmWanted) bgmAudio.pause();
+      })
+      .catch(() => {
+        /* Autoplay ignoré tant que l'utilisateur n'a pas cliqué */
+      });
   }
 }
 
@@ -64,6 +83,7 @@ export function startIhmBgm() {
  */
 export function stopIhmBgm() {
   bgmWanted = false;
+  const bgmAudio = getIhmBgmAudio();
   if (bgmAudio) {
     try {
       bgmAudio.pause();

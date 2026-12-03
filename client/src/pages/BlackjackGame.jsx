@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   createDeck,
@@ -20,6 +20,7 @@ import {
   markGamePlayed,
   recordPersonalBest,
 } from "../utils/personalRecords.js";
+import { useSyncedAudioElement } from "../utils/siteAudio.js";
 import "./BlackjackGame.css";
 
 function readBankroll() {
@@ -65,6 +66,8 @@ export default function BlackjackGame() {
   const [message, setMessage] = useState(
     "Choisissez votre mise et distribuez.",
   );
+  const audioRef = useRef(null);
+  useSyncedAudioElement(audioRef, 0.35);
 
   useEffect(() => {
     markGamePlayed("casino");
@@ -224,6 +227,7 @@ export default function BlackjackGame() {
   return (
     <main className="blackjack-page">
       <audio
+        ref={audioRef}
         className="blackjack-audio"
         src="/assets/casino/soundtracks/Casino%20Chill.mp3"
         autoPlay

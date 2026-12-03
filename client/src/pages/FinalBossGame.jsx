@@ -376,16 +376,9 @@ export default function FinalBossGame({
   const isInActiveCombat = typeof stage === "number";
   const effectivePaused = (isPaused && !sessionConfig.isMultiplayer) || isKeysOpen;
 
-  // Musique adaptative Phases 1-2 vs Phases 3-4 (+ pause automatique de l'ambiance portail)
+  // Musique adaptative Phases 1-2 vs Phases 3-4
   const musicTrack = stage === 3 || stage === 4 ? "phases34" : "phases12";
   useBossMusic(musicTrack, isInActiveCombat);
-
-  useEffect(() => {
-    window.dispatchEvent(new CustomEvent("evil-boss-combat-state", { detail: isInActiveCombat }));
-    return () => {
-      window.dispatchEvent(new CustomEvent("evil-boss-combat-state", { detail: false }));
-    };
-  }, [isInActiveCombat]);
 
   // Chrono global d'examen (figé si en pause solo ou modale Touches ouverte)
   useEffect(() => {

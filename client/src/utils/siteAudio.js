@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import {
   getEffectiveMusicVolume,
   getEffectiveSfxVolume,
@@ -10,6 +10,8 @@ const SFX_CLICK_SRC = "/assets/ui/sounds/sfx_ui_click.wav";
 const SFX_TAB_SRC = "/assets/ui/sounds/sfx_ui_tab.wav";
 const SFX_HOVER_SRC = "/assets/ui/sounds/sfx_ui_hover.wav";
 
+const HUB_AUDIO_GLOBAL_KEY = "__evilHubBgmAudio";
+
 const MINI_GAME_PREFIXES = [
   "/casino",
   "/machine",
@@ -17,20 +19,38 @@ const MINI_GAME_PREFIXES = [
   "/evil/jeux/plongee",
   "/evil/jeux/ihm-clash",
   "/evil/jeux/tutoriel",
+  "/evil/jeux/boss-final",
 ];
 
-let hubAudio = null;
+let hubWanted = false;
 let sfxCache = null;
 let lastHoverAt = 0;
 let lastHoveredEl = null;
 
 function ensureHubAudio() {
-  if (!hubAudio) {
-    hubAudio = new Audio(HUB_BGM_SRC);
-    hubAudio.loop = true;
-    hubAudio.preload = "auto";
+  if (typeof Audio === "undefined") return null;
+  if (!globalThis[HUB_AUDIO_GLOBAL_KEY]) {
+    const audio = new Audio(HUB_BGM_SRC);
+    audio.loop = true;
+    audio.preload = "auto";
+    globalThis[HUB_AUDIO_GLOBAL_KEY] = audio;
   }
-  return hubAudio;
+  return globalThis[HUB_AUDIO_GLOBAL_KEY];
+}
+
+/**
+ * Coupe immédiatement la musique d'ambiance RPG du portail (sans attendre un re-render React).
+ */
+export function stopHubMusic() {
+  hubWanted = false;
+  const audio = globalThis[HUB_AUDIO_GLOBAL_KEY];
+  if (!audio) return;
+  try {
+    audio.volume = 0;
+    audio.pause();
+  } catch {
+    /* ignore pause restriction */
+  }
 }
 
 function getSfxAudio(key) {
@@ -48,12 +68,9 @@ function getSfxAudio(key) {
 /**
  * Détermine si la musique d'ambiance RPG du portail doit jouer selon la route courante.
  */
-export function shouldPlayHubMusic(pathname, bossCombatActive) {
+export function shouldPlayHubMusic(pathname) {
   if (!pathname) return false;
   if (MINI_GAME_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
-    return false;
-  }
-  if (pathname.startsWith("/evil/jeux/boss-final") && bossCombatActive) {
     return false;
   }
   return (
@@ -65,7 +82,7 @@ export function shouldPlayHubMusic(pathname, bossCombatActive) {
 
 function playUiSound(kind, scale) {
   const vol = getEffectiveSfxVolume(scale);
-  if (vol <= 0) return;
+  if (vol <= 0 || typeof Audio === "undefined") return;
   try {
     const audio = getSfxAudio(kind);
     audio.volume = vol;
@@ -85,41 +102,83 @@ function findInteractiveTarget(node) {
   return el;
 }
 
+function syncAudioElementWithSettings(audio, baseScale) {
+  if (!audio) return;
+  const vol = getEffectiveMusicVolume(baseScale);
+  audio.muted = vol <= 0;
+  audio.volume = vol;
+  if (vol <= 0) {
+    if (!audio.paused) audio.pause();
+    return;
+  }
+  if (audio.paused) {
+    const p = audio.play();
+    if (p && typeof p.catch === "function") p.catch(() => {});
+  }
+}
+
+/**
+ * Synchronise une balise `<audio>` React avec les réglages globaux de volume/mute
+ * et coupe la musique d'ambiance du portail tant que le composant est monté.
+ */
+export function useSyncedAudioElement(audioRef, baseScale = 0.35) {
+  const volumeMaster = useAudioSettingsStore((s) => s.volumeMaster);
+  const musicEnabled = useAudioSettingsStore((s) => s.musicEnabled);
+  const muted = useAudioSettingsStore((s) => s.muted);
+
+  useEffect(() => {
+    stopHubMusic();
+    const audio = audioRef.current;
+    return () => {
+      if (audio) {
+        try {
+          audio.pause();
+        } catch {
+          /* ignore */
+        }
+      }
+    };
+  }, [audioRef]);
+
+  useEffect(() => {
+    syncAudioElementWithSettings(audioRef.current, baseScale);
+  }, [audioRef, baseScale, volumeMaster, musicEnabled, muted]);
+}
+
 /**
  * Hook global pour EvilLayout :
- * - Musique RPG d'ambiance uniquement hors mini-jeux (+ pause auto durant le combat Boss Final)
+ * - Musique RPG d'ambiance uniquement hors mini-jeux
  * - Sons de clic / onglet / survol sur les boutons et liens du portail
  */
 export function useSiteAudio(pathname) {
   const volumeMaster = useAudioSettingsStore((s) => s.volumeMaster);
   const musicEnabled = useAudioSettingsStore((s) => s.musicEnabled);
   const muted = useAudioSettingsStore((s) => s.muted);
-  const [bossCombatActive, setBossCombatActive] = useState(false);
+
+  useEffect(() => () => stopHubMusic(), []);
 
   useEffect(() => {
-    const handleBossState = (e) => {
-      setBossCombatActive(Boolean(e.detail));
-    };
-    window.addEventListener("evil-boss-combat-state", handleBossState);
-    return () => {
-      window.removeEventListener("evil-boss-combat-state", handleBossState);
-    };
-  }, []);
-
-  useEffect(() => {
-    const active = shouldPlayHubMusic(pathname, bossCombatActive);
+    const active = shouldPlayHubMusic(pathname);
     const vol = active ? getEffectiveMusicVolume(0.22) : 0;
-    const audio = ensureHubAudio();
-    audio.volume = vol;
+    hubWanted = active && vol > 0;
 
-    if (!active || vol <= 0) {
-      audio.pause();
+    if (!hubWanted) {
+      stopHubMusic();
       return undefined;
     }
 
+    const audio = ensureHubAudio();
+    if (!audio) return undefined;
+    audio.volume = vol;
+
     const tryPlay = () => {
+      if (!hubWanted) return;
       const p = audio.play();
-      if (p && typeof p.catch === "function") p.catch(() => {});
+      if (p && typeof p.then === "function") {
+        p.then(() => {
+          if (!hubWanted) audio.pause();
+        }).catch(() => {});
+      }
     };
     tryPlay();
 
@@ -129,10 +188,10 @@ export function useSiteAudio(pathname) {
       window.removeEventListener("pointerdown", tryPlay);
       window.removeEventListener("keydown", tryPlay);
     };
-  }, [pathname, bossCombatActive, volumeMaster, musicEnabled, muted]);
+  }, [pathname, volumeMaster, musicEnabled, muted]);
 
   useEffect(() => {
-    if (shouldPlayHubMusic(pathname, bossCombatActive) === false) {
+    if (!shouldPlayHubMusic(pathname)) {
       return undefined;
     }
 
@@ -167,5 +226,5 @@ export function useSiteAudio(pathname) {
       document.removeEventListener("pointerover", handleHover, true);
       document.removeEventListener("pointerout", handlePointerOut, true);
     };
-  }, [pathname, bossCombatActive]);
+  }, [pathname]);
 }
