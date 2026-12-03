@@ -10,6 +10,10 @@ import slotSheet from "../assets/slot.png";
 import "./CasinoGame.css";
 import { recordGameSession } from "../services/api.js";
 import { useAuthStore } from "../store/authStore.js";
+import { alertDialog } from "../store/dialogStore.js";
+import Leaderboard from "../components/Leaderboard.jsx";
+import { markGamePlayed, recordPersonalBest } from "../utils/personalRecords.js";
+import { useSyncedAudioElement } from "../utils/siteAudio.js";
 
 const SYMBOL_SPRITES = {
   seven: { x: 3, y: 3, label: "7" },
@@ -78,6 +82,7 @@ export default function CasinoGame() {
   const { token } = useAuthStore();
   const [reels, setReels] = useState(["watermelon", "seven", "seven"]);
   const [isSpinning, setIsSpinning] = useState(false);
+  const [leaderboardRefreshKey, setLeaderboardRefreshKey] = useState(0);
   const [message, setMessage] = useState(
     "Choisis ton tour et tente le jackpot !",
   );
@@ -86,9 +91,12 @@ export default function CasinoGame() {
   const stopTimersRef = useRef([]);
   const startTimeRef = useRef(null);
   const savedRef = useRef(false);
+  const audioRef = useRef(null);
+  useSyncedAudioElement(audioRef, 0.35);
 
   useEffect(() => {
     document.title = "EvilJV | Casino";
+    markGamePlayed("casino");
     startTimeRef.current = Date.now();
     savedRef.current = false;
     return () => {
@@ -115,6 +123,11 @@ export default function CasinoGame() {
     const start = startTimeRef.current || Date.now();
     const elapsed = Math.max(1, Math.floor((Date.now() - start) / 1000));
     const finalScore = paidSpins * 50 + coins;
+    const { isNewRecord } = recordPersonalBest("casino", {
+      score: finalScore,
+      timeSeconds: elapsed,
+      mode: "score_desc",
+    });
 
     await recordGameSession(token, {
       game: "casino",
@@ -123,8 +136,14 @@ export default function CasinoGame() {
       completed: true,
       status: "finished",
     });
+    setLeaderboardRefreshKey((k) => k + 1);
 
-    alert(`Partie enregistrée avec succès ! Score : ${finalScore} pts.`);
+    const recordMsg = isNewRecord ? " 🏆 Nouveau record personnel !" : "";
+    await alertDialog({
+      title: "Partie enregistrée !",
+      message: `Score enregistré : ${finalScore} pts.${recordMsg}`,
+      consequences: ["Votre progression et le classement général ont été mis à jour."],
+    });
     resetEconomy();
   };
 
@@ -206,6 +225,7 @@ export default function CasinoGame() {
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-col gap-8 p-4 text-white sm:p-6">
       <audio
+        ref={audioRef}
         className="casino-intro-audio"
         src="/assets/casino/soundtracks/casino%20machine.mp3"
         autoPlay
@@ -338,6 +358,15 @@ export default function CasinoGame() {
             Nouvelle partie
           </button>
         </section>
+      </div>
+
+      <div className="mt-6 max-w-2xl mx-auto">
+        <Leaderboard
+          gameId="casino"
+          title="Classement Mondial — Casino Mathématique"
+          compact
+          refreshKey={leaderboardRefreshKey}
+        />
       </div>
     </main>
   );

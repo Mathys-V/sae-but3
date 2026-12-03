@@ -1,4 +1,6 @@
 import { stats, triggerNotification } from "./stats.js";
+import { recordBestiaryDiscovery } from "../core/bestiary.js";
+import { playDiveSfx, sanitizeKaplayText } from "../core/audio.js";
 
 /**
  * Dictionnaire descriptif de l'ensemble des butins et loots pouvant être obtenus
@@ -93,9 +95,17 @@ export const ITEMS_INFO = {
  * @param {import("kaplay").KaplayCtx} k - Instance du contexte Kaplay.
  * @param {import("kaplay").Vec2} pos - Position d'apparition dans l'espace monde.
  * @param {string} lootType - Identifiant de l'objet (clé dans ITEMS_INFO).
+ * @param {string|null} [creatureId=null] - Identifiant optionnel de l'espèce tuée pour le bestiaire.
+ * @param {boolean} [skipBestiary=false] - Si true, ne comptabilise pas ce butin dans le bestiaire.
  * @returns {import("kaplay").GameObj} L'entité de loot instanciée.
  */
-export function spawnLootItem(k, pos, lootType) {
+export function spawnLootItem(k, pos, lootType, creatureId = null, skipBestiary = false) {
+  const isNewSpecies = skipBestiary
+    ? false
+    : recordBestiaryDiscovery(creatureId || lootType);
+  if (isNewSpecies) {
+    playDiveSfx(k, "sfx-bestiary", 0.65);
+  }
   const itemInfo = ITEMS_INFO[lootType] || {
     id: lootType,
     name: lootType,
@@ -123,11 +133,7 @@ export function spawnLootItem(k, pos, lootType) {
         if (this.collected) return;
         this.collected = true;
 
-        try {
-          k.play("sfx-loot", { volume: 0.7 });
-        } catch {
-          /* ignore audio error */
-        }
+        playDiveSfx(k, "sfx-loot", 0.7);
 
         const existing = stats.inventory.find((i) => i.id === itemInfo.id);
         if (existing) {
@@ -136,8 +142,22 @@ export function spawnLootItem(k, pos, lootType) {
           stats.inventory.push({ ...itemInfo, qty: 1 });
         }
 
+        // Bonus d'or immédiat si le joueur entretient un combo de chasse (>= x2)
+        const combo = stats.huntCombo || 0;
+        let comboBonusGold = 0;
+        if (combo >= 2) {
+          const pct = Math.min(0.25, (combo - 1) * 0.06 + 0.04);
+          comboBonusGold = Math.max(1, Math.round((itemInfo.value || 10) * pct));
+          stats.coins = (stats.coins || 0) + comboBonusGold;
+        }
+
+        const labelText =
+          comboBonusGold > 0
+            ? `+1 ${itemInfo.name} (+${comboBonusGold} or combo)`
+            : `+1 ${itemInfo.name} (+${itemInfo.value} or)`;
+
         // Notification flottante haute visibilité (Plaque pixel art sombre & bordure dorée)
-        const badgeW = Math.max(160, itemInfo.name.length * 10 + 60);
+        const badgeW = Math.max(175, labelText.length * 9 + 34);
         const badgeBg = k.add([
           k.rect(badgeW, 26),
           k.pos(this.pos.x, this.pos.y - 35),
@@ -149,7 +169,7 @@ export function spawnLootItem(k, pos, lootType) {
         ]);
 
         const notif = k.add([
-          k.text(`+1 ${itemInfo.name} (+${itemInfo.value}🪙)`, {
+          k.text(sanitizeKaplayText(labelText), {
             size: 13,
             font: "Silkscreen",
           }),
@@ -172,8 +192,16 @@ export function spawnLootItem(k, pos, lootType) {
         };
         badgeBg.onUpdate(floatAnim);
 
-        // Notification supplémentaire dans la bannière d'état HUD centrale
-        triggerNotification(`+1 ${itemInfo.name} (+${itemInfo.value} or)`, [250, 204, 21], 2.2);
+        const totalBagItems = (stats.inventory || []).reduce((sum, i) => sum + (i.qty || 1), 0);
+        if (totalBagItems === 5) {
+          triggerNotification(
+            "Sac bien rempli (5 butins) : remonte sécuriser au Tonneau !",
+            [56, 189, 248],
+            3.2,
+          );
+        } else {
+          triggerNotification(labelText, [250, 204, 21], 2.2);
+        }
 
         window.dispatchEvent(new CustomEvent("plongee-inventory-updated"));
         k.destroy(this);
@@ -181,9 +209,21 @@ export function spawnLootItem(k, pos, lootType) {
     },
   ]);
 
+  // Flottement doux + Aimant à butin (attire le loot à moins de 95 px du plongeur)
   loot.onUpdate(() => {
     loot.time += k.dt();
     loot.pos.y += Math.sin(loot.time * 3) * 0.35;
+
+    const players = k.get("player");
+    const targetPlayer = players.length > 0 ? players[0] : null;
+    if (targetPlayer?.pos && !loot.collected) {
+      const toPlayer = targetPlayer.pos.sub(loot.pos);
+      const dist = toPlayer.len();
+      if (dist > 4 && dist < 95) {
+        const pullSpeed = 160 + (95 - dist) * 2.2;
+        loot.pos = loot.pos.add(toPlayer.unit().scale(pullSpeed * k.dt()));
+      }
+    }
   });
 
   return loot;

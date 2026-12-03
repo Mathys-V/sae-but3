@@ -1,6 +1,7 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
+import { confirmDialog } from "../store/dialogStore";
 import {
   changeUserRole,
   fetchAdminGameStats,
@@ -11,47 +12,61 @@ import {
 } from "../services/api";
 
 function getAbandonRateColor(rate) {
-  if (rate < 25) return "text-green-400";
-  if (rate < 40) return "text-yellow-400";
-  return "text-red-400";
+  if (rate < 25) return "text-emerald-400";
+  if (rate < 40) return "text-amber-400";
+  return "text-rose-400";
 }
 
 function getHourlyBarClass(isPeak, sessionCount) {
-  if (isPeak) return "bg-red-500 shadow-[0_0_10px_rgba(239,68,68,0.6)]";
-  if (sessionCount > 0) return "bg-cyan-600 group-hover:bg-cyan-500";
-  return "bg-gray-800";
+  if (isPeak) return "bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.55)]";
+  if (sessionCount > 0) return "bg-cyan-500 group-hover:bg-cyan-400";
+  return "bg-slate-800";
 }
 
 function getGameHealthBadge(totalPlayed, healthStatus) {
   if (totalPlayed === 0) {
     return {
-      text: "⚪ En attente de parties",
-      className: "bg-gray-800 text-gray-400 border border-gray-700",
+      text: "En attente",
+      className: "bg-slate-800 text-slate-300 border border-slate-700",
     };
   }
   if (healthStatus === "healthy") {
     return {
-      text: "🟢 Rétention Optimale",
-      className: "bg-green-950 text-green-300 border border-green-800",
+      text: "Rétention optimale",
+      className: "bg-emerald-950 text-emerald-300 border border-emerald-700",
     };
   }
   if (healthStatus === "warning") {
     return {
-      text: "🟡 Frustration Modérée",
-      className: "bg-yellow-950 text-yellow-300 border border-yellow-800",
+      text: "Frustration modérée",
+      className: "bg-amber-950 text-amber-300 border border-amber-700",
     };
   }
   return {
-    text: "🔴 Point de Friction Critique",
-    className: "bg-red-950 text-red-300 border border-red-800",
+    text: "Friction critique",
+    className: "bg-rose-950 text-rose-300 border border-rose-700",
   };
 }
 
 function getGameRateColor(totalPlayed, rate) {
-  if (totalPlayed === 0) return "text-gray-500";
-  if (rate < 25) return "text-green-400";
-  if (rate < 40) return "text-yellow-400";
-  return "text-red-400";
+  if (totalPlayed === 0) return "text-slate-400";
+  return getAbandonRateColor(rate);
+}
+
+function KpiCard({ label, value, subtitle, accentBorder, valueColor = "text-white" }) {
+  return (
+    <div
+      className={`bg-slate-900 border border-slate-800 border-l-4 ${accentBorder} rounded-xl p-4 flex flex-col justify-between`}
+    >
+      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+        {label}
+      </span>
+      <span className={`text-2xl sm:text-3xl font-black mt-1.5 ${valueColor}`}>
+        {value}
+      </span>
+      {subtitle && <span className="text-xs text-slate-400 mt-1">{subtitle}</span>}
+    </div>
+  );
 }
 
 function GameStatCard({ game }) {
@@ -63,23 +78,21 @@ function GameStatCard({ game }) {
       : 0;
 
   return (
-    <div className="bg-gray-900/80 border border-gray-700 rounded-xl p-4 flex flex-col justify-between space-y-3">
-      <div className="flex items-start justify-between gap-2">
+    <div className="bg-slate-900 border border-slate-700/80 rounded-xl p-4 flex flex-col justify-between gap-3">
+      <div className="flex items-start justify-between gap-3">
         <div>
-          <h3 className="font-bold text-gray-100 text-sm">{game.game_name}</h3>
-          <div className="flex items-center gap-2 mt-1">
-            <span className="text-[10px] bg-gray-800 text-gray-300 px-2 py-0.5 rounded uppercase font-semibold">
-              Difficulté : {game.difficulty}
+          <h3 className="font-bold text-white text-sm">{game.game_name}</h3>
+          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+            <span className="text-[11px] bg-slate-800 text-slate-200 border border-slate-700 px-2 py-0.5 rounded font-semibold uppercase">
+              {game.difficulty}
             </span>
-            <span
-              className={`text-[10px] px-2 py-0.5 rounded font-bold ${badge.className}`}
-            >
+            <span className={`text-[11px] px-2 py-0.5 rounded font-semibold ${badge.className}`}>
               {badge.text}
             </span>
           </div>
         </div>
-        <div className="text-right">
-          <div className="text-xs text-gray-400">Taux d'abandon</div>
+        <div className="text-right shrink-0">
+          <div className="text-[11px] text-slate-400">Abandon</div>
           <div className={`text-xl font-black ${rateColor}`}>
             {game.total_played > 0 ? `${game.abandon_rate}%` : "--"}
           </div>
@@ -87,37 +100,35 @@ function GameStatCard({ game }) {
       </div>
 
       <div>
-        <div className="flex justify-between text-[11px] text-gray-400 mb-1">
-          <span>Complétées : {game.completed}</span>
-          <span>Abandons : {game.abandoned}</span>
+        <div className="flex justify-between text-xs text-slate-300 mb-1.5">
+          <span>Terminées : <strong className="text-emerald-300">{game.completed}</strong></span>
+          <span>Abandons : <strong className="text-rose-300">{game.abandoned}</strong></span>
         </div>
-        {game.total_played > 0 ? (
-          <div className="h-2 w-full bg-red-950/80 rounded-full overflow-hidden flex">
+        <div className="h-2.5 w-full bg-slate-800 rounded-full overflow-hidden">
+          {game.total_played > 0 && (
             <div
-              className="bg-green-500 h-full transition-all"
+              className="bg-emerald-500 h-full transition-all"
               style={{ width: `${completionPercent}%` }}
               title={`Complétion : ${completionPercent}%`}
             />
-          </div>
-        ) : (
-          <div className="h-2 w-full bg-gray-800 rounded-full" />
-        )}
+          )}
+        </div>
       </div>
 
-      <div className="pt-2 border-t border-gray-800 grid grid-cols-3 gap-2 text-center text-xs">
+      <div className="pt-2.5 border-t border-slate-800 grid grid-cols-3 gap-2 text-center text-xs">
         <div>
-          <div className="text-gray-400 text-[10px]">Total Joué</div>
-          <div className="font-bold text-gray-200">{game.total_played}</div>
+          <div className="text-slate-400 text-[11px]">Parties</div>
+          <div className="font-bold text-white mt-0.5">{game.total_played}</div>
         </div>
         <div>
-          <div className="text-gray-400 text-[10px]">Durée Moy.</div>
-          <div className="font-bold text-cyan-300">
+          <div className="text-slate-400 text-[11px]">Durée moy.</div>
+          <div className="font-bold text-cyan-300 mt-0.5">
             {game.avg_time_seconds > 0 ? `${game.avg_time_seconds}s` : "--"}
           </div>
         </div>
         <div>
-          <div className="text-gray-400 text-[10px]">Record</div>
-          <div className="font-bold text-amber-300">
+          <div className="text-slate-400 text-[11px]">Record</div>
+          <div className="font-bold text-amber-300 mt-0.5">
             {game.high_score > 0 ? game.high_score : "--"}
           </div>
         </div>
@@ -138,8 +149,8 @@ function UsersTableBody({
   if (loadingUsers && usersCount === 0) {
     return (
       <tr>
-        <td colSpan="7" className="py-12 text-center text-gray-400">
-          Chargement des données...
+        <td colSpan="6" className="py-10 text-center text-slate-300">
+          Chargement des comptes...
         </td>
       </tr>
     );
@@ -148,8 +159,8 @@ function UsersTableBody({
   if (filteredUsers.length === 0) {
     return (
       <tr>
-        <td colSpan="7" className="py-12 text-center text-gray-400">
-          Aucun joueur trouvé.
+        <td colSpan="6" className="py-10 text-center text-slate-400">
+          Aucun compte ne correspond à ces filtres.
         </td>
       </tr>
     );
@@ -162,45 +173,48 @@ function UsersTableBody({
     return (
       <tr
         key={u.user_id}
-        className={`hover:bg-gray-700/30 transition ${
-          u.banned_flag ? "bg-red-950/20" : ""
+        className={`odd:bg-slate-900/80 even:bg-slate-950/75 hover:bg-slate-800/75 transition ${
+          u.banned_flag ? "!bg-rose-950/35" : ""
         }`}
       >
-        <td className="py-3.5 px-4 font-mono text-xs text-gray-500">
-          #{u.user_id}
+        <td className="py-3 px-4">
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-xs text-slate-400">#{u.user_id}</span>
+            <span className="font-bold text-white">{u.pseudo}</span>
+            {isCurrentAdmin && (
+              <span className="text-[10px] font-bold bg-cyan-900 text-cyan-100 border border-cyan-600 px-1.5 py-0.5 rounded">
+                Vous
+              </span>
+            )}
+          </div>
+          <div className="text-xs text-slate-400 mt-0.5">{u.email}</div>
         </td>
-        <td className="py-3.5 px-4 font-semibold text-gray-100 flex items-center gap-2">
-          <span>{u.pseudo}</span>
-          {isCurrentAdmin && (
-            <span className="text-[10px] bg-red-900/60 text-red-300 border border-red-700/80 px-1.5 py-0.5 rounded">
-              Vous
-            </span>
-          )}
-        </td>
-        <td className="py-3.5 px-4 text-gray-400 text-xs">{u.email}</td>
-        <td className="py-3.5 px-4">
+
+        <td className="py-3 px-4">
           {u.role === "admin" ? (
-            <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-yellow-950/70 text-yellow-300 border border-yellow-700/80">
+            <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-md bg-amber-950 text-amber-200 border border-amber-700">
               ⭐ Admin
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full bg-gray-700/60 text-gray-300">
+            <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-md bg-slate-800 text-slate-200 border border-slate-700">
               🎮 Joueur
             </span>
           )}
         </td>
-        <td className="py-3.5 px-4">
+
+        <td className="py-3 px-4">
           {u.banned_flag ? (
-            <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-red-950 text-red-400 border border-red-700/80">
+            <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-md bg-rose-950 text-rose-200 border border-rose-700">
               🔴 Banni
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full bg-green-950/60 text-green-400 border border-green-800/60">
+            <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-md bg-emerald-950 text-emerald-200 border border-emerald-700">
               🟢 Actif
             </span>
           )}
         </td>
-        <td className="py-3.5 px-4 text-xs text-gray-400">
+
+        <td className="py-3 px-4 text-xs text-slate-300 whitespace-nowrap">
           {u.last_login
             ? new Date(u.last_login).toLocaleString("fr-FR", {
                 dateStyle: "short",
@@ -208,16 +222,17 @@ function UsersTableBody({
               })
             : "Jamais connecté"}
         </td>
-        <td className="py-3.5 px-4 text-right">
+
+        <td className="py-3 px-4 text-right whitespace-nowrap">
           <div className="flex items-center justify-end gap-2">
             <button
               type="button"
               disabled={isCurrentAdmin || isBusy}
               onClick={() => onToggleBan(u)}
-              className={`px-3 py-1.5 text-xs font-bold rounded transition disabled:opacity-30 disabled:cursor-not-allowed ${
+              className={`px-3 py-1.5 text-xs font-bold rounded-md transition disabled:opacity-35 disabled:cursor-not-allowed ${
                 u.banned_flag
-                  ? "bg-green-700 hover:bg-green-600 text-white"
-                  : "bg-red-800 hover:bg-red-700 text-white"
+                  ? "bg-emerald-700 hover:bg-emerald-600 text-white"
+                  : "bg-rose-700 hover:bg-rose-600 text-white"
               }`}
             >
               {u.banned_flag ? "Débannir" : "Bannir"}
@@ -226,7 +241,7 @@ function UsersTableBody({
               type="button"
               disabled={isCurrentAdmin || isBusy}
               onClick={() => onChangeRole(u)}
-              className="px-2.5 py-1.5 text-xs font-medium rounded bg-gray-700 hover:bg-gray-600 text-gray-200 border border-gray-600 transition disabled:opacity-30 disabled:cursor-not-allowed"
+              className="px-3 py-1.5 text-xs font-semibold rounded-md bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600 transition disabled:opacity-35 disabled:cursor-not-allowed"
             >
               {u.role === "admin" ? "Rétrograder" : "Promouvoir"}
             </button>
@@ -256,113 +271,102 @@ function AdminModerationTab({
   handleChangeRole,
 }) {
   return (
-    <section className="space-y-6 animate-fade-in">
-      {/* Cartes stats modération */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-gray-800/70 border border-gray-700 rounded-xl p-4">
-          <div className="text-xs text-gray-400 font-medium uppercase">Total Joueurs</div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-gray-100 mt-1">
-            {modStats.total}
-          </div>
-        </div>
-        <div className="bg-gray-800/70 border border-green-900/40 rounded-xl p-4">
-          <div className="text-xs text-green-400 font-medium uppercase">Comptes Actifs</div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-green-400 mt-1">
-            {modStats.active}
-          </div>
-        </div>
-        <div className="bg-gray-800/70 border border-red-900/50 rounded-xl p-4">
-          <div className="text-xs text-red-400 font-medium uppercase">Comptes Bannis</div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-red-400 mt-1">
-            {modStats.banned}
-          </div>
-        </div>
-        <div className="bg-gray-800/70 border border-yellow-900/40 rounded-xl p-4">
-          <div className="text-xs text-yellow-400 font-medium uppercase">Administrateurs</div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-yellow-400 mt-1">
-            {modStats.admins}
-          </div>
-        </div>
+    <section className="space-y-5">
+      {/* 4 KPIs compacts & lisibles */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          label="Total joueurs"
+          value={modStats.total}
+          accentBorder="border-l-slate-400"
+        />
+        <KpiCard
+          label="Comptes actifs"
+          value={modStats.active}
+          accentBorder="border-l-emerald-500"
+          valueColor="text-emerald-400"
+        />
+        <KpiCard
+          label="Comptes bannis"
+          value={modStats.banned}
+          accentBorder="border-l-rose-500"
+          valueColor="text-rose-400"
+        />
+        <KpiCard
+          label="Administrateurs"
+          value={modStats.admins}
+          accentBorder="border-l-amber-400"
+          valueColor="text-amber-300"
+        />
       </div>
 
       {errorUsers && (
-        <div className="bg-red-950/60 border border-red-600 text-red-200 p-4 rounded-xl text-sm flex items-center justify-between">
+        <div className="bg-rose-950 border border-rose-600 text-rose-100 px-4 py-3 rounded-xl text-sm flex items-center justify-between">
           <span>⚠️ {errorUsers}</span>
           <button
             type="button"
             onClick={() => setErrorUsers("")}
-            className="text-red-400 hover:text-white"
+            className="text-rose-200 hover:text-white font-bold px-2"
           >
             ✕
           </button>
         </div>
       )}
 
-      {/* Recherche & Filtres */}
-      <div className="bg-gray-800/80 border border-gray-700 rounded-xl p-4 flex flex-col md:flex-row gap-4 justify-between items-center">
-        <div className="w-full md:w-80">
-          <input
-            type="text"
-            placeholder="🔍 Rechercher par pseudo ou email..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-100 placeholder-gray-500 focus:outline-none focus:border-red-600"
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-gray-400">Rôle :</span>
+      {/* Carte unifiée : Filtres + Tableau des utilisateurs */}
+      <div className="bg-slate-900 border border-slate-700/90 rounded-xl overflow-hidden shadow-lg">
+        <div className="p-4 border-b border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-950/60">
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-base font-bold text-white">
+              🛡️ Comptes & Modération
+            </h2>
+            <span className="text-xs font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+              {filteredUsers.length} / {users.length}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <input
+              type="text"
+              placeholder="🔍 Pseudo ou email..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full sm:w-60 bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-500"
+            />
             <select
+              aria-label="Filtrer par rôle"
               value={filterRole}
               onChange={(e) => setFilterRole(e.target.value)}
-              className="bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-gray-200 focus:outline-none focus:border-red-600"
+              className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-100 focus:outline-none focus:border-cyan-500"
             >
               <option value="all">Tous les rôles</option>
               <option value="player">Joueurs</option>
               <option value="admin">Admins</option>
             </select>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-gray-400">Statut :</span>
             <select
+              aria-label="Filtrer par statut"
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
-              className="bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-gray-200 focus:outline-none focus:border-red-600"
+              className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-100 focus:outline-none focus:border-cyan-500"
             >
               <option value="all">Tous les statuts</option>
-              <option value="active">Actifs uniquement</option>
-              <option value="banned">Bannis uniquement</option>
+              <option value="active">Actifs</option>
+              <option value="banned">Bannis</option>
             </select>
           </div>
         </div>
-      </div>
-
-      {/* Table des utilisateurs */}
-      <div className="bg-gray-800/60 border border-gray-700 rounded-xl overflow-hidden shadow-xl">
-        <div className="px-6 py-4 border-b border-gray-700 flex justify-between items-center">
-          <h2 className="text-base font-bold text-gray-100 flex items-center gap-2">
-            <span>🛡️</span>
-            <span>Liste des Joueurs & Modération</span>
-          </h2>
-          <span className="text-xs text-gray-400">
-            {filteredUsers.length} sur {users.length} compte(s)
-          </span>
-        </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-gray-300">
-            <thead className="bg-gray-900/80 text-xs uppercase text-gray-400 border-b border-gray-700">
+          <table className="w-full text-left text-sm text-slate-200">
+            <thead className="bg-slate-950 text-xs uppercase text-slate-300 border-b border-slate-800">
               <tr>
-                <th className="py-3 px-4">ID</th>
-                <th className="py-3 px-4">Joueur</th>
-                <th className="py-3 px-4">Email</th>
+                <th className="py-3 px-4">Compte</th>
                 <th className="py-3 px-4">Rôle</th>
                 <th className="py-3 px-4">Statut</th>
-                <th className="py-3 px-4">Dernière Connexion</th>
+                <th className="py-3 px-4">Dernière connexion</th>
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-700/60">
+            <tbody className="divide-y divide-slate-800">
               <UsersTableBody
                 loadingUsers={loadingUsers}
                 usersCount={users.length}
@@ -377,21 +381,13 @@ function AdminModerationTab({
         </div>
       </div>
 
-      {/* Section réservée pour le module chat (Jeanne) */}
-      <section className="bg-gray-900/60 border border-dashed border-gray-700 rounded-xl p-6 text-gray-400">
-        <div className="flex items-center gap-3 mb-2">
-          <span className="text-xl">💬</span>
-          <h2 className="text-lg font-bold text-gray-200">
-            Signalements en direct & Modération du Chat
-          </h2>
-          <span className="text-xs bg-yellow-900/60 text-yellow-300 border border-yellow-700/60 px-2 py-0.5 rounded-full font-semibold">
-            Module Réseau en attente
-          </span>
-        </div>
-        <p className="text-sm">
-          Cette section affichera les alertes et messages signalés dès que le serveur Socket.IO de Jeanne sera branché.
-        </p>
-      </section>
+      {/* Note discrète pour le futur module chat */}
+      <div className="bg-slate-900/90 border border-slate-800 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+        <span>💬 Modération du chat en direct : module réseau prêt à être connecté.</span>
+        <span className="px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800 font-semibold">
+          En attente Socket.IO
+        </span>
+      </div>
     </section>
   );
 }
@@ -408,98 +404,75 @@ function AdminStatsTab({
     1,
     ...hourlyBars.map((h) => h.session_count || 0),
   );
+
+  const totalHoursLabel = retentionStats
+    ? `${retentionStats.total_time_played_hours} h`
+    : "--";
+
   return (
-    <section className="space-y-6 animate-fade-in">
+    <section className="space-y-5">
       {errorStats && (
-        <div className="bg-red-950/60 border border-red-600 text-red-200 p-4 rounded-xl text-sm flex items-center justify-between">
+        <div className="bg-rose-950 border border-rose-600 text-rose-100 px-4 py-3 rounded-xl text-sm flex items-center justify-between">
           <span>⚠️ {errorStats}</span>
           <button
             type="button"
             onClick={() => setErrorStats("")}
-            className="text-red-400 hover:text-white"
+            className="text-rose-200 hover:text-white font-bold px-2"
           >
             ✕
           </button>
         </div>
       )}
 
-      {/* 1. Bandeau de KPIs Rétention Clés */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Temps moyen */}
-        <div className="bg-gray-800/80 border border-gray-700 rounded-xl p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-xs text-gray-400 font-semibold uppercase">
-            <span>Temps Moyen / Session</span>
-            <span className="text-base">⏱️</span>
-          </div>
-          <div className="text-3xl font-black text-cyan-400 mt-2">
-            {overviewStats ? `${overviewStats.avg_session_duration_minutes} min` : "--"}
-          </div>
-          <div className="text-xs text-gray-400 mt-1">
-            Total joué : {retentionStats ? `${retentionStats.total_time_played_hours} h` : "--"}
-          </div>
-        </div>
-
-        {/* Taux d'abandon */}
-        <div className="bg-gray-800/80 border border-gray-700 rounded-xl p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-xs text-gray-400 font-semibold uppercase">
-            <span>Taux d'Abandon Global</span>
-            <span className="text-base">🚪</span>
-          </div>
-          <div
-            className={`text-3xl font-black mt-2 ${getAbandonRateColor(overviewStats?.global_abandon_rate || 0)}`}
-          >
-            {overviewStats ? `${overviewStats.global_abandon_rate} %` : "--"}
-          </div>
-          <div className="text-xs text-gray-400 mt-1">
-            {overviewStats && overviewStats.global_abandon_rate < 25
-              ? "🟢 Excellent engagement"
-              : "🔴 Frustration élevée détectée"}
-          </div>
-        </div>
-
-        {/* Sessions aujourd'hui */}
-        <div className="bg-gray-800/80 border border-gray-700 rounded-xl p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-xs text-gray-400 font-semibold uppercase">
-            <span>Parties Aujourd'hui</span>
-            <span className="text-base">🎮</span>
-          </div>
-          <div className="text-3xl font-black text-purple-400 mt-2">
-            {overviewStats ? overviewStats.sessions_today : "--"}
-          </div>
-          <div className="text-xs text-gray-400 mt-1">
-            Sur {overviewStats ? overviewStats.total_sessions : 0} parties totales
-          </div>
-        </div>
-
-        {/* Taux de retour / Rétention */}
-        <div className="bg-gray-800/80 border border-gray-700 rounded-xl p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-xs text-gray-400 font-semibold uppercase">
-            <span>Taux de Rétention</span>
-            <span className="text-base">📈</span>
-          </div>
-          <div className="text-3xl font-black text-green-400 mt-2">
-            {overviewStats ? `${overviewStats.retention_rate} %` : "--"}
-          </div>
-          <div className="text-xs text-gray-400 mt-1">
-            Joueurs avec au moins 2 sessions
-          </div>
-        </div>
+      {/* 4 KPIs Rétention */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          label="Durée moy. / session"
+          value={overviewStats ? `${overviewStats.avg_session_duration_minutes} min` : "--"}
+          subtitle={`Total : ${totalHoursLabel}`}
+          accentBorder="border-l-cyan-400"
+          valueColor="text-cyan-300"
+        />
+        <KpiCard
+          label="Taux d'abandon"
+          value={overviewStats ? `${overviewStats.global_abandon_rate} %` : "--"}
+          subtitle={
+            overviewStats && overviewStats.global_abandon_rate < 25
+              ? "Engagement sain"
+              : "Friction détectée"
+          }
+          accentBorder="border-l-rose-500"
+          valueColor={getAbandonRateColor(overviewStats?.global_abandon_rate || 0)}
+        />
+        <KpiCard
+          label="Parties aujourd'hui"
+          value={overviewStats ? overviewStats.sessions_today : "--"}
+          subtitle={`Sur ${overviewStats ? overviewStats.total_sessions : 0} parties au total`}
+          accentBorder="border-l-violet-400"
+          valueColor="text-violet-300"
+        />
+        <KpiCard
+          label="Taux de rétention"
+          value={overviewStats ? `${overviewStats.retention_rate} %` : "--"}
+          subtitle="Comptes revenus jouer"
+          accentBorder="border-l-emerald-400"
+          valueColor="text-emerald-400"
+        />
       </div>
 
-      {/* 2. Analyse par Mini-jeu : Taux d'abandon & Points de Friction */}
-      <div className="bg-gray-800/60 border border-gray-700 rounded-xl p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      {/* Statistiques par mini-jeu */}
+      <div className="bg-slate-950/75 border border-slate-800 rounded-xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-lg font-bold text-gray-100 flex items-center gap-2">
-              <span>🎯</span>
-              <span>Analyse de Rétention & Abandon par Mini-Jeu</span>
+            <h2 className="text-base font-bold text-white">
+              🎯 Rétention & complétion par mini-jeu
             </h2>
-            <p className="text-xs text-gray-400 mt-0.5">
-              Identifie les jeux avec un taux d'abandon anormalement haut (frustration ou difficulté trop rude).
+            <p className="text-xs text-slate-400 mt-0.5">
+              Suivi des parties terminées, abandons et records par jeu.
             </p>
           </div>
-          <span className="text-xs text-gray-400">
-            {gameStats.length} jeux surveillés
+          <span className="text-xs font-mono px-2.5 py-1 rounded bg-slate-900 text-slate-300 border border-slate-700">
+            {gameStats.length} jeux suivis
           </span>
         </div>
 
@@ -510,28 +483,26 @@ function AdminStatsTab({
         </div>
       </div>
 
-      {/* 3. Analyse Temporelle : Heures de pointe & Typologie des abandons */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Graphique horaire */}
-        <div className="lg:col-span-2 bg-gray-800/60 border border-gray-700 rounded-xl p-6 space-y-4">
-          <div className="flex items-center justify-between">
+      {/* Affluence horaire + Typologie abandons */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-2 bg-slate-950/75 border border-slate-800 rounded-xl p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-base font-bold text-gray-100 flex items-center gap-2">
-                <span>🕒</span>
-                <span>Affluence Horaire des Joueurs (24h)</span>
+              <h3 className="text-base font-bold text-white">
+                🕒 Affluence horaire (24h)
               </h3>
-              <p className="text-xs text-gray-400">
-                Moments clés d'engagement de la communauté.
+              <p className="text-xs text-slate-400">
+                Nombre de parties lancées par heure de la journée.
               </p>
             </div>
             {retentionStats && (
-              <span className="text-xs bg-red-950 text-red-300 border border-red-800 px-2 py-0.5 rounded font-semibold">
+              <span className="text-xs bg-rose-950 text-rose-200 border border-rose-700 px-2.5 py-1 rounded font-bold">
                 Pic : {retentionStats.peak_hour}h
               </span>
             )}
           </div>
 
-          <div className="h-44 flex items-end gap-1 sm:gap-2 pt-6 pb-2 px-2 bg-gray-900/60 border border-gray-800 rounded-lg">
+          <div className="h-44 flex items-end gap-1 sm:gap-1.5 pt-6 pb-2 px-3 bg-slate-900 border border-slate-800 rounded-lg">
             {hourlyBars.map((h) => {
               const heightPercent =
                 maxHourlyCount > 0
@@ -544,17 +515,14 @@ function AdminStatsTab({
                   key={h.hour}
                   className="flex-1 flex flex-col items-center justify-end h-full group relative"
                 >
-                  {/* Tooltip au survol */}
-                  <div className="absolute -top-7 hidden group-hover:flex bg-gray-900 border border-gray-700 text-gray-200 text-[10px] px-1.5 py-0.5 rounded shadow z-10 whitespace-nowrap">
-                    {h.hour}h : {h.session_count} partie(s)
+                  <div className="absolute -top-7 hidden group-hover:flex bg-slate-950 border border-slate-600 text-white text-[11px] px-2 py-0.5 rounded shadow z-10 whitespace-nowrap">
+                    {h.hour}h : {h.session_count}
                   </div>
-
-                  {/* Barre */}
                   <div
                     style={{ height: `${heightPercent}%` }}
                     className={`w-full rounded-t transition-all ${getHourlyBarClass(isPeak, h.session_count)}`}
                   />
-                  <span className="text-[9px] text-gray-500 mt-1 select-none">
+                  <span className="text-[10px] text-slate-400 mt-1 select-none font-mono">
                     {h.hour % 3 === 0 ? `${h.hour}h` : ""}
                   </span>
                 </div>
@@ -563,52 +531,46 @@ function AdminStatsTab({
           </div>
         </div>
 
-        {/* Typologie des Abandons */}
-        <div className="bg-gray-800/60 border border-gray-700 rounded-xl p-6 space-y-4">
+        <div className="bg-slate-950/75 border border-slate-800 rounded-xl p-5 space-y-3">
           <div>
-            <h3 className="text-base font-bold text-gray-100 flex items-center gap-2">
-              <span>⚡</span>
-              <span>Typologie des Abandons</span>
-            </h3>
-            <p className="text-xs text-gray-400">
-              Détection du moment où le joueur quitte.
-            </p>
+            <h3 className="text-base font-bold text-white">⚡ Moment des abandons</h3>
+            <p className="text-xs text-slate-400">Répartition selon la durée jouée.</p>
           </div>
 
-          <div className="space-y-3 pt-2">
-            <div className="bg-gray-900/70 border border-red-900/60 rounded-lg p-3">
+          <div className="space-y-2.5 pt-1">
+            <div className="bg-slate-900 border border-slate-800 border-l-4 border-l-rose-500 rounded-lg p-3">
               <div className="flex justify-between items-center text-xs">
-                <span className="font-semibold text-red-400">Ragequit Précoce (&lt; 1 min)</span>
-                <span className="font-mono font-bold text-gray-200">
+                <span className="font-bold text-rose-300">Précoce (&lt; 1 min)</span>
+                <span className="font-mono font-bold text-white text-sm">
                   {retentionStats?.abandon_breakdown?.early_drop || 0}
                 </span>
               </div>
-              <p className="text-[11px] text-gray-400 mt-1">
-                Quitte immédiatement. Signe d'une difficulté injuste ou d'un bug bloquant.
+              <p className="text-[11px] text-slate-400 mt-1">
+                Départ rapide ou blocage initial.
               </p>
             </div>
 
-            <div className="bg-gray-900/70 border border-yellow-900/50 rounded-lg p-3">
+            <div className="bg-slate-900 border border-slate-800 border-l-4 border-l-amber-400 rounded-lg p-3">
               <div className="flex justify-between items-center text-xs">
-                <span className="font-semibold text-yellow-400">Abandon en Cours (1 - 5 min)</span>
-                <span className="font-mono font-bold text-gray-200">
+                <span className="font-bold text-amber-300">En cours (1 - 5 min)</span>
+                <span className="font-mono font-bold text-white text-sm">
                   {retentionStats?.abandon_breakdown?.mid_game || 0}
                 </span>
               </div>
-              <p className="text-[11px] text-gray-400 mt-1">
-                Perte de patience ou manque d'intérêt en milieu de niveau.
+              <p className="text-[11px] text-slate-400 mt-1">
+                Abandon en milieu de partie.
               </p>
             </div>
 
-            <div className="bg-gray-900/70 border border-green-900/40 rounded-lg p-3">
+            <div className="bg-slate-900 border border-slate-800 border-l-4 border-l-emerald-400 rounded-lg p-3">
               <div className="flex justify-between items-center text-xs">
-                <span className="font-semibold text-green-400">Parties Prolongées (&gt; 5 min)</span>
-                <span className="font-mono font-bold text-gray-200">
+                <span className="font-bold text-emerald-300">Prolongée (&gt; 5 min)</span>
+                <span className="font-mono font-bold text-white text-sm">
                   {retentionStats?.abandon_breakdown?.late_game || 0}
                 </span>
               </div>
-              <p className="text-[11px] text-gray-400 mt-1">
-                Excellente immersion et persévérance du joueur.
+              <p className="text-[11px] text-slate-400 mt-1">
+                Bonne immersion avant pause ou sortie.
               </p>
             </div>
           </div>
@@ -620,11 +582,8 @@ function AdminStatsTab({
 
 function EvilAdminPanel() {
   const { user, role, token } = useAuthStore();
+  const [activeTab, setActiveTab] = useState("moderation");
 
-  // Navigation par onglets stricts
-  const [activeTab, setActiveTab] = useState("moderation"); // 'moderation' | 'stats'
-
-  // État Modération
   const [users, setUsers] = useState([]);
   const [loadingUsers, setLoadingUsers] = useState(
     () => role === "admin" && Boolean(token),
@@ -636,7 +595,6 @@ function EvilAdminPanel() {
   const [filterStatus, setFilterStatus] = useState("all");
   const [actionLoadingId, setActionLoadingId] = useState(null);
 
-  // État Statistiques & Rétention
   const [loadingStats, setLoadingStats] = useState(false);
   const [errorStats, setErrorStats] = useState("");
   const [overviewStats, setOverviewStats] = useState(null);
@@ -654,7 +612,6 @@ function EvilAdminPanel() {
     }, 4000);
   };
 
-  // Chargement des utilisateurs (Modération)
   const handleRefreshUsers = async () => {
     if (!token) return;
     setLoadingUsers(true);
@@ -668,7 +625,6 @@ function EvilAdminPanel() {
     setLoadingUsers(false);
   };
 
-  // Chargement des statistiques (Analytics & Rétention)
   const handleRefreshStats = async () => {
     if (!token) return;
     setLoadingStats(true);
@@ -690,7 +646,6 @@ function EvilAdminPanel() {
     setLoadingStats(false);
   };
 
-  // Chargement initial des données selon rôle
   useEffect(() => {
     let isCancelled = false;
     if (role !== "admin" || !token) return undefined;
@@ -718,14 +673,24 @@ function EvilAdminPanel() {
     };
   }, [role, token]);
 
-  // Actions de modération
   const handleToggleBan = async (targetUser) => {
     const newBannedState = !targetUser.banned_flag;
     const confirmMsg = newBannedState
       ? `Êtes-vous sûr de vouloir bannir ${targetUser.pseudo} ? L'accès lui sera immédiatement bloqué.`
       : `Voulez-vous débannir ${targetUser.pseudo} ?`;
 
-    if (!window.confirm(confirmMsg)) return;
+    const ok = await confirmDialog({
+      title: newBannedState ? "Bannir ce compte ?" : "Débannir ce compte ?",
+      message: confirmMsg,
+      consequences: [
+        newBannedState
+          ? "Le joueur ne pourra plus se connecter tant qu'il reste banni."
+          : "Le joueur retrouvera immédiatement l'accès à son compte.",
+      ],
+      confirmLabel: newBannedState ? "Bannir" : "Débannir",
+      danger: newBannedState,
+    });
+    if (!ok) return;
 
     setActionLoadingId(targetUser.user_id);
     const res = await toggleUserBan(token, targetUser.user_id, newBannedState);
@@ -753,7 +718,18 @@ function EvilAdminPanel() {
         ? `Promouvoir ${targetUser.pseudo} au rang d'Administrateur ?`
         : `Rétrograder ${targetUser.pseudo} au rang de Joueur ?`;
 
-    if (!window.confirm(confirmMsg)) return;
+    const ok = await confirmDialog({
+      title: "Modifier le rôle",
+      message: confirmMsg,
+      consequences: [
+        newRole === "admin"
+          ? "Le compte aura accès au panneau d'administration et de modération."
+          : "Le compte n'aura plus accès aux outils de modération.",
+      ],
+      confirmLabel: "Valider",
+      danger: newRole === "player",
+    });
+    if (!ok) return;
 
     setActionLoadingId(targetUser.user_id);
     const res = await changeUserRole(token, targetUser.user_id, newRole);
@@ -774,7 +750,6 @@ function EvilAdminPanel() {
     setActionLoadingId(null);
   };
 
-  // Filtrage modération
   const filteredUsers = useMemo(() => {
     return users.filter((u) => {
       const matchSearch =
@@ -788,7 +763,6 @@ function EvilAdminPanel() {
     });
   }, [users, searchQuery, filterRole, filterStatus]);
 
-  // Statistiques calculées pour l'onglet modération
   const modStats = useMemo(() => {
     const total = users.length;
     const banned = users.filter((u) => u.banned_flag).length;
@@ -797,19 +771,18 @@ function EvilAdminPanel() {
     return { total, banned, admins, active };
   }, [users]);
 
-  // Si non-admin, écran d'accès refusé
   if (role !== "admin") {
     return (
-      <main className="max-w-4xl mx-auto py-16 px-4 text-center">
-        <div className="bg-red-950/40 border border-red-700/80 rounded-xl p-8 backdrop-blur shadow-2xl">
-          <div className="text-6xl mb-4">⛔</div>
-          <h1 className="text-3xl font-extrabold text-red-500 mb-2">Accès Refusé</h1>
-          <p className="text-gray-300 mb-6">
-            Cette section est strictement réservée aux administrateurs du serveur EvilJV.
+      <main className="max-w-3xl mx-auto py-16 px-4 text-center">
+        <div className="bg-slate-950/95 border border-rose-700 rounded-2xl p-8 shadow-2xl">
+          <div className="text-5xl mb-3">⛔</div>
+          <h1 className="text-2xl font-extrabold text-rose-400 mb-2">Accès refusé</h1>
+          <p className="text-slate-300 text-sm mb-6">
+            Cette section est strictement réservée aux administrateurs d'EvilJV.
           </p>
           <Link
             to="/evil"
-            className="inline-block px-6 py-2.5 bg-red-800 hover:bg-red-700 text-white font-bold rounded-lg transition"
+            className="inline-block px-6 py-2.5 bg-red-700 hover:bg-red-600 text-white font-bold rounded-lg transition"
           >
             Retourner au Dashboard
           </Link>
@@ -819,118 +792,119 @@ function EvilAdminPanel() {
   }
 
   return (
-    <main className="space-y-6 animate-fade-in pb-16">
-      {/* Toast Notification */}
+    <main className="pb-12 animate-fade-in">
       {successToast && (
-        <div className="fixed bottom-6 right-6 z-50 bg-green-900 border border-green-500 text-green-100 px-5 py-3 rounded-lg shadow-xl flex items-center gap-3">
+        <div className="fixed bottom-6 right-6 z-50 bg-emerald-900 border border-emerald-400 text-emerald-50 px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3">
           <span>✅</span>
-          <p className="text-sm font-medium">{successToast}</p>
+          <p className="text-sm font-semibold">{successToast}</p>
         </div>
       )}
 
-      {/* En-tête Principal */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-red-900/60 pb-6">
-        <div>
-          <div className="flex items-center gap-3">
-            <span className="text-3xl">🛡️</span>
-            <h1 className="text-3xl sm:text-4xl font-extrabold text-red-500 tracking-wide">
-              Panel d'Administration
+      {/* Surface principale sombre très lisible sur le fond pixel-art */}
+      <div className="bg-[#0a101d]/95 backdrop-blur-md border border-slate-700/90 rounded-2xl shadow-2xl p-5 sm:p-7 space-y-6">
+        {/* En-tête clair */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-5">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-white flex items-center gap-2.5">
+              <span>🛡️</span>
+              <span>Panel d'Administration</span>
             </h1>
+            <p className="text-slate-300 mt-1 text-sm">
+              Modération des comptes joueurs et suivi de rétention des mini-jeux.
+            </p>
           </div>
-          <p className="text-gray-400 mt-1 text-sm">
-            Gestion de la modération des joueurs et analyse de rétention en temps réel.
-          </p>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={activeTab === "moderation" ? handleRefreshUsers : handleRefreshStats}
+              disabled={loadingUsers || loadingStats}
+              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white text-xs sm:text-sm font-bold rounded-lg border border-slate-600 flex items-center gap-2 transition disabled:opacity-50"
+            >
+              <span>🔄</span>
+              <span>{loadingUsers || loadingStats ? "Chargement..." : "Actualiser"}</span>
+            </button>
+            <Link
+              to="/evil"
+              className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs sm:text-sm font-bold rounded-lg border border-slate-700 transition"
+            >
+              ← Dashboard
+            </Link>
+          </div>
         </div>
-        <div className="flex items-center gap-3">
+
+        {/* Onglets solides à fort contraste */}
+        <div className="inline-flex flex-wrap gap-1.5 bg-slate-900 p-1.5 rounded-xl border border-slate-700">
           <button
             type="button"
-            onClick={activeTab === "moderation" ? handleRefreshUsers : handleRefreshStats}
-            disabled={loadingUsers || loadingStats}
-            className="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-gray-200 text-sm font-semibold rounded-lg border border-gray-700 flex items-center gap-2 transition disabled:opacity-50"
+            onClick={() => setActiveTab("moderation")}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition ${
+              activeTab === "moderation"
+                ? "bg-red-700 text-white shadow"
+                : "text-slate-300 hover:bg-slate-800 hover:text-white"
+            }`}
           >
-            <span>🔄</span>
-            {loadingUsers || loadingStats ? "Chargement..." : "Actualiser"}
-          </button>
-          <Link
-            to="/evil"
-            className="px-4 py-2 bg-red-950/60 hover:bg-red-900/80 text-red-300 text-sm font-semibold rounded-lg border border-red-800/80 transition"
-          >
-            ← Dashboard
-          </Link>
-        </div>
-      </div>
-
-      {/* Barre de navigation entre les 2 onglets stricts */}
-      <div className="flex border-b border-gray-800 gap-3">
-        <button
-          type="button"
-          onClick={() => setActiveTab("moderation")}
-          className={`flex items-center gap-2.5 px-6 py-3 font-bold text-sm transition-all border-b-2 ${
-            activeTab === "moderation"
-              ? "border-red-500 text-red-400 bg-red-950/30"
-              : "border-transparent text-gray-400 hover:text-gray-200 hover:bg-gray-800/40"
-          }`}
-        >
-          <span>🛡️</span>
-          <span>Modération & Comptes</span>
-          <span className="ml-1 text-xs px-2 py-0.5 rounded-full bg-gray-800 text-gray-300">
-            {users.length}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("stats")}
-          className={`flex items-center gap-2.5 px-6 py-3 font-bold text-sm transition-all border-b-2 ${
-            activeTab === "stats"
-              ? "border-red-500 text-red-400 bg-red-950/30"
-              : "border-transparent text-gray-400 hover:text-gray-200 hover:bg-gray-800/40"
-          }`}
-        >
-          <span>📊</span>
-          <span>Statistiques & Rétention</span>
-          {overviewStats && (
-            <span
-              className={`ml-1 text-xs px-2 py-0.5 rounded-full font-semibold ${
-                overviewStats.global_abandon_rate < 25
-                  ? "bg-green-950 text-green-300 border border-green-700"
-                  : "bg-red-950 text-red-300 border border-red-700"
-              }`}
-            >
-              {overviewStats.global_abandon_rate}% abandon
+            <span>🛡️</span>
+            <span>Modération & Comptes</span>
+            <span className="text-xs px-2 py-0.5 rounded-full bg-black/30 text-white font-mono">
+              {users.length}
             </span>
-          )}
-        </button>
-      </div>
+          </button>
 
-      {activeTab === "moderation" ? (
-        <AdminModerationTab
-          modStats={modStats}
-          errorUsers={errorUsers}
-          setErrorUsers={setErrorUsers}
-          searchQuery={searchQuery}
-          setSearchQuery={setSearchQuery}
-          filterRole={filterRole}
-          setFilterRole={setFilterRole}
-          filterStatus={filterStatus}
-          setFilterStatus={setFilterStatus}
-          users={users}
-          loadingUsers={loadingUsers}
-          filteredUsers={filteredUsers}
-          user={user}
-          actionLoadingId={actionLoadingId}
-          handleToggleBan={handleToggleBan}
-          handleChangeRole={handleChangeRole}
-        />
-      ) : (
-        <AdminStatsTab
-          errorStats={errorStats}
-          setErrorStats={setErrorStats}
-          overviewStats={overviewStats}
-          retentionStats={retentionStats}
-          gameStats={gameStats}
-        />
-      )}
+          <button
+            type="button"
+            onClick={() => setActiveTab("stats")}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition ${
+              activeTab === "stats"
+                ? "bg-red-700 text-white shadow"
+                : "text-slate-300 hover:bg-slate-800 hover:text-white"
+            }`}
+          >
+            <span>📊</span>
+            <span>Statistiques & Rétention</span>
+            {overviewStats && (
+              <span
+                className={`text-xs px-2 py-0.5 rounded-full font-mono font-bold ${
+                  overviewStats.global_abandon_rate < 25
+                    ? "bg-emerald-950 text-emerald-200 border border-emerald-700"
+                    : "bg-rose-950 text-rose-200 border border-rose-700"
+                }`}
+              >
+                {overviewStats.global_abandon_rate}% abandon
+              </span>
+            )}
+          </button>
+        </div>
+
+        {activeTab === "moderation" ? (
+          <AdminModerationTab
+            modStats={modStats}
+            errorUsers={errorUsers}
+            setErrorUsers={setErrorUsers}
+            searchQuery={searchQuery}
+            setSearchQuery={setSearchQuery}
+            filterRole={filterRole}
+            setFilterRole={setFilterRole}
+            filterStatus={filterStatus}
+            setFilterStatus={setFilterStatus}
+            users={users}
+            loadingUsers={loadingUsers}
+            filteredUsers={filteredUsers}
+            user={user}
+            actionLoadingId={actionLoadingId}
+            handleToggleBan={handleToggleBan}
+            handleChangeRole={handleChangeRole}
+          />
+        ) : (
+          <AdminStatsTab
+            errorStats={errorStats}
+            setErrorStats={setErrorStats}
+            overviewStats={overviewStats}
+            retentionStats={retentionStats}
+            gameStats={gameStats}
+          />
+        )}
+      </div>
     </main>
   );
 }

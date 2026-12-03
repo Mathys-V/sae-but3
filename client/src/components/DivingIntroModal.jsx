@@ -1,30 +1,66 @@
 import { useEffect, useRef } from "react";
+import { formatBindingPair, useKeybindingsStore } from "../store/keybindingsStore.js";
 
-/**
- * Modal d'introduction et tutoriel débutant (WCAG 2.1 AA).
- * Explique le lore, les règles du sac vs tonneau, le marchand et les contrôles.
- *
- * @param {object} props - Propriétés du composant.
- * @param {boolean} props.isOpen - Indique si la boîte de dialogue est ouverte.
- * @param {() => void} props.onClose - Fonction de rappel appelée lors de la fermeture.
- * @returns {JSX.Element | null} Fenêtre modale du guide ou null si fermée.
- */
+const GAME_STEPS = [
+  {
+    step: "1",
+    icon: "🤿",
+    title: "Plonge & Chasse",
+    text: "Explore les 3 zones et harponne les créatures pour remplir ton sac. Surveille ton Air et tes PV !",
+    cardClass: "pixel-card",
+    titleClass: "text-cyan-300",
+  },
+  {
+    step: "2",
+    icon: "🛢️",
+    title: "Sécurise au Tonneau",
+    text: "Si tu manques d'air ou perds tes PV, ton sac est perdu. Remonte sur la barque et appuie sur [E] au Tonneau pour mettre tes prises à l'abri.",
+    cardClass: "pixel-card-amber",
+    titleClass: "text-amber-300",
+  },
+  {
+    step: "3",
+    icon: "🦈",
+    title: "Améliore & Bats le Boss",
+    text: "Vends le tonneau au Pêcheur [E] pour booster ton Harpon, tes Palmes, tes Bouteilles d'Air et ta Combinaison, puis défie le Boss Requin dans les abysses !",
+    cardClass: "pixel-card-gold",
+    titleClass: "text-yellow-300",
+  },
+];
+
 function DivingIntroModal({ isOpen, onClose }) {
   const okButtonRef = useRef(null);
+  const bindings = useKeybindingsStore((s) => s.bindings);
 
-  // Focus automatique sur le bouton OK à l'ouverture (WCAG 2.1 AA)
+  const controls = [
+    { key: "ZQSD / Flèches", label: "Nager / Bouger", color: "text-cyan-300" },
+    {
+      key: formatBindingPair(bindings.plongee.attack),
+      label: "Harpon (Sans souris OK)",
+      color: "text-amber-300",
+    },
+    {
+      key: formatBindingPair(bindings.plongee.dash),
+      label: "Dash (10s)",
+      color: "text-sky-300",
+    },
+    {
+      key: formatBindingPair(bindings.plongee.interact),
+      label: "Tonneau / Marchand",
+      color: "text-emerald-300",
+    },
+  ];
+
   useEffect(() => {
-    if (isOpen) {
-      const timer = setTimeout(() => {
-        okButtonRef.current?.focus();
-      }, 60);
-      return () => clearTimeout(timer);
-    }
+    if (!isOpen) return undefined;
+    const timer = setTimeout(() => {
+      okButtonRef.current?.focus();
+    }, 60);
+    return () => clearTimeout(timer);
   }, [isOpen]);
 
-  // Fermeture au clavier via Échap, Entrée ou Espace
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) return undefined;
 
     const handleKeyDown = (e) => {
       if (e.key === "Escape" || e.key === "Enter") {
@@ -44,7 +80,7 @@ function DivingIntroModal({ isOpen, onClose }) {
       open
       aria-labelledby="intro-dialog-title"
       aria-describedby="intro-dialog-desc"
-      className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-fade-in w-full h-full max-w-none max-h-none border-none m-0"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-fade-in w-full h-full max-w-none max-h-none border-none m-0"
     >
       <div className="pixel-modal-frame max-w-2xl w-full p-5 sm:p-6 text-white flex flex-col max-h-[90vh] overflow-y-auto">
         {/* En-tête */}
@@ -54,114 +90,73 @@ function DivingIntroModal({ isOpen, onClose }) {
           </div>
           <h2
             id="intro-dialog-title"
-            className="text-lg sm:text-xl font-bold text-cyan-300 pixel-font tracking-wider uppercase leading-tight"
+            className="text-xl sm:text-2xl font-bold text-cyan-300 pixel-font tracking-wider uppercase leading-tight"
           >
-            L'Odyssée : Les Abysses Océaniques
+            L&apos;Odyssée — Guide Rapide
           </h2>
-          <p id="intro-dialog-desc" className="text-xs sm:text-sm text-cyan-100/90 mt-1 pixel-font">
-            Plonge dans les profondeurs océaniques, récolte du butin et affronte les monstres marins !
+          <p id="intro-dialog-desc" className="text-sm sm:text-base text-cyan-100 mt-1.5 font-sans">
+            Explore 3 zones océaniques, améliore ton équipement et terrasse le Boss Requin.
           </p>
         </div>
 
-        {/* Corps des explications */}
-        <div className="py-4 space-y-3.5 text-xs sm:text-sm text-slate-200 leading-relaxed pixel-font">
-          {/* Objectif principal */}
+        {/* 3 étapes clés très lisibles */}
+        <div className="py-4 space-y-3 font-sans">
+          <div className="grid grid-cols-1 gap-3">
+            {GAME_STEPS.map((item) => (
+              <div key={item.step} className={`${item.cardClass} p-3.5 flex items-start gap-3`}>
+                <div
+                  className="text-2xl leading-none shrink-0 mt-0.5"
+                  aria-hidden="true"
+                >
+                  {item.icon}
+                </div>
+                <div>
+                  <h3 className={`font-bold ${item.titleClass} text-sm sm:text-base pixel-font uppercase mb-1`}>
+                    {item.step}. {item.title}
+                  </h3>
+                  <p className="text-sm sm:text-[15px] text-slate-100 leading-snug">
+                    {item.text}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Commandes */}
           <div className="pixel-card p-3.5">
-            <h3 className="font-bold text-cyan-200 flex items-center gap-2 mb-1 text-xs sm:text-sm uppercase tracking-wide">
-              <span aria-hidden="true">🎯</span> Objectif Ultime
+            <h3 className="font-bold text-cyan-300 flex items-center justify-between gap-2 mb-2.5 text-sm pixel-font uppercase tracking-wider">
+              <span>
+                <span aria-hidden="true">🎮</span> Commandes
+              </span>
+              <span className="text-[11px] font-sans font-normal normal-case text-slate-300">
+                Personnalisables via ⌨️ Touches
+              </span>
             </h3>
-            <p className="text-slate-300 text-xs sm:text-[13px] leading-relaxed">
-              Descends à travers les 3 zones marines jusqu&apos;à <b>10 500 mètres</b> de profondeur pour défier et terrasser le redoutable <b>Boss Requin</b> !
-            </p>
-          </div>
-
-          {/* Grille : Règles Clés */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {/* Sac personnel vs Tonneau */}
-            <div className="pixel-card-amber p-3 flex flex-col justify-between">
-              <div>
-                <h3 className="font-bold text-amber-300 flex items-center gap-1.5 mb-1.5 text-xs uppercase">
-                  <span aria-hidden="true">🎒</span> Sac Personnel vs <span aria-hidden="true">🛢️</span> Tonneau
-                </h3>
-                <ul className="text-[11px] text-amber-100/90 space-y-1.5">
-                  <li>
-                    • Le butin récolté en plongeant va dans ton <b>sac personnel</b>.
-                  </li>
-                  <li className="text-red-300 font-bold">
-                    ⚠️ <b>Attention :</b> si tu manques d&apos;air ou meurs en mer, ton sac est perdu !
-                  </li>
-                  <li>
-                    • Remonte sur la barque et appuie sur <b>[E]</b> près du <b>Tonneau</b> pour y sécuriser ton butin. Le tonneau ne peut pas être perdu !
-                  </li>
-                </ul>
-              </div>
-            </div>
-
-            {/* Le Pêcheur Marchand */}
-            <div className="pixel-card-gold p-3 flex flex-col justify-between">
-              <div>
-                <h3 className="font-bold text-yellow-300 flex items-center gap-1.5 mb-1.5 text-xs uppercase">
-                  <span aria-hidden="true">🎣</span> Le Pêcheur Marchand
-                </h3>
-                <ul className="text-[11px] text-yellow-100/90 space-y-1.5">
-                  <li>
-                    • Sur la barque, va voir le pêcheur à droite et appuie sur <b>[E]</b> (ou touche <b>[B]</b>).
-                  </li>
-                  <li>
-                    • Il rachète la cargaison du <b>Tonneau</b> en échange de pièces d&apos;or 🪙.
-                  </li>
-                  <li>
-                    • Achète-lui des améliorations : <b>Dégâts du Harpon</b>, <b>Palmes (Vitesse)</b>, <b>Bouteilles d&apos;O2</b> et <b>Combinaison (PV)</b>.
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </div>
-
-          {/* Contrôles du jeu */}
-          <div className="pixel-card p-3">
-            <h3 className="font-bold text-cyan-300 flex items-center gap-2 mb-2 text-xs uppercase tracking-wider">
-              <span aria-hidden="true">🎮</span> Commandes du Clavier & Souris
-            </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-center">
-              <div className="pixel-card p-2">
-                <div className="font-bold text-cyan-300 text-xs">Z, Q, S, D</div>
-                <div className="text-slate-400 text-[10px] mt-0.5">
-                  Nager / Sauter
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+              {controls.map((ctrl) => (
+                <div key={ctrl.label} className="pixel-card p-2.5">
+                  <div className={`font-bold ${ctrl.color} text-sm pixel-font`}>
+                    {ctrl.key}
+                  </div>
+                  <div className="text-slate-200 text-xs sm:text-sm mt-1">
+                    {ctrl.label}
+                  </div>
                 </div>
-              </div>
-              <div className="pixel-card p-2">
-                <div className="font-bold text-amber-300 text-xs">Clic Gauche</div>
-                <div className="text-slate-400 text-[10px] mt-0.5">
-                  Coup de Harpon
-                </div>
-              </div>
-              <div className="pixel-card p-2">
-                <div className="font-bold text-emerald-300 text-xs">Touche E</div>
-                <div className="text-slate-400 text-[10px] mt-0.5">
-                  Tonneau / Pêcheur
-                </div>
-              </div>
-              <div className="pixel-card p-2">
-                <div className="font-bold text-yellow-300 text-xs">Touche B</div>
-                <div className="text-slate-400 text-[10px] mt-0.5">
-                  Boutique PNJ
-                </div>
-              </div>
+              ))}
             </div>
           </div>
         </div>
 
-        {/* Bouton de confirmation WCAG */}
+        {/* Bouton de validation */}
         <div className="pt-3 border-t-2 border-black flex justify-center">
           <button
             ref={okButtonRef}
             onClick={onClose}
-            className="stone-plaque-btn btn-gold w-full sm:w-auto min-w-[240px] justify-center py-2.5 px-6 text-xs sm:text-sm font-bold cursor-pointer"
-            aria-label="Compris, fermer les explications et commencer le jeu"
+            className="stone-plaque-btn btn-gold w-full sm:w-auto min-w-[260px] justify-center py-3 px-6 text-sm sm:text-base font-bold cursor-pointer"
+            aria-label="Compris, fermer le guide et commencer à jouer"
           >
             <span>C&apos;est compris, à l&apos;eau ! 🌊</span>
-            <span className="hidden sm:inline-block text-[10px] ml-2 opacity-80">
+            <span className="hidden sm:inline-block text-xs ml-2 opacity-85">
               [Entrée]
             </span>
           </button>

@@ -1,39 +1,108 @@
+import json
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from database import get_db
+from models.progression import UserGameProgress
 from models.stats import Game, Score, SessionGame, SessionUser, UserModule
 from models.user import User
-from schemas.gameplay import RecordGameSessionRequest, RecordGameSessionResponse
-from security import get_optional_current_user
+from schemas.gameplay import (
+    AllGameProgressResponse,
+    GameProgressResponse,
+    GameProgressUpdate,
+    RecordGameSessionRequest,
+    RecordGameSessionResponse,
+)
+from security import get_current_user, get_optional_current_user
 
 router = APIRouter(prefix="/api/games", tags=["Gameplay & Sessions"])
 
+_GAME_KEY_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{1,50}$")
+_MAX_PROGRESS_JSON_BYTES = 65536
 
-def _find_game(db: Session, target: str) -> Game | None:
-    game = db.query(Game).filter(Game.name.ilike(f"%{target}%")).first()
+@router.get("/achievements")
+def get_achievements(
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User | None, Depends(get_optional_current_user)] = None,
+):
+    """Retourne le catalogue des badges et ceux débloqués par le joueur connecté."""
+    rows = db.execute(
+        text("""
+            SELECT a.achievement_id, a.name, a.description, a.icon_url,
+                   a.game_id, g.name AS game_name,
+                   m.cursus_year,
+                   COALESCE((a.unlock_condition->>'hidden')::boolean, FALSE) AS hidden,
+                   (ua.user_achievement_id IS NOT NULL) AS unlocked,
+                   ua.unlocked_at
+            FROM achievements a
+            LEFT JOIN games g ON g.game_id = a.game_id
+            LEFT JOIN modules m ON m.module_id = g.module_id
+            LEFT JOIN users_achievements ua
+              ON ua.achievement_id = a.achievement_id AND ua.user_id = :user_id
+            ORDER BY a.achievement_id
+        """),
+        {"user_id": current_user.user_id if current_user else None},
+    ).mappings().all()
+    return [dict(row) for row in rows]
+
+
+_GAME_KEYWORD_PATTERNS: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
+    (("plong", "odyss"), ("%Odyssée%", "%Plongée%")),
+    (("casino", "manchot"), ("%Casino%",)),
+    (("tuto",), ("%Tutoriel%",)),
+    (("duel", "ihm", "clash", "critique", "oeil"), ("%Critique%", "%Duel%")),
+    (("boss", "doyen", "soutenance", "diplom"), ("%Boss%", "%Doyen%")),
+]
+
+
+def _match_game_by_keywords(db: Session, lowered: str) -> Game | None:
+    for triggers, sql_patterns in _GAME_KEYWORD_PATTERNS:
+        if any(word in lowered for word in triggers):
+            for pattern in sql_patterns:
+                found = db.query(Game).filter(Game.name.ilike(pattern)).first()
+                if found:
+                    return found
+    return None
+
+
+def find_game_by_identifier(db: Session, target: str) -> Game | None:
+    cleaned = target.strip()
+    if not cleaned:
+        return None
+    if cleaned.isdigit():
+        return db.query(Game).filter(Game.game_id == int(cleaned)).first()
+
+    game = db.query(Game).filter(Game.name.ilike(f"%{cleaned}%")).first()
     if game:
         return game
-    lowered = target.lower()
-    if "plong" in lowered or "odyss" in lowered:
-        return (
-            db.query(Game).filter(Game.name.ilike("%Odyssée%")).first()
-            or db.query(Game).filter(Game.name.ilike("%Plongée%")).first()
+
+    return _match_game_by_keywords(db, cleaned.lower())
+
+
+def _validate_game_key(game_key: str) -> str:
+    cleaned = game_key.strip()
+    if not _GAME_KEY_PATTERN.match(cleaned):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Identifiant de sauvegarde invalide.",
         )
-    if "casino" in lowered or "manchot" in lowered:
-        return db.query(Game).filter(Game.name.ilike("%Casino%")).first()
-    if "tuto" in lowered:
-        return db.query(Game).filter(Game.name.ilike("%Tutoriel%")).first()
-    if any(word in lowered for word in ("duel", "ihm", "clash", "critique", "oeil")):
-        return (
-            db.query(Game).filter(Game.name.ilike("%Critique%")).first()
-            or db.query(Game).filter(Game.name.ilike("%Duel%")).first()
-        )
-    return None
+    return cleaned
+
+
+def _safe_parse_json(raw: str | None) -> dict:
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, dict) else {}
+    except json.JSONDecodeError:
+        return {}
 
 
 def _resolve_player_account(db: Session, current_user: User | None) -> User:
@@ -135,7 +204,7 @@ def record_game_session(
     """
     # 1. Résolution du jeu en base
     target = req.game_name.strip()
-    game = _find_game(db, target)
+    game = find_game_by_identifier(db, target)
     if not game:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -209,3 +278,106 @@ def record_game_session(
         user_pseudo=player.pseudo,
         message=f"Partie enregistrée avec succès ({state_desc}).",
     )
+
+
+@router.get("/progress", response_model=AllGameProgressResponse)
+def get_all_game_progress(
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+):
+    """Renvoie l'ensemble des sauvegardes de progression liées au compte connecté."""
+    rows = (
+        db.query(UserGameProgress)
+        .filter(UserGameProgress.user_id == current_user.user_id)
+        .all()
+    )
+    progress_map = {row.game_key: _safe_parse_json(row.data_json) for row in rows}
+    return AllGameProgressResponse(progress=progress_map)
+
+
+@router.get("/progress/{game_key}", response_model=GameProgressResponse)
+def get_game_progress(
+    game_key: str,
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+):
+    """Renvoie la sauvegarde de progression d'un jeu pour le compte connecté."""
+    clean_key = _validate_game_key(game_key)
+    row = (
+        db.query(UserGameProgress)
+        .filter(
+            UserGameProgress.user_id == current_user.user_id,
+            UserGameProgress.game_key == clean_key,
+        )
+        .first()
+    )
+    if not row:
+        return GameProgressResponse(game_key=clean_key, data={}, updated_at=None)
+    return GameProgressResponse(
+        game_key=clean_key,
+        data=_safe_parse_json(row.data_json),
+        updated_at=row.updated_at,
+    )
+
+
+@router.put("/progress/{game_key}", response_model=GameProgressResponse)
+def save_game_progress(
+    game_key: str,
+    payload: GameProgressUpdate,
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+):
+    """Enregistre ou met à jour la progression d'un jeu pour le compte connecté."""
+    clean_key = _validate_game_key(game_key)
+    serialized = json.dumps(payload.data, ensure_ascii=False)
+    if len(serialized.encode("utf-8")) > _MAX_PROGRESS_JSON_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Sauvegarde de progression trop volumineuse.",
+        )
+
+    row = (
+        db.query(UserGameProgress)
+        .filter(
+            UserGameProgress.user_id == current_user.user_id,
+            UserGameProgress.game_key == clean_key,
+        )
+        .first()
+    )
+    if row is None:
+        row = UserGameProgress(
+            user_id=current_user.user_id,
+            game_key=clean_key,
+            data_json=serialized,
+        )
+        db.add(row)
+    else:
+        row.data_json = serialized
+
+    db.commit()
+    db.refresh(row)
+    return GameProgressResponse(
+        game_key=clean_key,
+        data=payload.data,
+        updated_at=row.updated_at,
+    )
+
+
+@router.delete("/progress/{game_key}")
+def delete_game_progress(
+    game_key: str,
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+):
+    """Supprime une sauvegarde de progression (ex: après victoire ou réinitialisation)."""
+    clean_key = _validate_game_key(game_key)
+    deleted_count = (
+        db.query(UserGameProgress)
+        .filter(
+            UserGameProgress.user_id == current_user.user_id,
+            UserGameProgress.game_key == clean_key,
+        )
+        .delete()
+    )
+    db.commit()
+    return {"deleted": deleted_count > 0, "game_key": clean_key}

@@ -1,3 +1,6 @@
+from datetime import datetime
+from typing import Any
+
 from pydantic import BaseModel, Field
 
 
@@ -25,3 +28,17 @@ class RecordGameSessionResponse(BaseModel):
     winner_flag: bool
     user_pseudo: str
     message: str
+
+
+class GameProgressUpdate(BaseModel):
+    data: dict[str, Any] = Field(default_factory=dict)
+
+
+class GameProgressResponse(BaseModel):
+    game_key: str
+    data: dict[str, Any] = Field(default_factory=dict)
+    updated_at: datetime | None = None
+
+
+class AllGameProgressResponse(BaseModel):
+    progress: dict[str, dict[str, Any]] = Field(default_factory=dict)

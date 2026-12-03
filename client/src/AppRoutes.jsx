@@ -13,6 +13,10 @@ import EvilAdminPanel from "./pages/EvilAdminPanel.jsx";
 import CasinoIntro from "./pages/CasinoIntro.jsx";
 import BlackjackGame from "./pages/BlackjackGame.jsx";
 import IhmClashGame from "./pages/IhmClashGame.jsx";
+import FinalBossGame from "./pages/FinalBossGame.jsx";
+import SuccessPage from "./pages/SuccessPage.jsx";
+import MultiplayerPage from "./pages/MultiplayerPage.jsx";
+import SalonPage from "./pages/SalonPage.jsx";
 import "./App.css";
 
 function AppRoutes() {
@@ -26,15 +30,19 @@ function AppRoutes() {
       <Route element={<EvilLayout />}>
         <Route path="evil" element={<EvilDashboard />} />
         <Route path="evil/jeux" element={<EvilGames />} />
+        <Route path="evil/succes" element={<SuccessPage />} />
         <Route path="evil/jeux/tutoriel" element={<MiniGameTuto />} />
         <Route path="evil/jeux/plongee" element={<DivingGame />} />
         <Route path="evil/jeux/ihm-clash" element={<IhmClashGame />} />
+        <Route path="evil/jeux/boss-final" element={<FinalBossGame />} />
         <Route path="casino" element={<CasinoIntro />} />
         <Route path="machine" element={<CasinoGame />} />
         <Route path="blackjack" element={<BlackjackGame />} />
         <Route path="evil/jeux/casino" element={<Navigate to="/casino" replace />} />
         <Route path="evil/parametres" element={<EvilSettings />} />
         <Route path="evil/admin" element={<EvilAdminPanel />} />
+        <Route path="multijoueur" element={<MultiplayerPage />} />
+        <Route path="salon" element={<SalonPage />} />
       </Route>
 
       <Route path="*" element={<NotFoundPage />} />

@@ -1,5 +1,13 @@
 /* client/src/pages/DivingGame.css */
-@import url("https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap");
+
+/* Police pixel art embarquée localement (zéro dépendance réseau, 100 % hors-ligne) */
+@font-face {
+  font-family: "Silkscreen";
+  src: url("/assets/plongee/fonts/Silkscreen-Regular.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
 
 /* ============================================================
    1. CONTENEUR GLOBAL (FOND GÉRÉ PAR EVILLAYOUT : ODYSSEE.PNG)
@@ -10,438 +18,353 @@
   overflow: hidden;
   user-select: none;
   width: 100%;
-}
-
-/* Grille de tramage désactivée au profit du fond odysseE.png */
-.diving-page-wrapper::before {
-  display: none;
+  padding: 0.45rem 0.75rem;
 }
 
 /* ============================================================
-   2. LE MEUBLE D'ARCADE MARIN (ARCADE CABINET)
-   Taille strictement bornée par la hauteur de la fenêtre
+   2. SCÈNE PRINCIPALE : CADRE 4:3 + PANNEAU LATÉRAL PIXEL SOBRE
    ============================================================ */
-.arcade-cabinet-wrapper {
+.diving-stage {
   display: flex;
-  flex-direction: column;
-  align-items: center;
+  flex-direction: row;
+  align-items: stretch;
   justify-content: center;
+  gap: 10px;
   position: relative;
   z-index: 10;
-  max-height: calc(100vh - 6.5rem);
-  max-width: 98vw;
   margin: auto;
+  max-width: 97vw;
 }
 
-/* ============================================================
-   3. LE FRONTON EN PIERRE SCULPTÉE PIXEL ART (TOP ARCH)
-   Fronton crénelé rétro avec découpe en escalier de pixels
-   ============================================================ */
-.arcade-top-arch {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  background: #143d42;
-  border: 3px solid #000000;
-  border-bottom: 2px solid #000000;
-  /* Silhouette crénelée rétro en escalier de pixels */
-  clip-path: polygon(
-    0 8px,
-    4px 8px,
-    4px 4px,
-    8px 4px,
-    8px 0,
-    calc(100% - 8px) 0,
-    calc(100% - 8px) 4px,
-    calc(100% - 4px) 4px,
-    calc(100% - 4px) 8px,
-    100% 8px,
-    100% 100%,
-    0 100%
-  );
-  padding: 5px 24px 6px 24px;
-  box-shadow:
-    inset 0 3px 0 #2c7980,
-    inset 3px 0 0 #2c7980,
-    inset -3px 0 0 #092023,
-    inset 0 -3px 0 #092023,
-    0 -3px 0 #000000;
-  z-index: 12;
-  margin-bottom: -3px;
+.diving-stage.is-fullscreen {
+  width: 100vw;
+  height: 100vh;
+  max-width: 100vw;
+  gap: 0;
 }
 
-/* Texture de briques de pierre pixelisée */
-.arcade-top-arch::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: repeating-linear-gradient(
-    90deg,
-    transparent 0px,
-    transparent 36px,
-    rgba(0, 0, 0, 0.6) 36px,
-    rgba(0, 0, 0, 0.6) 39px
-  );
-  pointer-events: none;
-  opacity: 0.4;
-}
-
-/* ============================================================
-   4. LES PLAQUES / BOUTONS PIXEL ART 16-BIT (CARVED BUTTONS)
-   Bordure noire 2px, biseau net 2px, police pixel & clic tactile
-   ============================================================ */
-.stone-plaque-btn {
-  position: relative;
-  /* Dégradé à 2 paliers francs typique des menus 16-bit */
-  background: linear-gradient(
-    180deg,
-    #5c3418 0%,
-    #5c3418 45%,
-    #381d0a 45%,
-    #381d0a 100%
-  );
-  border: 2px solid #000000;
-  border-radius: 0;
-  color: #fff6da;
-  font-family: "Silkscreen", "Press Start 2P", monospace;
-  font-size: 0.78rem;
-  letter-spacing: 0.5px;
-  text-shadow: 2px 2px 0px #000000;
-  padding: 5px 12px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  /* Biseau pixelisé net : lumière en haut/gauche, ombre en bas/droite */
-  box-shadow:
-    inset 2px 2px 0 #dfa74d,
-    inset -2px -2px 0 #180b03,
-    0 3px 0 #000000;
-  transition: none; /* Déclenchement instantané rétro */
-  z-index: 2;
-  user-select: none;
-}
-
-.stone-plaque-btn:hover {
-  filter: brightness(1.25);
-}
-
-.stone-plaque-btn:active {
-  /* Enfoncement franc de 2px avec biseau inversé */
-  transform: translate(2px, 2px);
-  box-shadow:
-    inset -2px -2px 0 #dfa74d,
-    inset 2px 2px 0 #180b03,
-    0 1px 0 #000000;
-}
-
-.stone-plaque-btn:focus-visible {
-  outline: 2px solid #fef08a;
-  outline-offset: 1px;
-}
-
-/* Variante or dorée pour la Boutique [B] */
-.stone-plaque-btn.btn-gold {
-  background: linear-gradient(
-    180deg,
-    #8c5812 0%,
-    #8c5812 45%,
-    #543406 45%,
-    #543406 100%
-  );
-  color: #fffbeb;
-  box-shadow:
-    inset 2px 2px 0 #fde047,
-    inset -2px -2px 0 #281702,
-    0 3px 0 #000000;
-}
-
-.stone-plaque-btn.btn-gold:active {
-  transform: translate(2px, 2px);
-  box-shadow:
-    inset -2px -2px 0 #fde047,
-    inset 2px 2px 0 #281702,
-    0 1px 0 #000000;
-}
-
-/* ============================================================
-   5. LE CADRE PRINCIPAL EN PIERRE PIXEL ART (MAIN FRAME)
-   Double cadre avec biseau 16-bit et contours francs
-   ============================================================ */
-.arcade-main-frame {
-  position: relative;
-  background: #02070e;
-  border: 6px solid #000000;
-  border-radius: 0;
-  padding: 3px;
-  /* Biseau en pierre sculptée marine 16-bit */
-  box-shadow:
-    inset 4px 4px 0 #2e7a82,
-    inset -4px -4px 0 #071a1d,
-    0 0 0 3px #13393c,
-    0 8px 0 #000000;
+.diving-shell {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   justify-content: center;
-}
-
-/* Motif de joints de pierre taillée pixelisé */
-.arcade-main-frame::before {
-  content: "";
-  position: absolute;
-  inset: -6px;
-  background-image:
-    repeating-linear-gradient(
-      0deg,
-      transparent 0px,
-      transparent 32px,
-      rgba(0, 0, 0, 0.7) 32px,
-      rgba(0, 0, 0, 0.7) 35px
-    ),
-    repeating-linear-gradient(
-      90deg,
-      transparent 0px,
-      transparent 32px,
-      rgba(0, 0, 0, 0.7) 32px,
-      rgba(0, 0, 0, 0.7) 35px
-    );
-  pointer-events: none;
-  opacity: 0.35;
-}
-
-/* ============================================================
-   6. L'ÉCRAN DE JEU ET LE CANVAS KAPLAY
-   ============================================================ */
-.arcade-screen-viewport {
   position: relative;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  background-color: #000000;
-  border: 3px solid #000000;
+  width: min(calc((100dvh - 10.8rem) * 4 / 3), calc(96vw - 220px), 900px);
   border-radius: 0;
-  box-shadow:
-    inset 3px 3px 0 #000000,
-    inset -3px -3px 0 #061114;
   overflow: hidden;
-}
-
-/* Le Canvas Kaplay ne dépasse JAMAIS de l'écran */
-.arcade-game-canvas {
-  max-height: min(650px, calc(100vh - 12rem));
-  aspect-ratio: 4 / 3;
-  width: auto;
-  height: auto;
-  max-width: min(866px, 94vw);
-  object-fit: contain;
-  display: block;
-  image-rendering: auto;
-  background-color: #000;
+  border: 3px solid #000000;
+  background: #07131f;
+  box-shadow:
+    inset 2px 2px 0 #1d4f68,
+    inset -2px -2px 0 #03090f,
+    0 6px 0 rgba(0, 0, 0, 0.7);
 }
 
 /* ============================================================
-   7. L'ÉTAGÈRE INFÉRIEURE / HOTBAR DU BUTIN (BOTTOM SHELF)
-   Profil crénelé pixel art & compartiments RPG 16-bit
+   3. BARRE D'OUTILS SUPÉRIEURE — PIXEL ART ÉPURÉ (1 LIGNE STRICTE)
    ============================================================ */
-.arcade-bottom-shelf {
-  position: relative;
+.diving-toolbar {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  background: #0e2b2f;
-  border: 3px solid #000000;
-  border-top: none;
-  border-radius: 0;
-  /* Silhouette crénelée inférieure en escalier de pixels */
-  clip-path: polygon(
-    0 0,
-    100% 0,
-    100% calc(100% - 8px),
-    calc(100% - 4px) calc(100% - 8px),
-    calc(100% - 4px) calc(100% - 4px),
-    calc(100% - 8px) calc(100% - 4px),
-    calc(100% - 8px) 100%,
-    8px 100%,
-    8px calc(100% - 4px),
-    4px calc(100% - 4px),
-    4px calc(100% - 8px),
-    0 calc(100% - 8px)
-  );
-  padding: 5px 20px 7px 20px;
-  box-shadow:
-    inset 0 2px 0 #286e75,
-    inset 2px 0 0 #286e75,
-    inset -2px 0 0 #07191b,
-    inset 0 -2px 0 #07191b,
-    0 4px 0 #000000;
-  z-index: 11;
-  margin-top: -3px;
-  width: auto;
-  min-width: 60%;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  background: #091826;
+  border-bottom: 2px solid #000000;
+  box-shadow: inset 0 -1px 0 #163b50;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 
-.hotbar-slot {
+.diving-toolbar-group {
   display: flex;
   align-items: center;
   gap: 5px;
-  background: linear-gradient(
-    180deg,
-    #092329 0%,
-    #092329 50%,
-    #041417 50%,
-    #041417 100%
-  );
-  border: 2px solid #000000;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.diving-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
   border-radius: 0;
-  padding: 3px 8px;
-  font-family: "Silkscreen", monospace;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  color: #e0f2fe;
-  text-shadow: 1px 1px 0px #000000;
+  background: #0e2438;
+  border: 2px solid #000000;
   box-shadow:
-    inset 2px 2px 0 #020c0e,
-    inset -2px -2px 0 #1b4f57;
+    inset 1px 1px 0 #265f7c,
+    inset -1px -1px 0 #06111c,
+    0 2px 0 #000000;
+  color: #e2f1fc;
+  font-family: "Silkscreen", "VCR_OSD", monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
+  text-shadow: 1px 1px 0 #000000;
+  cursor: pointer;
+  transition: background-color 0.08s steps(2);
   white-space: nowrap;
 }
 
-.hotbar-slot-gold {
-  background: linear-gradient(
-    180deg,
-    #3d2904 0%,
-    #3d2904 50%,
-    #241701 50%,
-    #241701 100%
-  );
-  border-color: #000000;
-  color: #fde047;
+.diving-tool-btn:hover {
+  background: #173a57;
   box-shadow:
-    inset 2px 2px 0 #140d02,
-    inset -2px -2px 0 #805c13;
+    inset 1px 1px 0 #3c8ab0,
+    inset -1px -1px 0 #081826,
+    0 2px 0 #000000;
+  color: #ffffff;
 }
 
-.hotbar-slot-barrel {
-  background: linear-gradient(
-    180deg,
-    #0a3147 0%,
-    #0a3147 50%,
-    #051a26 50%,
-    #051a26 100%
-  );
-  border-color: #000000;
+.diving-tool-btn:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset -1px -1px 0 #265f7c,
+    inset 1px 1px 0 #06111c,
+    0 1px 0 #000000;
+}
+
+.diving-tool-btn:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 1px;
+}
+
+.diving-tool-btn-accent {
+  background: #6b420b;
+  box-shadow:
+    inset 1px 1px 0 #eab308,
+    inset -1px -1px 0 #331e03,
+    0 2px 0 #000000;
+  color: #fef9c3;
+}
+
+.diving-tool-btn-accent:hover {
+  background: #875510;
+  box-shadow:
+    inset 1px 1px 0 #fde047,
+    inset -1px -1px 0 #3d2404,
+    0 2px 0 #000000;
+  color: #ffffff;
+}
+
+.diving-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 0;
+  background: #0b1d2e;
+  border: 2px solid #000000;
+  box-shadow:
+    inset 1px 1px 0 #21526b,
+    inset -1px -1px 0 #050d15,
+    0 2px 0 #000000;
+  color: #cfe8f7;
+  font-family: "Silkscreen", "VCR_OSD", monospace;
+  font-size: 0.72rem;
+  text-shadow: 1px 1px 0 #000000;
+  cursor: pointer;
+  transition: background-color 0.08s steps(2);
+}
+
+.diving-icon-btn:hover {
+  background: #153550;
+  box-shadow:
+    inset 1px 1px 0 #38bdf8,
+    inset -1px -1px 0 #07131f,
+    0 2px 0 #000000;
+  color: #ffffff;
+}
+
+.diving-icon-btn:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset 1px 1px 0 #050d15,
+    0 1px 0 #000000;
+}
+
+.diving-icon-btn.is-muted {
+  opacity: 0.55;
+  color: #7c95ab;
+}
+
+/* Mini touche mécanique pixel art */
+.diving-kbd-pill {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 0;
+  background: #040b12;
+  border: 1px solid #2b6280;
+  box-shadow: 0 2px 0 #000000;
   color: #7dd3fc;
+  font-family: "Silkscreen", "VCR_OSD", monospace;
+  font-size: 0.64rem;
+  line-height: 1.2;
+}
+
+/* ============================================================
+   4. VIEWPORT DU JEU 4:3 STRICT (ZÉRO COMPRESSION, ZÉRO BANDE NOIRE)
+   ============================================================ */
+.diving-viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  flex-shrink: 0;
+  background: #04101d;
+  overflow: hidden;
+}
+
+.diving-canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  image-rendering: auto !important;
+  background-color: #04101d;
+}
+
+/* ============================================================
+   5. PANNEAU LATÉRAL DROIT — PIXEL ART SOBRE & LISIBLE
+   ============================================================ */
+.diving-side-panel {
+  width: 204px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px;
+  background: #07131f;
+  border: 3px solid #000000;
+  border-radius: 0;
   box-shadow:
-    inset 2px 2px 0 #020c14,
-    inset -2px -2px 0 #18608c;
+    inset 2px 2px 0 #1d4f68,
+    inset -2px -2px 0 #03090f,
+    0 6px 0 rgba(0, 0, 0, 0.7);
+  font-family: "Silkscreen", "VCR_OSD", monospace;
+  color: #e2f1fc;
+  text-shadow: 1px 1px 0 #000000;
+}
+
+.diving-side-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.diving-side-title {
+  font-size: 0.68rem;
+  color: #7dd3fc;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding-bottom: 4px;
+  border-bottom: 2px solid #000000;
+  box-shadow: 0 1px 0 #163b50;
+}
+
+.diving-side-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.diving-stat-row,
+.diving-cmd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  background: #040c14;
+  border: 1px solid #163b50;
+  font-size: 0.66rem;
+}
+
+.diving-stat-name {
+  color: #cbd5e1;
+}
+
+.diving-stat-val {
+  color: #38bdf8;
+  white-space: nowrap;
+}
+
+.diving-stat-sub {
+  color: #94aec4;
+  font-size: 0.6rem;
+}
+
+.diving-cmd-row {
+  color: #94aec4;
+}
+
+@media (max-width: 1024px) {
+  .diving-stage {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .diving-shell {
+    width: min(calc((100dvh - 15rem) * 4 / 3), 95vw, 820px);
+  }
+
+  .diving-side-panel {
+    width: min(calc((100dvh - 15rem) * 4 / 3), 95vw, 820px);
+    flex-direction: row;
+    align-items: flex-start;
+    padding: 8px;
+  }
+
+  .diving-side-section {
+    flex: 1;
+  }
+
+  .diving-side-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
 }
 
 /* ============================================================
-   8. DÉCORATIONS CORALLIENNES 16-BIT (PIXEL ART ACCENTS)
-   Coins de l'arcade en pixel art net
+   6. MODE PLEIN ÉCRAN
    ============================================================ */
-.arcade-coral-accent {
-  position: absolute;
-  pointer-events: none;
-  z-index: 15;
-  filter: drop-shadow(2px 2px 0 #000000);
-}
-
-.pixel-art-svg {
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-}
-
-.coral-top-left {
-  top: -24px;
-  left: -24px;
-}
-
-.coral-top-right {
-  top: -24px;
-  right: -24px;
-}
-
-.coral-bottom-left {
-  bottom: -16px;
-  left: -18px;
-}
-
-.coral-bottom-right {
-  bottom: -16px;
-  right: -18px;
-}
-
-/* ============================================================
-   9. FAUNE ET ALGUES D'AMBIANCE SUR LES CÔTÉS (BACKGROUND)
-   ============================================================ */
-.ambient-decor {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: clamp(160px, 22vw, 360px);
-  pointer-events: none;
-  z-index: 1;
-}
-
-.ambient-left {
-  left: 0;
-}
-
-.ambient-right {
-  right: 0;
-}
-
-/* ============================================================
-   10. MODE PLEIN ÉCRAN
-   ============================================================ */
-.arcade-cabinet-wrapper.is-fullscreen {
-  max-height: 100vh;
-  max-width: 100vw;
+.diving-shell.is-fullscreen {
   width: 100vw;
   height: 100vh;
+  max-width: 100vw;
+  max-height: 100vh;
+  border: none;
+  background: #000000;
+  box-shadow: none;
 }
 
-.arcade-cabinet-wrapper.is-fullscreen .arcade-top-arch,
-.arcade-cabinet-wrapper.is-fullscreen .arcade-bottom-shelf,
-.arcade-cabinet-wrapper.is-fullscreen .arcade-coral-accent {
+.diving-shell.is-fullscreen .diving-toolbar,
+.diving-shell.is-fullscreen .diving-status-bar {
   display: none;
 }
 
-.arcade-cabinet-wrapper.is-fullscreen .arcade-main-frame {
-  border: none;
-  box-shadow: none;
-  padding: 0;
-  background: #000;
+.diving-shell.is-fullscreen .diving-viewport {
   width: 100vw;
   height: 100vh;
+  aspect-ratio: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.arcade-cabinet-wrapper.is-fullscreen .arcade-screen-viewport {
-  border: none;
-  box-shadow: none;
-  width: 100vw;
-  height: 100vh;
-}
-
-.arcade-cabinet-wrapper.is-fullscreen .arcade-game-canvas {
-  max-height: 100vh;
-  max-width: 100vw;
-  width: 100vw;
-  height: 100vh;
-  object-fit: contain;
+.diving-shell.is-fullscreen .diving-canvas {
+  width: auto !important;
+  height: 100vh !important;
+  max-width: 100vw !important;
+  aspect-ratio: 4 / 3;
 }
 
 .floating-fullscreen-btn {
   position: absolute;
-  top: 16px;
-  right: 16px;
+  top: 14px;
+  right: 14px;
   z-index: 50;
-  opacity: 0.6;
+  opacity: 0.78;
 }
 
 .floating-fullscreen-btn:hover {
@@ -449,51 +372,106 @@
 }
 
 /* ============================================================
-   11. CADRES & MODALES PIXEL ART 16-BIT (RETRO MODALS)
+   7. MODALES & BOUTONS INTERNES — DA PIXEL ART 16-BIT UNIFIÉE
    ============================================================ */
+.stone-plaque-btn {
+  position: relative;
+  background: #0f273d;
+  border: 2px solid #000000;
+  border-radius: 0;
+  color: #f1f5f9;
+  font-family: "Silkscreen", "VCR_OSD", monospace;
+  font-size: 0.78rem;
+  letter-spacing: 0.03em;
+  text-shadow: 1px 1px 0 #000000;
+  padding: 6px 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow:
+    inset 2px 2px 0 #26607d,
+    inset -2px -2px 0 #06111c,
+    0 2px 0 #000000;
+  user-select: none;
+}
+
+.stone-plaque-btn:hover {
+  background: #183d5e;
+  box-shadow:
+    inset 2px 2px 0 #38bdf8,
+    inset -2px -2px 0 #081826,
+    0 2px 0 #000000;
+}
+
+.stone-plaque-btn:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset -2px -2px 0 #26607d,
+    inset 2px 2px 0 #06111c,
+    0 1px 0 #000000;
+}
+
+.stone-plaque-btn:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 1px;
+}
+
+.stone-plaque-btn.btn-gold {
+  background: #784a0c;
+  color: #fffbeb;
+  box-shadow:
+    inset 2px 2px 0 #eab308,
+    inset -2px -2px 0 #362003,
+    0 2px 0 #000000;
+}
+
+.stone-plaque-btn.btn-gold:hover {
+  background: #945d10;
+  box-shadow:
+    inset 2px 2px 0 #fde047,
+    inset -2px -2px 0 #452904,
+    0 2px 0 #000000;
+}
+
 .pixel-font {
-  font-family: "Silkscreen", monospace;
+  font-family: "Silkscreen", "VCR_OSD", monospace;
 }
 
 .pixel-font-title {
-  font-family: "Press Start 2P", "Silkscreen", monospace;
-  letter-spacing: 0.5px;
+  font-family: "Silkscreen", "VCR_OSD", monospace;
+  letter-spacing: 0.06em;
 }
 
-/* Cadre de fenêtre en pierre sous-marine 16-bit */
 .pixel-modal-frame {
   background: #071521;
-  border: 4px solid #000000;
+  border: 3px solid #000000;
   border-radius: 0;
   box-shadow:
-    inset 4px 4px 0 #1e5264,
-    inset -4px -4px 0 #03080e,
-    0 12px 0 rgba(0, 0, 0, 0.7);
+    inset 2px 2px 0 #1f546e,
+    inset -2px -2px 0 #03080e,
+    0 12px 0 rgba(0, 0, 0, 0.78);
   position: relative;
 }
 
-/* Cadre royal doré pour l'écran de Victoire */
 .pixel-gold-frame {
-  background: linear-gradient(180deg, #101c2e 0%, #070e17 100%);
-  border: 4px solid #000000;
+  background: #0c1726;
+  border: 3px solid #000000;
   border-radius: 0;
   box-shadow:
-    inset 4px 4px 0 #fde047,
-    inset -4px -4px 0 #78350f,
-    inset 8px 8px 0 #ca8a04,
-    inset -8px -8px 0 #451a03,
-    0 16px 0 rgba(0, 0, 0, 0.85);
+    inset 2px 2px 0 #facc15,
+    inset -2px -2px 0 #664207,
+    0 12px 0 rgba(0, 0, 0, 0.85);
   position: relative;
 }
 
-/* Boîte / Carte intérieure Pixel Art */
 .pixel-card {
-  background: #091c2b;
+  background: #0a1d2e;
   border: 2px solid #000000;
   border-radius: 0;
   box-shadow:
-    inset 2px 2px 0 #1b4257,
-    inset -2px -2px 0 #040d14;
+    inset 1px 1px 0 #1c4a63,
+    inset -1px -1px 0 #040d14;
 }
 
 .pixel-card-gold {
@@ -501,8 +479,8 @@
   border: 2px solid #000000;
   border-radius: 0;
   box-shadow:
-    inset 2px 2px 0 #a16207,
-    inset -2px -2px 0 #422006;
+    inset 1px 1px 0 #a16207,
+    inset -1px -1px 0 #422006;
 }
 
 .pixel-card-amber {
@@ -510,8 +488,8 @@
   border: 2px solid #000000;
   border-radius: 0;
   box-shadow:
-    inset 2px 2px 0 #b45309,
-    inset -2px -2px 0 #451a03;
+    inset 1px 1px 0 #b45309,
+    inset -1px -1px 0 #451a03;
 }
 
 .pixel-card-emerald {
@@ -519,11 +497,10 @@
   border: 2px solid #000000;
   border-radius: 0;
   box-shadow:
-    inset 2px 2px 0 #059669,
-    inset -2px -2px 0 #022c22;
+    inset 1px 1px 0 #059669,
+    inset -1px -1px 0 #022c22;
 }
 
-/* Scrollbar pixelisée carrée sans arrondis */
 .pixel-modal-frame ::-webkit-scrollbar,
 .pixel-gold-frame ::-webkit-scrollbar {
   width: 10px;

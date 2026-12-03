@@ -1,3 +1,5 @@
+import { sanitizeKaplayText } from "../core/audio.js";
+
 /**
  * Palette de couleurs distinctives attribuées aux joueurs distants
  * pour les différencier visuellement du joueur local sur l'écran.
@@ -67,7 +69,7 @@ export function spawnRemotePlayer(k, id, pseudo, startX, startY, paletteIndex = 
   ]);
 
   const nameText = k.add([
-    k.text(remotePlayer.pseudo, { size: 9, font: "Silkscreen" }),
+    k.text(sanitizeKaplayText(remotePlayer.pseudo), { size: 9, font: "Silkscreen" }),
     k.pos(startX, startY - 26),
     k.anchor("center"),
     k.color(palette.color[0], palette.color[1], palette.color[2]),
