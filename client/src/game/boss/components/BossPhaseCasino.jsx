@@ -250,13 +250,13 @@ export default function BossPhaseCasino({
   );
 
   return (
-    <div className="pixel-rpg-panel p-5 space-y-5 max-w-4xl mx-auto animate-fade-in">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#b58c3c]/40 pb-3">
+    <div className="pixel-rpg-panel p-4 space-y-3.5 w-full animate-fade-in">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#b58c3c]/40 pb-2">
         <div>
           <span className="font-vcr text-xs text-emerald-300 uppercase tracking-wider">
             Épreuve B.U.T. 1 (R1.06 — Blackjack Probabiliste)
           </span>
-          <h2 className="font-alagard text-2xl sm:text-3xl text-amber-200">
+          <h2 className="font-alagard text-2xl sm:text-3xl text-amber-200 leading-tight">
             Sceaux brisés : {sealsBroken} / {REQUIRED_SEALS} (Donne #{handNumber})
           </h2>
         </div>
@@ -298,6 +298,7 @@ export default function BossPhaseCasino({
         frameIndex={0}
         quote={roundFeedback ? roundFeedback.banner : ROUND_QUOTES[(handNumber - 1) % ROUND_QUOTES.length]}
         shaking={isShaking}
+        compact
       />
 
       {isMultiplayer && teammates.length > 0 && (

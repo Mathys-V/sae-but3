@@ -18,6 +18,7 @@ import {
   useIhmKeyboardShortcuts,
 } from "../game/ihm";
 import { recordGameSession } from "../services/api";
+import { confirmDialog, getAccountPersistenceNote } from "../store/dialogStore";
 import Leaderboard from "../components/Leaderboard";
 import DivingKeybindingsModal from "../components/DivingKeybindingsModal";
 import {
@@ -989,7 +990,7 @@ function IhmStageView({ gameState, isGameOver, briefingProps, playingProps, endP
 
 export default function IhmClashGame() {
   const navigate = useNavigate();
-  const { token } = useAuthStore();
+  const { token, isGuest } = useAuthStore();
   const { coins, addWinnings, earnCoins = addWinnings } = useEconomyStore();
   const ihmBindings = useKeybindingsStore((s) => s.bindings.ihm);
 
@@ -1163,9 +1164,20 @@ export default function IhmClashGame() {
     beginRoundSession(false);
   };
 
-  const handleBackNavigation = () => {
+  const handleBackNavigation = async () => {
     if (isActivelyPlaying) {
-      if (window.confirm("Voulez-vous quitter la partie en cours et revenir au menu ?")) {
+      const ok = await confirmDialog({
+        title: "Quitter L'Œil Critique ?",
+        message: "Voulez-vous vraiment quitter la partie en cours et revenir au menu ?",
+        consequences: [
+          "Votre série en cours sera annulée et non comptabilisée.",
+          getAccountPersistenceNote(isGuest),
+        ],
+        confirmLabel: "Quitter la partie",
+        cancelLabel: "Continuer",
+        danger: true,
+      });
+      if (ok) {
         setGameState("briefing");
         resetGame();
       }

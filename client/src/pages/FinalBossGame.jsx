@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import DivingKeybindingsModal from "../components/DivingKeybindingsModal.jsx";
 import { fetchMyRecordsSummary, recordGameSession } from "../services/api.js";
 import { useAuthStore } from "../store/authStore.js";
+import { confirmDialog, getAccountPersistenceNote } from "../store/dialogStore.js";
 import { useEconomyStore } from "../game/casino/economyStore.js";
 import { matchesDomKey, useKeybindingsStore } from "../store/keybindingsStore.js";
 import { loadPersonalRecords, markGamePlayed } from "../utils/personalRecords.js";
@@ -22,7 +23,6 @@ import BossDefeatModal from "../game/boss/components/BossDefeatModal.jsx";
 import BossDiplomaModal from "../game/boss/components/BossDiplomaModal.jsx";
 import BossPhaseCasino from "../game/boss/components/BossPhaseCasino.jsx";
 import BossPhaseIhm from "../game/boss/components/BossPhaseIhm.jsx";
-import BossUnifiedHeader from "../game/boss/components/BossUnifiedHeader.jsx";
 
 function BossLockedGate({ unlockStatus, onDevUnlock, onBack }) {
   return (
@@ -519,9 +519,24 @@ export default function FinalBossGame({
     setStage("defeat");
   }, []);
 
-  const handleQuit = () => {
-    if (isInActiveCombat && !window.confirm("Quitter l'examen en cours ?")) {
-      return;
+  const handleQuit = async () => {
+    if (isInActiveCombat) {
+      setIsPaused(true);
+      const ok = await confirmDialog({
+        title: "Quitter l'examen en cours ?",
+        message: "Voulez-vous vraiment abandonner le combat face au Doyen 404 ?",
+        consequences: [
+          "La tentative en cours sera annulée et vous repartirez du briefing.",
+          getAccountPersistenceNote(isGuest),
+        ],
+        confirmLabel: "Quitter l'examen",
+        cancelLabel: "Continuer le combat",
+        danger: true,
+      });
+      if (!ok) {
+        setIsPaused(false);
+        return;
+      }
     }
     navigate("/evil/jeux");
   };
@@ -562,28 +577,56 @@ export default function FinalBossGame({
         </div>
       )}
 
-      {isInActiveCombat && isArenaStage && (
+      {isInActiveCombat && (
         <div className="min-h-[calc(100dvh-4.6rem)] flex items-center justify-center">
-          <div className="boss-arena-stage-row">
-            <BossArenaCanvasStage
-              arenaKey={arenaRunKey}
-              launchConfig={arenaLaunchConfig}
-              sessionConfig={sessionConfig}
-              externalSocket={socket}
-              externalSessionId={sessionId}
-              paused={effectivePaused}
-              onHudUpdate={(data) => {
-                setStage(data.phase);
-                setBossHp(data.bossHp);
-                setPlayerHp(data.playerHp);
-                setO2(data.o2);
-                setEcts(data.ects);
-                setScore(data.score);
-                setTeammates(data.teammates);
-              }}
-              onVictory={handleArenaVictory}
-              onDefeat={handleArenaDefeat}
-            />
+          <div className={isArenaStage ? "boss-arena-stage-row" : "boss-arena-stage-row w-full max-w-6xl items-start"}>
+            <div className={isArenaStage ? "shrink-0" : "flex-1 min-w-0"}>
+              <BossActivePhaseContent
+                stage={stage}
+                arenaRunKey={arenaRunKey}
+                arenaLaunchConfig={arenaLaunchConfig}
+                bossMaxHp={bossMaxHp}
+                sessionConfig={sessionConfig}
+                socket={socket}
+                sessionId={sessionId}
+                effectivePaused={effectivePaused}
+                teammates={teammates}
+                onDamageBossPhase1={(d) => setBossHp((hp) => Math.max(Math.round(bossMaxHp * 0.75), hp - d))}
+                onDamageBossPhase2={(d) => setBossHp((hp) => Math.max(Math.round(bossMaxHp * 0.5), hp - d))}
+                onDamagePlayer={handleDamagePlayer}
+                onAddScore={(pts) => setScore((s) => s + pts)}
+                onCompletePhase1={() => {
+                  playBossSfx("phaseChange", 0.75);
+                  setBossHp(Math.round(bossMaxHp * 0.75));
+                  setStage(2);
+                }}
+                onCompletePhase2={() => {
+                  playBossSfx("phaseChange", 0.8);
+                  const nextBossHp = Math.round(bossMaxHp * 0.5);
+                  setBossHp(nextBossHp);
+                  setArenaLaunchConfig({
+                    startPhase: 3,
+                    bossMaxHp,
+                    initialBossHp: nextBossHp,
+                    initialScore: score,
+                  });
+                  setArenaRunKey((k) => k + 1);
+                  setStage(3);
+                  scrollAppToTop();
+                }}
+                onHudUpdate={(data) => {
+                  setStage(data.phase);
+                  setBossHp(data.bossHp);
+                  setPlayerHp(data.playerHp);
+                  setO2(data.o2);
+                  setEcts(data.ects);
+                  setScore(data.score);
+                  setTeammates(data.teammates);
+                }}
+                onVictory={handleArenaVictory}
+                onDefeat={handleArenaDefeat}
+              />
+            </div>
             <BossArenaSideHud
               phase={stage}
               bossHp={bossHp}
@@ -602,74 +645,6 @@ export default function FinalBossGame({
               onOpenKeys={() => setIsKeysOpen(true)}
             />
           </div>
-        </div>
-      )}
-
-      {isInActiveCombat && !isArenaStage && (
-        <div className="space-y-4">
-          <BossUnifiedHeader
-            phase={stage}
-            bossHp={bossHp}
-            bossMaxHp={bossMaxHp}
-            playerHp={playerHp}
-            o2={o2}
-            ectsCount={ects}
-            score={score}
-            elapsedSeconds={elapsedSeconds}
-            isMultiplayer={sessionConfig.isMultiplayer}
-            teammates={teammates}
-            isPaused={isPaused}
-            usedCheckpoint={usedCheckpoint}
-            onQuit={handleQuit}
-            onTogglePause={() => setIsPaused((p) => !p)}
-            onOpenKeys={() => setIsKeysOpen(true)}
-          />
-
-          <BossActivePhaseContent
-            stage={stage}
-            arenaRunKey={arenaRunKey}
-            arenaLaunchConfig={arenaLaunchConfig}
-            bossMaxHp={bossMaxHp}
-            sessionConfig={sessionConfig}
-            socket={socket}
-            sessionId={sessionId}
-            effectivePaused={effectivePaused}
-            teammates={teammates}
-            onDamageBossPhase1={(d) => setBossHp((hp) => Math.max(Math.round(bossMaxHp * 0.75), hp - d))}
-            onDamageBossPhase2={(d) => setBossHp((hp) => Math.max(Math.round(bossMaxHp * 0.5), hp - d))}
-            onDamagePlayer={handleDamagePlayer}
-            onAddScore={(pts) => setScore((s) => s + pts)}
-            onCompletePhase1={() => {
-              playBossSfx("phaseChange", 0.75);
-              setBossHp(Math.round(bossMaxHp * 0.75));
-              setStage(2);
-            }}
-            onCompletePhase2={() => {
-              playBossSfx("phaseChange", 0.8);
-              const nextBossHp = Math.round(bossMaxHp * 0.5);
-              setBossHp(nextBossHp);
-              setArenaLaunchConfig({
-                startPhase: 3,
-                bossMaxHp,
-                initialBossHp: nextBossHp,
-                initialScore: score,
-              });
-              setArenaRunKey((k) => k + 1);
-              setStage(3);
-              scrollAppToTop();
-            }}
-            onHudUpdate={(data) => {
-              setStage(data.phase);
-              setBossHp(data.bossHp);
-              setPlayerHp(data.playerHp);
-              setO2(data.o2);
-              setEcts(data.ects);
-              setScore(data.score);
-              setTeammates(data.teammates);
-            }}
-            onVictory={handleArenaVictory}
-            onDefeat={handleArenaDefeat}
-          />
         </div>
       )}
 

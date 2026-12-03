@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
+import { alertDialog } from "../store/dialogStore";
 import { useEconomyStore } from "../game/casino/economyStore";
 import { useAudioSettingsStore, getEffectiveSfxVolume } from "../store/audioSettingsStore";
 import KeybindingsEditor from "../components/KeybindingsEditor";
@@ -74,7 +75,11 @@ function EvilSettings() {
 
   const handleBuyAvatar = (iconId) => {
     if (coins < AVATAR_COST) {
-      alert(`Fonds insuffisants : vous avez ${coins} Coins sur les ${AVATAR_COST} requis.`);
+      void alertDialog({
+        title: "Fonds insuffisants",
+        message: `Vous avez ${coins} Coins sur les ${AVATAR_COST} requis pour débloquer cet avatar.`,
+        consequences: ["Gagnez des EvilCoins dans les mini-jeux ou en battant Le Doyen 404."],
+      });
       return;
     }
     spendCoins(AVATAR_COST);

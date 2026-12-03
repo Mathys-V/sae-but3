@@ -10,6 +10,8 @@ import {
   syncAllProgressFromServer,
 } from "../utils/accountStorage";
 import { useAudioSettingsStore } from "../store/audioSettingsStore";
+import { confirmDialog, getAccountPersistenceNote } from "../store/dialogStore";
+import PixelDialogModal from "../components/PixelDialogModal";
 import { loadDiplomaData } from "../game/boss/bossPersistence";
 import { scrollAppToTop } from "../utils/scrollToTop";
 import { useSiteAudio } from "../utils/siteAudio";
@@ -141,7 +143,19 @@ function EvilLayout() {
     }
   }, [userId, token, isGuest, guestSessionId, syncKeybindingsFromServer, reloadForCurrentAccount]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    const confirmed = await confirmDialog({
+      title: "Se déconnecter d'EvilJV ?",
+      message: isGuest
+        ? "Vous êtes en session Invité : quitter maintenant fermera cette session."
+        : "Voulez-vous fermer votre session et revenir à l'écran de connexion ?",
+      consequences: [getAccountPersistenceNote(isGuest)],
+      confirmLabel: "Se déconnecter",
+      cancelLabel: "Rester",
+      danger: isGuest,
+    });
+    if (!confirmed) return;
+
     resetStatsToDefaults();
     logout();
     reloadForCurrentAccount();
@@ -319,6 +333,8 @@ function EvilLayout() {
           Projet étudiant SAE — Evil MesCoursJV
         </footer>
       )}
+
+      <PixelDialogModal />
     </div>
   );
 }

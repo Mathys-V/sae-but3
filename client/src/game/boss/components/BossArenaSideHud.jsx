@@ -2,6 +2,13 @@ import { useAudioSettingsStore } from "../../../store/audioSettingsStore.js";
 import { formatKeyLabel, useKeybindingsStore } from "../../../store/keybindingsStore.js";
 import { formatSpeedrunTime } from "../../../utils/personalRecords.js";
 
+const PHASE_META = {
+  1: { frame: 0, label: "Phase 1/4 • Blackjack", objective: "🃏 Brisez 4 Sceaux Statistiques" },
+  2: { frame: 1, label: "Phase 2/4 • Audit IHM", objective: "👁️ Validez 5 Audits sous Adware" },
+  3: { frame: 2, label: "Phase 3/4 • Amphi Inondé", objective: "" },
+  4: { frame: 3, label: "Phase 4/4 • Ultime", objective: "" },
+};
+
 function getPlayerHpColor(hp) {
   if (hp > 55) return "bg-emerald-500";
   if (hp > 25) return "bg-amber-400";
@@ -14,6 +21,15 @@ function getPauseButtonText(isMultiplayer, isPaused) {
 }
 
 function BossResourceGauge({ phase, o2Ratio, ectsCount }) {
+  if (phase === 1 || phase === 2) {
+    const meta = PHASE_META[phase];
+    return (
+      <div className="bg-[#182136] border border-[#9e7b36] px-2 py-1.5 font-vcr text-[10px] text-amber-200 text-center">
+        {meta.objective}
+      </div>
+    );
+  }
+
   if (phase === 3) {
     return (
       <div className="bg-[#112438] border border-cyan-500/80 px-2 py-1.5 space-y-1">
@@ -45,8 +61,45 @@ function BossResourceGauge({ phase, o2Ratio, ectsCount }) {
   );
 }
 
+function PhaseControlsLegend({ phase, moveSummary, jumpSummary, dashSummary, shootSummary, specialSummary }) {
+  if (phase === 1) {
+    return (
+      <div className="bg-[#151c2e] border border-[#475569] p-2 space-y-1 font-vcr text-[10px] text-slate-200">
+        <div className="text-amber-300 uppercase tracking-wider pb-0.5 border-b border-[#33415c]">
+          Règles Phase 1
+        </div>
+        <p className="leading-snug text-slate-300">Tirez ou restez ≤ 21. Double ou Blackjack = 2 Sceaux !</p>
+      </div>
+    );
+  }
+
+  if (phase === 2) {
+    return (
+      <div className="bg-[#151c2e] border border-[#475569] p-2 space-y-1 font-vcr text-[10px] text-slate-200">
+        <div className="text-amber-300 uppercase tracking-wider pb-0.5 border-b border-[#33415c]">
+          Anti-Adware
+        </div>
+        <p className="leading-snug text-slate-300">Fermez uniquement via [✕] ! Évitez les faux boutons pièges.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="bg-[#151c2e] border border-[#475569] p-2 space-y-1 font-vcr text-[10px] text-slate-200">
+      <div className="text-amber-300 uppercase tracking-wider pb-0.5 border-b border-[#33415c]">
+        Commandes
+      </div>
+      <div className="flex justify-between"><span>🏃 Bouger</span><span className="text-amber-200">{moveSummary}</span></div>
+      <div className="flex justify-between"><span>🦘 Sauter (x2)</span><span className="text-amber-200">{jumpSummary}</span></div>
+      <div className="flex justify-between"><span>💨 Dash</span><span className="text-amber-200">{dashSummary}</span></div>
+      <div className="flex justify-between"><span>⚡ Tir / Parer</span><span className="text-amber-200">{shootSummary}</span></div>
+      <div className="flex justify-between"><span>★ Super ECTS</span><span className="text-amber-200">{specialSummary}</span></div>
+    </div>
+  );
+}
+
 /**
- * Panneau HUD latéral droit pour les Phases 3 & 4 (côte-à-côte avec le canvas 4:3).
+ * Panneau HUD latéral droit unifié pour les 4 Phases du Boss Final (tout visible sur un écran).
  */
 export default function BossArenaSideHud({
   phase,
@@ -75,8 +128,8 @@ export default function BossArenaSideHud({
   const bossRatio = Math.max(0, Math.min(100, (bossHp / Math.max(1, bossMaxHp)) * 100));
   const playerRatio = Math.max(0, Math.min(100, (playerHp / Math.max(1, playerMaxHp)) * 100));
   const o2Ratio = Math.max(0, Math.min(100, (o2 / Math.max(1, maxO2)) * 100));
+  const meta = PHASE_META[phase] || PHASE_META[1];
 
-  const crtFrameIdx = phase === 3 ? 2 : 3;
   const moveSummary = `${formatKeyLabel(generalBindings?.moveLeft?.primary)}/${formatKeyLabel(generalBindings?.moveRight?.primary)}`;
   const jumpSummary = formatKeyLabel(bossBindings?.jump?.primary);
   const dashSummary = formatKeyLabel(bossBindings?.dash?.primary);
@@ -95,7 +148,7 @@ export default function BossArenaSideHud({
               backgroundImage: 'url("/assets/boss/doyen_404_sheet.png")',
               backgroundRepeat: "no-repeat",
               backgroundSize: "500% 100%",
-              backgroundPosition: `${crtFrameIdx * 25}% 0%`,
+              backgroundPosition: `${meta.frame * 25}% 0%`,
             }}
           />
           <div className="min-w-0">
@@ -103,7 +156,7 @@ export default function BossArenaSideHud({
               LE DOYEN 404
             </h2>
             <span className="font-vcr text-[10px] text-amber-300/90 block mt-0.5">
-              {phase === 3 ? "Phase 3/4 • Amphi Inondé" : "Phase 4/4 • Ultime"}
+              {meta.label}
             </span>
           </div>
         </div>
@@ -177,17 +230,15 @@ export default function BossArenaSideHud({
         </div>
       )}
 
-      {/* 4. COMMANDES */}
-      <div className="bg-[#151c2e] border border-[#475569] p-2 space-y-1 font-vcr text-[10px] text-slate-200">
-        <div className="text-amber-300 uppercase tracking-wider pb-0.5 border-b border-[#33415c]">
-          Commandes
-        </div>
-        <div className="flex justify-between"><span>🏃 Bouger</span><span className="text-amber-200">{moveSummary}</span></div>
-        <div className="flex justify-between"><span>🦘 Sauter (x2)</span><span className="text-amber-200">{jumpSummary}</span></div>
-        <div className="flex justify-between"><span>💨 Dash</span><span className="text-amber-200">{dashSummary}</span></div>
-        <div className="flex justify-between"><span>⚡ Tir / Parer</span><span className="text-amber-200">{shootSummary}</span></div>
-        <div className="flex justify-between"><span>★ Super ECTS</span><span className="text-amber-200">{specialSummary}</span></div>
-      </div>
+      {/* 4. COMMANDES CONTEXTUELLES */}
+      <PhaseControlsLegend
+        phase={phase}
+        moveSummary={moveSummary}
+        jumpSummary={jumpSummary}
+        dashSummary={dashSummary}
+        shootSummary={shootSummary}
+        specialSummary={specialSummary}
+      />
 
       {/* 5. ACTIONS RAPIDES */}
       <div className="space-y-1.5 pt-1 border-t border-[#b58c3c]/35">

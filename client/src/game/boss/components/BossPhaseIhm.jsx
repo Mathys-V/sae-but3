@@ -155,13 +155,13 @@ export default function BossPhaseIhm({
   const quote = getDuelQuote(validatedCount, hasAnswered, isCorrect, isTimeout);
 
   return (
-    <div className="pixel-rpg-panel p-5 space-y-4 max-w-5xl mx-auto animate-fade-in">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#b58c3c]/40 pb-3">
+    <div className="pixel-rpg-panel p-3.5 space-y-2.5 w-full animate-fade-in">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#b58c3c]/40 pb-2">
         <div>
-          <span className="font-vcr text-xs text-rose-300 uppercase tracking-wider">
+          <span className="font-vcr text-[11px] text-rose-300 uppercase tracking-wider">
             Épreuve B.U.T. 2 (R3.01 — Audit IHM sous Adware)
           </span>
-          <h2 className="font-alagard text-2xl sm:text-3xl text-amber-200">
+          <h2 className="font-alagard text-xl sm:text-2xl text-amber-200 leading-tight">
             Validations : {validatedCount} / {REQUIRED_VALIDATIONS} — {currentQ.title}
           </h2>
         </div>
@@ -192,13 +192,13 @@ export default function BossPhaseIhm({
         compact
       />
 
-      <div className="bg-[#161e31] border-2 border-[#d4a74a] px-4 py-2.5 text-xs sm:text-sm text-amber-100">
+      <div className="bg-[#161e31] border-2 border-[#d4a74a] px-3 py-1.5 text-xs text-amber-100">
         <span className="font-vcr text-amber-300 mr-2">🔍 CRITÈRE À VÉRIFIER :</span>
         <span>{currentQ.instruction}</span>
       </div>
 
       {isMultiplayer && teammates.length > 0 && (
-        <div className="bg-[#151c2e] border border-[#475569] px-3 py-1.5 flex flex-wrap items-center gap-2 text-xs font-vcr">
+        <div className="bg-[#151c2e] border border-[#475569] px-3 py-1 flex flex-wrap items-center gap-2 text-xs font-vcr">
           <span className="text-amber-300">Audit Co-op :</span>
           {teammates.map((m) => (
             <span key={m.id || m.pseudo} className="px-2 py-0.5 bg-[#222c46] text-slate-100 border border-[#64748b]">
@@ -209,7 +209,7 @@ export default function BossPhaseIhm({
       )}
 
       {/* Zone maquettes avec adwares malveillants superposés directement sur les interfaces */}
-      <div className="relative min-h-[340px]">
+      <div className="relative min-h-[290px]">
         {!hasAnswered && (
           <BossAdwareOverlays
             popups={adwareState.popups}

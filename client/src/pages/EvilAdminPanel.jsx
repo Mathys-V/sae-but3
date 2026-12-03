@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
+import { confirmDialog } from "../store/dialogStore";
 import {
   changeUserRole,
   fetchAdminGameStats,
@@ -678,7 +679,18 @@ function EvilAdminPanel() {
       ? `Êtes-vous sûr de vouloir bannir ${targetUser.pseudo} ? L'accès lui sera immédiatement bloqué.`
       : `Voulez-vous débannir ${targetUser.pseudo} ?`;
 
-    if (!window.confirm(confirmMsg)) return;
+    const ok = await confirmDialog({
+      title: newBannedState ? "Bannir ce compte ?" : "Débannir ce compte ?",
+      message: confirmMsg,
+      consequences: [
+        newBannedState
+          ? "Le joueur ne pourra plus se connecter tant qu'il reste banni."
+          : "Le joueur retrouvera immédiatement l'accès à son compte.",
+      ],
+      confirmLabel: newBannedState ? "Bannir" : "Débannir",
+      danger: newBannedState,
+    });
+    if (!ok) return;
 
     setActionLoadingId(targetUser.user_id);
     const res = await toggleUserBan(token, targetUser.user_id, newBannedState);
@@ -706,7 +718,18 @@ function EvilAdminPanel() {
         ? `Promouvoir ${targetUser.pseudo} au rang d'Administrateur ?`
         : `Rétrograder ${targetUser.pseudo} au rang de Joueur ?`;
 
-    if (!window.confirm(confirmMsg)) return;
+    const ok = await confirmDialog({
+      title: "Modifier le rôle",
+      message: confirmMsg,
+      consequences: [
+        newRole === "admin"
+          ? "Le compte aura accès au panneau d'administration et de modération."
+          : "Le compte n'aura plus accès aux outils de modération.",
+      ],
+      confirmLabel: "Valider",
+      danger: newRole === "player",
+    });
+    if (!ok) return;
 
     setActionLoadingId(targetUser.user_id);
     const res = await changeUserRole(token, targetUser.user_id, newRole);
