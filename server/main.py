@@ -2,6 +2,7 @@ import socketio
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect, text
+from socket_handlers import register_socket_handlers
 
 from database import SessionLocal, engine
 from models.games import Game
