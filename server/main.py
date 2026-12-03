@@ -1,6 +1,7 @@
 import socketio
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from socket_handlers import register_socket_handlers
 
 # NOUVEAU : Import de nos fichiers de routes
 from routers import admin, auth, gameplay, leaderboard
@@ -36,6 +37,7 @@ app.include_router(gameplay.router)
 # 3. Initialisation du serveur Socket.IO (Mode Asynchrone)
 # On autorise également le port 5173 pour les WebSockets
 sio = socketio.AsyncServer(async_mode='asgi', cors_allowed_origins="*") #permet a nginx de se connecter
+register_socket_handlers(sio)
 
 # 4. Fusion de FastAPI et Socket.IO dans une seule application ASGI
 # C'est cette variable 'socket_app' que le serveur Uvicorn va lancer
@@ -43,6 +45,7 @@ socket_app = socketio.ASGIApp(sio, other_asgi_app=app)
 
 # --- ÉVÉNEMENTS SOCKET.IO ---
 
+""" Plus besoin car définit dans socket_handlers.py
 @sio.event
 async def connect(sid, environ):
     print(f"[Socket.IO] Nouveau joueur connecté. ID de session : {sid}")
@@ -51,7 +54,8 @@ async def connect(sid, environ):
 
 @sio.event
 async def disconnect(sid):
-    print(f"[Socket.IO] Joueur déconnecté. ID de session : {sid}")
+    print(f"[Socket.IO] Joueur déconnecté. ID de session : {sid}") 
+"""
 
 # --- ROUTES FASTAPI (HTTP Classique) ---
 
