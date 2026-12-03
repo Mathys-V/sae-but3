@@ -167,7 +167,6 @@ function BossArenaCanvasStage({
       socket: opts.externalSocket || null,
       sessionId: opts.externalSessionId || opts.sessionConfig.sessionId || null,
       players: opts.sessionConfig.players || [],
-      mockTeammate: Boolean(opts.sessionConfig.mockTeammate),
       onHudUpdate: (data) => callbacksRef.current.onHudUpdate(data),
       onVictory: (data) => callbacksRef.current.onVictory(data),
       onDefeat: (data) => callbacksRef.current.onDefeat(data),
@@ -305,7 +304,6 @@ export default function FinalBossGame({
     isMultiplayer: externalIsMultiplayer,
     sessionId,
     players: playerList,
-    mockTeammate: false,
   }));
 
   const [bossMaxHp, setBossMaxHp] = useState(() =>
@@ -414,10 +412,9 @@ export default function FinalBossGame({
     const scaledMaxHp = getScaledBossMaxHp(players.length);
 
     setSessionConfig({
-      isMultiplayer: players.length > 1 || Boolean(cfg?.mockTeammate),
+      isMultiplayer: players.length > 1,
       sessionId: cfg?.sessionId || sessionId || null,
       players,
-      mockTeammate: Boolean(cfg?.mockTeammate),
     });
     setBossMaxHp(scaledMaxHp);
     setBossHp(scaledMaxHp);

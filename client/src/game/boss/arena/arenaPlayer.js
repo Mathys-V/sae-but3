@@ -43,8 +43,8 @@ function spawnBulletImpactDamage(k, target, damage, isSuper) {
 }
 
 function fireArenaProjectile(k, origin, dirVec, isSuper, onShootNetwork) {
-  const speed = isSuper ? 760 : 660;
-  const damage = isSuper ? 115 : 13;
+  const speed = isSuper ? 760 : 640;
+  const damage = isSuper ? 105 : 10;
   const color = isSuper ? [253, 224, 71] : [103, 232, 249];
   const angleDeg = (Math.atan2(dirVec.y, dirVec.x) * 180) / Math.PI;
 
@@ -291,7 +291,7 @@ export function setupArenaPlayer(k, state, callbacks) {
         pState.facingX = aimDir.x < 0 ? -1 : 1;
         player.flipX = pState.facingX < 0;
         fireArenaProjectile(k, player.pos.add(aimDir.scale(20)), aimDir, false, callbacks.onShootNetwork);
-        pState.shootCooldown = 0.25;
+        pState.shootCooldown = 0.42;
       }
     }
 

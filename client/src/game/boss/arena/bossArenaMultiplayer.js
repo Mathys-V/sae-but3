@@ -1,6 +1,6 @@
 import { getActionKaplayKeys, useKeybindingsStore } from "../../../store/keybindingsStore.js";
 import { ARENA_W, FLOOR_Y } from "./bossArenaConfig.js";
-import { sanitizeKaplayText, spawnFloatingText, spawnImpactRing } from "./arenaEffects.js";
+import { sanitizeKaplayText, spawnFloatingText } from "./arenaEffects.js";
 import { playBossSfx } from "../bossAudio.js";
 
 const ALLY_COLORS = [
@@ -98,76 +98,16 @@ function spawnBossArenaAlly(k, id, pseudo, startX, startY, paletteIndex = 0) {
   return ally;
 }
 
-function fireAllySupportBolt(k, origin, target, isPhase3) {
-  if (!target?.exists?.()) return;
-  const dir = target.pos.sub(origin);
-  if (dir.len() < 4) return;
-  const unitDir = dir.unit();
-  const angleDeg = (Math.atan2(unitDir.y, unitDir.x) * 180) / Math.PI;
-
-  const bolt = k.add([
-    k.sprite("proj-player-bolt"),
-    k.pos(origin.x, origin.y),
-    k.anchor("center"),
-    k.rotate(angleDeg),
-    k.scale(0.95),
-    k.area({ shape: new k.Rect(k.vec2(0, 0), 14, 9) }),
-    k.z(60),
-    "ally-support-bolt",
-  ]);
-
-  let alive = true;
-  const killBolt = () => {
-    alive = false;
-    if (bolt.exists()) k.destroy(bolt);
-  };
-
-  bolt.onUpdate(() => {
-    if (!alive) return;
-    bolt.pos.x += unitDir.x * 540 * k.dt();
-    bolt.pos.y += unitDir.y * 540 * k.dt();
-    if (bolt.pos.x < 0 || bolt.pos.x > ARENA_W || bolt.pos.y < 0 || bolt.pos.y > FLOOR_Y + 40) {
-      killBolt();
-    }
-  });
-
-  if (isPhase3) {
-    bolt.onCollide("phase3-beacon", (beacon) => {
-      if (!alive) return;
-      spawnImpactRing(k, bolt.pos, [125, 211, 252]);
-      beacon.hitBeacon?.(6);
-      killBolt();
-    });
-    return;
-  }
-
-  bolt.onCollide("doyen-boss", (boss) => {
-    if (!alive) return;
-    spawnImpactRing(k, bolt.pos, [125, 211, 252]);
-    boss.takeBossDamage?.(5, false);
-    killBolt();
-  });
-}
-
-function findAiSupportTarget(k, phase) {
-  const list = phase === 3 ? k.get("phase3-beacon") : k.get("doyen-boss");
-  return list.find((item) => item.exists()) || null;
-}
-
 /**
  * Contrôleur multijoueur Co-op pour les Phases 3 et 4 dans Kaplay :
- * - Branchement Socket.IO natif (player_moved, player_revive)
- * - Coéquipier IA de démonstration si activé (mockTeammate) avec entité dédiée à l'arène
- * - Réanimation Co-op avec [E] quand un allié est au sol
+ * - Branchement Socket.IO natif (player_moved, player_revive, player_move, player_action, sync_boss_state)
+ * - Réanimation Co-op avec [E] quand un coéquipier est au sol
  */
 export function setupBossMultiplayer(k, localPlayer, state, options = {}, onHudSync) {
   const socket = options.socket || null;
   const localId = options.myId || "local";
   const remoteMap = new Map();
   let lastBroadcast = 0;
-  let aiTimer = 0;
-  let aiShootTimer = 0.9;
-  let aiReviveProgress = 0;
 
   const ensureTeammateRecord = (id, pseudo) => {
     const existing = state.teammates.find((m) => m.id === id);
@@ -217,60 +157,6 @@ export function setupBossMultiplayer(k, localPlayer, state, options = {}, onHudS
     });
   }
 
-  const updateMockAllies = (dt) => {
-    if (!options.mockTeammate) return;
-    aiTimer += dt;
-    aiShootTimer -= dt;
-    const isPhase3 = state.phase === 3;
-    const shouldShoot = aiShootTimer <= 0;
-    if (shouldShoot) aiShootTimer = 1.25;
-
-    let index = 0;
-    for (const [id, entry] of remoteMap) {
-      if (!entry.entity?.exists?.()) continue;
-      const phaseOffset = index * 1.4;
-      index += 1;
-      const targetX = ARENA_W * 0.5 + Math.sin(aiTimer * 1.2 + phaseOffset) * 260;
-      const targetY = isPhase3 ? 330 + Math.cos(aiTimer * 1.5 + phaseOffset) * 120 : FLOOR_Y - 34;
-
-      entry.entity.syncState({
-        x: targetX,
-        y: targetY,
-        flipX: Math.cos(aiTimer * 1.2 + phaseOffset) < 0,
-        mode: isPhase3 ? "swim" : "walk",
-        hp: entry.hp,
-      });
-
-      if (shouldShoot) {
-        const target = findAiSupportTarget(k, state.phase);
-        if (target) {
-          fireAllySupportBolt(k, entry.entity.pos, target, isPhase3);
-        }
-      }
-
-      const rec = state.teammates.find((m) => m.id === id);
-      if (rec) {
-        rec.hp = entry.hp;
-        rec.downed = entry.downed;
-      }
-    }
-
-    if (state.playerDowned && remoteMap.size > 0) {
-      aiReviveProgress += dt;
-      if (aiReviveProgress >= 3.2) {
-        aiReviveProgress = 0;
-        state.playerDowned = false;
-        state.playerHp = 45;
-        localPlayer.setDownedState(false);
-        playBossSfx("correct", 0.75);
-        spawnFloatingText(k, localPlayer.pos.add(0, -32), "COÉQUIPIER : RÉANIMATION !", [110, 231, 183], 17);
-        onHudSync?.();
-      }
-    } else {
-      aiReviveProgress = 0;
-    }
-  };
-
   const checkLocalReviveTeammate = () => {
     const bindings = useKeybindingsStore.getState().bindings;
     const specialKeys = getActionKaplayKeys(bindings, "boss", "special");
@@ -291,8 +177,6 @@ export function setupBossMultiplayer(k, localPlayer, state, options = {}, onHudS
 
   const unreg = k.onUpdate(() => {
     if (state.paused) return;
-    const dt = k.dt();
-    updateMockAllies(dt);
     checkLocalReviveTeammate();
 
     if (k.time() - lastBroadcast >= 0.05) {

@@ -3,8 +3,8 @@ import Leaderboard from "../../../components/Leaderboard.jsx";
 import { useAuthStore } from "../../../store/authStore.js";
 import BossSpriteAvatar from "./BossSpriteAvatar.jsx";
 
-function buildInitialPlayers(user, avatar, withBot) {
-  const list = [
+function buildInitialPlayers(user, avatar) {
+  return [
     {
       id: "local",
       pseudo: user || "Vous",
@@ -13,45 +13,22 @@ function buildInitialPlayers(user, avatar, withBot) {
       isMe: true,
     },
   ];
-  if (withBot) {
-    list.push({
-      id: "bot_ally_1",
-      pseudo: "Coéquipier IA",
-      avatar: "Icon7",
-      isHost: false,
-      isMe: false,
-    });
-  }
-  return list;
 }
 
-function SoloSetupPanel({ enableMockAlly, onToggleMock, user, avatar, onStartSolo }) {
+function SoloSetupPanel({ user, avatar, onStartSolo }) {
   return (
-    <div className="text-center space-y-3">
-      <label className="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer bg-[#1b2236] px-3 py-1.5 border border-[#475569]">
-        <input
-          type="checkbox"
-          checked={enableMockAlly}
-          onChange={(e) => onToggleMock(e.target.checked)}
-          className="accent-amber-500"
-        />
-        <span>🤖 Activer un coéquipier IA de démonstration (test Co-op en local)</span>
-      </label>
-
-      <div>
-        <button
-          type="button"
-          onClick={() =>
-            onStartSolo({
-              mockTeammate: enableMockAlly,
-              players: buildInitialPlayers(user, avatar, enableMockAlly),
-            })
-          }
-          className="pixel-btn-rpg-gold w-full sm:w-auto px-8 py-3 text-base"
-        >
-          ⚔️ ENTRER DANS L&apos;AMPHITHÉÂTRE
-        </button>
-      </div>
+    <div className="text-center pt-1">
+      <button
+        type="button"
+        onClick={() =>
+          onStartSolo({
+            players: buildInitialPlayers(user, avatar),
+          })
+        }
+        className="pixel-btn-rpg-gold w-full sm:w-auto px-8 py-3 text-base"
+      >
+        ⚔️ ENTRER DANS L&apos;AMPHITHÉÂTRE
+      </button>
     </div>
   );
 }
@@ -118,7 +95,6 @@ export default function BossBriefingAndLobby({
 }) {
   const { user, avatar } = useAuthStore();
   const [modeTab, setModeTab] = useState("solo");
-  const [enableMockAlly, setEnableMockAlly] = useState(false);
 
   // Salon Co-op prêt pour le branchement Socket.IO du Pôle Réseau
   const [roomCode, setRoomCode] = useState("");
@@ -192,8 +168,6 @@ export default function BossBriefingAndLobby({
 
           {modeTab === "solo" && (
             <SoloSetupPanel
-              enableMockAlly={enableMockAlly}
-              onToggleMock={setEnableMockAlly}
               user={user}
               avatar={avatar}
               onStartSolo={onStartSolo}

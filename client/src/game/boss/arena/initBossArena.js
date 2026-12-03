@@ -192,7 +192,6 @@ export function initBossArena(canvasElement, options = {}) {
         socket: options.socket || null,
         myId: options.myId || "local",
         initialPlayers: options.players || [],
-        mockTeammate: Boolean(options.mockTeammate),
       },
       syncHud,
     );
