@@ -14,7 +14,6 @@ from models.user import User
 from schemas.sessions import CreateSessionRequest, JoinSessionRequest
 from security import get_current_user
 
-
 router = APIRouter(prefix="/api/sessions", tags=["Multiplayer Sessions"])
 
 

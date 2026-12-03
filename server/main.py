@@ -1,16 +1,15 @@
 import socketio
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from socket_handlers import register_socket_handlers
 from sqlalchemy import inspect, text
-from routers import admin, auth, gameplay, leaderboard, sessions
 
 from database import SessionLocal, engine
 from models.games import Game
 from models.progression import Module, UserGameProgress
+from routers import admin, auth, gameplay, leaderboard, sessions
+from socket_handlers import register_socket_handlers
 
 # NOUVEAU : Import de nos fichiers de routes
-from routers import admin, auth, gameplay, leaderboard
 
 _CORE_PLAYABLE_GAMES = [
     {
