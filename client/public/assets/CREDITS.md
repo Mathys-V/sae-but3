@@ -39,3 +39,11 @@ Tous les fichiers audio et visuels listés ci-dessous proviennent de créateurs 
 
 - **Sprites & Arène (`boss/doyen_404_sheet.png`, `boss/doyen_hand.png`, `boss/stamp_ajourne.png`, `boss/ects_coin.png`, `boss/bg_amphi_boss.png`, `boss/proj_player_bolt.png`, `boss/proj_super_ects.png`, `boss/orb_sonar.png`, `boss/orb_glitch_404.png`, `boss/orb_parry_gold.png`, `boss/wave_shock.png`, `boss/platform_desk.png`, `boss/coffee_mug.png`, `ui/games/icon_boss_final.png`)** : Pixel art 16-bit original créé pour le projet SAE-BUT3.
 - **Musiques & Effets Sonores** : réutilisation des pistes et effets CC0 de **Juhani Junkala** (`ihm/sounds/` & `plongee/sounds/`) et **Kenney** cités ci-dessus.
+
+## 🏰 Ambiance du Portail & Sons d'Interface (`ui/sounds/`)
+
+| Fichier | Œuvre d'origine | Auteur | Licence | Source |
+| :--- | :--- | :--- | :--- | :--- |
+| `bgm_hub_rpg.mp3` | *Town Theme RPG* (`TownTheme.mp3`) | **cynicmusic** (The Cynic Project) | CC0 1.0 | https://opengameart.org/content/town-theme-rpg |
+| `sfx_ui_click.wav`, `sfx_ui_tab.wav` | *51 UI Sound Effects (`click3.wav` & dérivés)* | **Kenney** (Kenney Vleugels) | CC0 1.0 | https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks |
+| `sfx_ui_hover.wav` | *512 Sound Effects 8-bit (`Blip1.wav` atténué)* | **Juhani Junkala** (SubspaceAudio) | CC0 1.0 | https://opengameart.org/content/512-sound-effects-8-bit-style |

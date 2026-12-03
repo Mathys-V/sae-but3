@@ -9,8 +9,10 @@ import {
   clearLegacyGlobalGameKeys,
   syncAllProgressFromServer,
 } from "../utils/accountStorage";
+import { useAudioSettingsStore } from "../store/audioSettingsStore";
 import { loadDiplomaData } from "../game/boss/bossPersistence";
 import { scrollAppToTop } from "../utils/scrollToTop";
+import { useSiteAudio } from "../utils/siteAudio";
 import rouletteBackground from "../assets/backgrounds/roulettebg.png";
 import flamingoBackground from "../assets/backgrounds/flamingobg.png";
 import tableBackground from "../assets/backgrounds/tablebg.png";
@@ -81,11 +83,20 @@ function getCastleBackgroundStyle(pathname) {
   };
 }
 
+function getLayoutContentClass(isDiving, isCasino, isBossRoute) {
+  if (isDiving) return "p-0 overflow-hidden flex flex-col min-h-0";
+  if (isCasino) return "casino-page-stage";
+  if (isBossRoute) return "max-w-7xl mx-auto px-3 sm:px-5 py-1";
+  return "max-w-7xl mx-auto p-6";
+}
+
 function EvilLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const isDiving = location.pathname.includes("/plongee");
   const isBossRoute = location.pathname === "/evil/jeux/boss-final";
+  const { muted, toggleMute } = useAudioSettingsStore();
+  useSiteAudio(location.pathname);
   const { user, userId, token, role, isGuest, guestSessionId, avatar, logout } = useAuthStore();
   const { coins, reloadForCurrentAccount } = useEconomyStore();
   const syncKeybindingsFromServer = useKeybindingsStore((s) => s.syncFromServer);
@@ -241,6 +252,17 @@ function EvilLayout() {
             graduated={Boolean(diplomaData)}
           />
 
+          {/* Bouton Son Global du Portail */}
+          <button
+            type="button"
+            onClick={toggleMute}
+            className={`pixel-btn-rpg ${muted ? "opacity-60" : ""}`}
+            title={muted ? "Réactiver le son du site" : "Couper le son du site"}
+            aria-label={muted ? "Réactiver le son du site" : "Couper le son du site"}
+          >
+            <span>{muted ? "🔇" : "🔊"}</span>
+          </button>
+
           {/* Bouton Paramètres / Options */}
           <Link
             to="/evil/parametres"
@@ -278,7 +300,7 @@ function EvilLayout() {
 
       {/* Contenu dynamique des pages */}
       <div
-        className={`flex-1 w-full ${isDiving ? "p-0 overflow-hidden flex flex-col min-h-0" : isCasino ? "casino-page-stage" : isBossRoute ? "max-w-7xl mx-auto px-3 sm:px-5 py-2" : "max-w-7xl mx-auto p-6"}`}
+        className={`flex-1 w-full ${getLayoutContentClass(isDiving, isCasino, isBossRoute)}`}
         style={isCasino ? {
           backgroundImage: casinoIntroBackground
             ? `linear-gradient(rgb(0 0 0 / 42%), rgb(0 0 0 / 42%)), url("${pageBackground}")`

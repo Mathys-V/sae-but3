@@ -4,7 +4,7 @@ import DivingKeybindingsModal from "../components/DivingKeybindingsModal.jsx";
 import { fetchMyRecordsSummary, recordGameSession } from "../services/api.js";
 import { useAuthStore } from "../store/authStore.js";
 import { useEconomyStore } from "../game/casino/economyStore.js";
-import { formatKeyLabel, matchesDomKey, useKeybindingsStore } from "../store/keybindingsStore.js";
+import { matchesDomKey, useKeybindingsStore } from "../store/keybindingsStore.js";
 import { loadPersonalRecords, markGamePlayed } from "../utils/personalRecords.js";
 import { scrollAppToTop } from "../utils/scrollToTop.js";
 import {
@@ -16,6 +16,7 @@ import {
 import { getScaledBossMaxHp } from "../game/boss/arena/bossArenaConfig.js";
 import { initBossArena } from "../game/boss/arena/initBossArena.js";
 import { playBossSfx, useBossMusic } from "../game/boss/bossAudio.js";
+import BossArenaSideHud from "../game/boss/components/BossArenaSideHud.jsx";
 import BossBriefingAndLobby from "../game/boss/components/BossBriefingAndLobby.jsx";
 import BossDefeatModal from "../game/boss/components/BossDefeatModal.jsx";
 import BossDiplomaModal from "../game/boss/components/BossDiplomaModal.jsx";
@@ -122,8 +123,6 @@ function BossArenaCanvasStage({
   onDefeat,
 }) {
   const stageHostRef = useRef(null);
-  const bossBindings = useKeybindingsStore((s) => s.bindings.boss);
-  const generalBindings = useKeybindingsStore((s) => s.bindings.general);
 
   const bootOptionsRef = useRef({
     launchConfig,
@@ -152,7 +151,7 @@ function BossArenaCanvasStage({
     host.innerHTML = "";
     const canvas = document.createElement("canvas");
     canvas.tabIndex = 0;
-    canvas.className = "w-full h-full block focus:outline-none";
+    canvas.className = "boss-arena-canvas";
     const preventContext = (e) => e.preventDefault();
     canvas.addEventListener("contextmenu", preventContext);
     host.appendChild(canvas);
@@ -187,24 +186,9 @@ function BossArenaCanvasStage({
     window.dispatchEvent(new CustomEvent("boss-arena-set-paused", { detail: Boolean(paused) }));
   }, [paused]);
 
-  const moveSummary = `${formatKeyLabel(generalBindings?.moveLeft?.primary)}/${formatKeyLabel(generalBindings?.moveRight?.primary)}`;
-  const jumpSummary = formatKeyLabel(bossBindings?.jump?.primary);
-  const dashSummary = formatKeyLabel(bossBindings?.dash?.primary);
-  const shootSummary = formatKeyLabel(bossBindings?.shoot?.primary);
-  const specialSummary = formatKeyLabel(bossBindings?.special?.primary);
-
   return (
-    <div className="w-full space-y-1.5">
-      <div className="border-2 border-[#d4a74a] bg-[#0e1320] shadow-[0_6px_0_#090d16]">
-        <div ref={stageHostRef} className="w-full aspect-[4/3]" />
-      </div>
-      <div className="bg-[#1b2236]/95 border border-[#9e7b36]/80 px-2.5 py-1 flex flex-wrap justify-between gap-2 text-[10px] sm:text-[11px] font-vcr text-slate-200">
-        <span>🏃 Bouger : {moveSummary}</span>
-        <span>🦘 Sauter (x2) : {jumpSummary}</span>
-        <span>💨 Dash (invuln.) : {dashSummary}</span>
-        <span>⚡ Tirer / Parer : {shootSummary}</span>
-        <span>★ Super-Tir (3 ECTS) : {specialSummary}</span>
-      </div>
+    <div className="boss-arena-shell">
+      <div ref={stageHostRef} className="w-full h-full" />
     </div>
   );
 }
@@ -394,9 +378,16 @@ export default function FinalBossGame({
   const isInActiveCombat = typeof stage === "number";
   const effectivePaused = (isPaused && !sessionConfig.isMultiplayer) || isKeysOpen;
 
-  // Musique adaptative Phases 1-2 vs Phases 3-4
+  // Musique adaptative Phases 1-2 vs Phases 3-4 (+ pause automatique de l'ambiance portail)
   const musicTrack = stage === 3 || stage === 4 ? "phases34" : "phases12";
   useBossMusic(musicTrack, isInActiveCombat);
+
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("evil-boss-combat-state", { detail: isInActiveCombat }));
+    return () => {
+      window.dispatchEvent(new CustomEvent("evil-boss-combat-state", { detail: false }));
+    };
+  }, [isInActiveCombat]);
 
   // Chrono global d'examen (figé si en pause solo ou modale Touches ouverte)
   useEffect(() => {
@@ -571,19 +562,51 @@ export default function FinalBossGame({
         </div>
       )}
 
-      {isInActiveCombat && (
-        <div
-          className={
-            isArenaStage
-              ? "mx-auto flex flex-col justify-center gap-1.5 min-h-[calc(100dvh-4.6rem)]"
-              : "space-y-4"
-          }
-          style={
-            isArenaStage
-              ? { width: "min(100%, 880px, calc((100dvh - 10.8rem) * 4 / 3))" }
-              : undefined
-          }
-        >
+      {isInActiveCombat && isArenaStage && (
+        <div className="min-h-[calc(100dvh-4.6rem)] flex items-center justify-center">
+          <div className="boss-arena-stage-row">
+            <BossArenaCanvasStage
+              arenaKey={arenaRunKey}
+              launchConfig={arenaLaunchConfig}
+              sessionConfig={sessionConfig}
+              externalSocket={socket}
+              externalSessionId={sessionId}
+              paused={effectivePaused}
+              onHudUpdate={(data) => {
+                setStage(data.phase);
+                setBossHp(data.bossHp);
+                setPlayerHp(data.playerHp);
+                setO2(data.o2);
+                setEcts(data.ects);
+                setScore(data.score);
+                setTeammates(data.teammates);
+              }}
+              onVictory={handleArenaVictory}
+              onDefeat={handleArenaDefeat}
+            />
+            <BossArenaSideHud
+              phase={stage}
+              bossHp={bossHp}
+              bossMaxHp={bossMaxHp}
+              playerHp={playerHp}
+              o2={o2}
+              ectsCount={ects}
+              score={score}
+              elapsedSeconds={elapsedSeconds}
+              isMultiplayer={sessionConfig.isMultiplayer}
+              teammates={teammates}
+              isPaused={isPaused}
+              usedCheckpoint={usedCheckpoint}
+              onQuit={handleQuit}
+              onTogglePause={() => setIsPaused((p) => !p)}
+              onOpenKeys={() => setIsKeysOpen(true)}
+            />
+          </div>
+        </div>
+      )}
+
+      {isInActiveCombat && !isArenaStage && (
+        <div className="space-y-4">
           <BossUnifiedHeader
             phase={stage}
             bossHp={bossHp}
@@ -597,7 +620,6 @@ export default function FinalBossGame({
             teammates={teammates}
             isPaused={isPaused}
             usedCheckpoint={usedCheckpoint}
-            compact={isArenaStage}
             onQuit={handleQuit}
             onTogglePause={() => setIsPaused((p) => !p)}
             onOpenKeys={() => setIsKeysOpen(true)}

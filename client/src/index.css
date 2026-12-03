@@ -647,6 +647,62 @@
   animation: adware-drift 2.6s ease-in-out infinite alternate;
 }
 
+/* ============================================================
+   BOSS ARENA 2D (PHASES 3 & 4) — CENTRAGE STRICT 4:3 + HUD LATÉRAL
+   ============================================================ */
+.boss-arena-stage-row {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: center;
+  gap: 12px;
+  margin: 0 auto;
+  max-width: 98vw;
+}
+
+.boss-arena-shell {
+  width: min(calc((100dvh - 5.2rem) * 4 / 3), calc(96vw - 244px), 860px);
+  aspect-ratio: 4 / 3;
+  flex-shrink: 0;
+  position: relative;
+  overflow: hidden;
+  background: #0e1320;
+  border: 2px solid #d4a74a;
+  box-shadow: 0 6px 0 #090d16;
+}
+
+.boss-arena-canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  image-rendering: pixelated;
+  outline: none;
+}
+
+.boss-arena-side-hud {
+  width: 228px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .boss-arena-stage-row {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .boss-arena-shell {
+    width: min(96vw, 680px);
+  }
+
+  .boss-arena-side-hud {
+    width: min(96vw, 680px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
