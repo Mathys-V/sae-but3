@@ -204,3 +204,50 @@ Index : `idx_notifications_user` sur `(user_id, created_at DESC)` — boîte de 
 | `message` | TEXT | NOT NULL | Contenu affiché |
 | `created_at` | TIMESTAMPTZ | NOT NULL, DEFAULT NOW() | Date d'envoi |
 | `updated_at` | TIMESTAMPTZ | — | Dernière modification |
+
+## Table `users_coins`
+
+| Champ | Type | Contraintes | Description |
+|---|---|---|---|
+| `user_coins_id` | SERIAL | PK | Identifiant |
+| `user_id` | INTEGER | NOT NULL, FK → `users(user_id)`, UNIQUE | Joueur concerné (un seul solde par joueur) |
+| `coins` | INTEGER | NOT NULL, CHECK (`coins` >= 0) | Solde courant de coins (jamais négatif) |
+| `created_at` | TIMESTAMPTZ | NOT NULL | Date de création du solde (à l'inscription) |
+| `updated_at` | TIMESTAMPTZ | NOT NULL | Dernier mouvement de coins |
+
+## Table `coin_transactions`
+
+| Champ | Type | Contraintes | Description |
+|---|---|---|---|
+| `transaction_id` | SERIAL | PK | Identifiant |
+| `user_id` | INTEGER | NOT NULL, FK → `users(user_id)` | Joueur concerné |
+| `amount` | INTEGER | NOT NULL, CHECK (`amount` <> 0) | Montant signé : positif = gain, négatif = dépense |
+| `source` | VARCHAR(30) | NOT NULL | Origine : `game_reward` (fin de partie), `shop_purchase` (achat), `admin_grant` (attribution manuelle par un professeur) |
+| `reference_id` | INTEGER | — | Référence contextuelle selon la source : `game_id` d'une partie gagnée, `item_id` d'un achat, NULL pour `admin_grant` (pas de FK car polymorphe) |
+| `description` | VARCHAR(200) | — | Libellé lisible (ex. « Achat : Renard doré ») |
+| `created_at` | TIMESTAMPTZ | NOT NULL | Date de la transaction (immuable, pas de `updated_at`) |
+
+## Table `shop_items`
+
+| Champ | Type | Contraintes | Description |
+|---|---|---|---|
+| `item_id` | SERIAL | PK | Identifiant |
+| `name` | VARCHAR(60) | NOT NULL, UNIQUE | Nom affiché en boutique |
+| `type` | VARCHAR(30) | NOT NULL, CHECK | Catégorie : `avatar`, `object` |
+| `price` | INTEGER | NOT NULL, CHECK (`price` > 0) | Prix en coins |
+| `image_url` | VARCHAR(255) | — | Image affichée dans la boutique (chemin statique front, ex. `/assets/shop/fox_gold.png`) |
+| `description` | VARCHAR(200) | — | Texte descriptif optionnel |
+| `active_flag` | BOOLEAN | NOT NULL | TRUE = en vente ; FALSE = retiré du catalogue (historique préservé) |
+| `created_at` | TIMESTAMPTZ | NOT NULL | Date d'ajout au catalogue |
+| `updated_at` | TIMESTAMPTZ | NOT NULL | Dernière modification |
+| `created_by` | INTEGER | FK → `users(user_id)` | Compte « prof » ayant créé l'objet (NULL autorisé) |
+| `last_modified_by` | INTEGER | FK → `users(user_id)` | Compte ayant modifié l'objet en dernier (NULL autorisé) |
+
+## Table `users_items`
+
+| Champ | Type | Contraintes | Description |
+|---|---|---|---|
+| `user_item_id` | SERIAL | PK | Identifiant |
+| `user_id` | INTEGER | NOT NULL, FK → `users(user_id)` | Joueur propriétaire |
+| `item_id` | INTEGER | NOT NULL, FK → `shop_items(item_id)` | Objet possédé |
+| `acquired_at` | TIMESTAMPTZ | NOT NULL | Date d'acquisition |

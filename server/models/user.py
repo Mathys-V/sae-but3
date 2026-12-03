@@ -1,4 +1,14 @@
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.orm import relationship
 
 from database import Base
@@ -8,8 +18,8 @@ class User(Base):
     __tablename__ = "users"
 
     user_id = Column(Integer, primary_key=True, autoincrement=True)
-    pseudo = Column(String(50), nullable=False, unique=True)
-    email = Column(String(255), nullable=False, unique=True)
+    pseudo = Column(String(50), nullable=False, index=True, unique=True)
+    email = Column(String(255), nullable=False, index=True, unique=True)
     password_hash = Column(String(255), nullable=False)
     role = Column(String(20), nullable=False, default="player", server_default="player")
     banned_flag = Column(Boolean, nullable=False, default=False, server_default="false")
@@ -29,6 +39,13 @@ class User(Base):
         back_populates="user",
         uselist=False,
         cascade="all, delete-orphan"
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('player', 'admin')",
+            name="users_role_check"
+        ),
     )
 
 
@@ -53,6 +70,13 @@ class UserSetting(Base):
     )
 
     user = relationship("User", back_populates="settings")
+
+    __table_args__ = (
+        CheckConstraint(
+            "control_scheme IN ('arrows', 'letters', 'zqsd')",
+            name="user_settings_control_scheme_check"
+        ),
+    )
 
 
 class UserProfile(Base):

@@ -25,6 +25,7 @@ class SessionGame(Base):
     status = Column(String(20), nullable=False, default="waiting", server_default="waiting")
     current_game_id = Column(Integer, ForeignKey("games.game_id", ondelete="SET NULL"), nullable=True)
     invite_code = Column(String(25), nullable=False, unique=True)
+    settings = Column(JSONB, nullable=True)
     max_players = Column(SmallInteger, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     ended_at = Column(DateTime(timezone=True), nullable=True)

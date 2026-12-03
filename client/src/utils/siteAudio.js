@@ -56,7 +56,11 @@ export function shouldPlayHubMusic(pathname, bossCombatActive) {
   if (pathname.startsWith("/evil/jeux/boss-final") && bossCombatActive) {
     return false;
   }
-  return pathname.startsWith("/evil");
+  return (
+    pathname.startsWith("/evil") ||
+    pathname.startsWith("/multijoueur") ||
+    pathname.startsWith("/salon")
+  );
 }
 
 function playUiSound(kind, scale) {
