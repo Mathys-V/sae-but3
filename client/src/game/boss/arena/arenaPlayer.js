@@ -355,6 +355,40 @@ export function setupArenaPlayer(k, state, callbacks) {
     }
   };
 
+  const updateTimersAndBlink = (dt) => {
+    pState.dashTimer = Math.max(0, pState.dashTimer - dt);
+    pState.dashCooldown = Math.max(0, pState.dashCooldown - dt);
+    pState.invulnTimer = Math.max(0, pState.invulnTimer - dt);
+    pState.shootCooldown = Math.max(0, pState.shootCooldown - dt);
+    if (pState.invulnTimer > 0) {
+      player.opacity = Math.floor(k.time() * 16) % 2 === 0 ? 0.45 : 1;
+    } else {
+      player.opacity = 1;
+    }
+  };
+
+  const readMovementAxes = () => {
+    let dx = 0;
+    let dy = 0;
+    if (isHeld(k, keys.moveLeft)) dx -= 1;
+    if (isHeld(k, keys.moveRight)) dx += 1;
+    if (isHeld(k, keys.moveUp)) dy -= 1;
+    if (isHeld(k, keys.moveDown)) dy += 1;
+    return { dx, dy };
+  };
+
+  const applyMotionAndBounds = (dt, dx, dy) => {
+    if (pState.mode === "swim") {
+      updateSwimMotion(dt, dx, dy);
+      player.pos.y = k.clamp(player.pos.y, CEILING_Y + 20, FLOOR_Y - 18);
+    } else {
+      updatePlatformMotion(dt, dx);
+      if (player.pos.y < CEILING_Y + 20) player.pos.y = CEILING_Y + 20;
+      if (player.pos.y > FLOOR_Y + 12) player.pos.y = FLOOR_Y - 16;
+    }
+    player.pos.x = k.clamp(player.pos.x, LEFT_WALL + 14, RIGHT_WALL - 14);
+  };
+
   player.onUpdate(() => {
     if (state.paused || pState.downed) {
       if (player.vel && state.paused) {
@@ -365,42 +399,16 @@ export function setupArenaPlayer(k, state, callbacks) {
     }
 
     const dt = k.dt();
-    pState.dashTimer = Math.max(0, pState.dashTimer - dt);
-    pState.dashCooldown = Math.max(0, pState.dashCooldown - dt);
-    pState.invulnTimer = Math.max(0, pState.invulnTimer - dt);
-    pState.shootCooldown = Math.max(0, pState.shootCooldown - dt);
+    updateTimersAndBlink(dt);
 
-    if (pState.invulnTimer > 0) {
-      player.opacity = Math.floor(k.time() * 16) % 2 === 0 ? 0.45 : 1;
-    } else {
-      player.opacity = 1;
-    }
-
-    let dx = 0;
-    let dy = 0;
-    if (isHeld(k, keys.moveLeft)) dx -= 1;
-    if (isHeld(k, keys.moveRight)) dx += 1;
-    if (isHeld(k, keys.moveUp)) dy -= 1;
-    if (isHeld(k, keys.moveDown)) dy += 1;
-
+    const { dx, dy } = readMovementAxes();
     if (dx !== 0) {
       pState.facingX = dx < 0 ? -1 : 1;
       player.flipX = pState.facingX < 0;
     }
 
     tryStartDash(dx, dy);
-
-    if (pState.mode === "swim") {
-      updateSwimMotion(dt, dx, dy);
-      player.pos.y = k.clamp(player.pos.y, CEILING_Y + 20, FLOOR_Y - 18);
-    } else {
-      updatePlatformMotion(dt, dx);
-      if (player.pos.y < CEILING_Y + 20) player.pos.y = CEILING_Y + 20;
-      if (player.pos.y > FLOOR_Y + 12) player.pos.y = FLOOR_Y - 16;
-    }
-
-    player.pos.x = k.clamp(player.pos.x, LEFT_WALL + 14, RIGHT_WALL - 14);
-
+    applyMotionAndBounds(dt, dx, dy);
     handleCombatInputs();
   });
 

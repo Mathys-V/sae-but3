@@ -100,7 +100,7 @@ export function setBossDevUnlock(enabled) {
 
 export function loadDiplomaData() {
   const data = readAccountJson(DIPLOMA_KEY, null);
-  return data && data.graduated ? data : null;
+  return data?.graduated ? data : null;
 }
 
 /**

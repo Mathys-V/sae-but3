@@ -103,7 +103,7 @@ function spawnBossArenaAlly(k, id, pseudo, startX, startY, paletteIndex = 0) {
  * - Branchement Socket.IO natif (player_moved, player_revive, player_move, player_action, sync_boss_state)
  * - Réanimation Co-op avec [E] quand un coéquipier est au sol
  */
-export function setupBossMultiplayer(k, localPlayer, state, options = {}, onHudSync) {
+export function setupBossMultiplayer(k, localPlayer, state, onHudSync, options = {}) {
   const socket = options.socket || null;
   const localId = options.myId || "local";
   const remoteMap = new Map();

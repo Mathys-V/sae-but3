@@ -188,12 +188,12 @@ export function initBossArena(canvasElement, options = {}) {
       k,
       player,
       state,
+      syncHud,
       {
         socket: options.socket || null,
         myId: options.myId || "local",
         initialPlayers: options.players || [],
       },
-      syncHud,
     );
 
     const beginPhase4 = () => {

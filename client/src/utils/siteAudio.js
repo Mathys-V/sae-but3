@@ -86,8 +86,7 @@ function playUiSound(kind, scale) {
   try {
     const audio = getSfxAudio(kind);
     audio.volume = vol;
-    const p = audio.play();
-    if (p && typeof p.catch === "function") p.catch(() => {});
+    Promise.resolve(audio.play()).catch(() => {});
   } catch {
     /* ignore playback restriction */
   }
@@ -112,8 +111,7 @@ function syncAudioElementWithSettings(audio, baseScale) {
     return;
   }
   if (audio.paused) {
-    const p = audio.play();
-    if (p && typeof p.catch === "function") p.catch(() => {});
+    Promise.resolve(audio.play()).catch(() => {});
   }
 }
 
@@ -173,12 +171,11 @@ export function useSiteAudio(pathname) {
 
     const tryPlay = () => {
       if (!hubWanted) return;
-      const p = audio.play();
-      if (p && typeof p.then === "function") {
-        p.then(() => {
+      Promise.resolve(audio.play())
+        .then(() => {
           if (!hubWanted) audio.pause();
-        }).catch(() => {});
-      }
+        })
+        .catch(() => {});
     };
     tryPlay();
 

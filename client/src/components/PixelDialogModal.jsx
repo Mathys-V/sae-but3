@@ -23,11 +23,11 @@ export default function PixelDialogModal() {
   const confirmBtnClass = dialog.danger ? "pixel-btn-rpg-crimson" : "pixel-btn-rpg-gold";
 
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4"
-      role="dialog"
+    <dialog
+      open
       aria-modal="true"
       aria-labelledby="pixel-dialog-title"
+      className="fixed inset-0 z-[100] m-0 h-full w-full max-h-none max-w-none flex items-center justify-center bg-black/75 p-4 border-0 text-inherit"
     >
       <div className="pixel-rpg-panel p-6 max-w-md w-full space-y-4 animate-fade-in">
         <div className="border-b border-[#b58c3c]/45 pb-2.5">
@@ -45,8 +45,8 @@ export default function PixelDialogModal() {
             <p className="font-vcr text-[11px] text-amber-300 uppercase tracking-wider">
               Conséquences
             </p>
-            {dialog.consequences.map((line, idx) => (
-              <p key={idx} className="leading-snug">
+            {dialog.consequences.map((line) => (
+              <p key={line} className="leading-snug">
                 • {line}
               </p>
             ))}
@@ -73,6 +73,6 @@ export default function PixelDialogModal() {
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

@@ -308,7 +308,8 @@ def run_tests():
     db.refresh(boss_game)
 
     resolved_boss = find_game_by_identifier(db, "boss-final")
-    assert resolved_boss is not None and resolved_boss.game_id == boss_game.game_id
+    assert resolved_boss is not None
+    assert resolved_boss.game_id == boss_game.game_id
     assert find_game_by_identifier(db, "doyen-404").game_id == boss_game.game_id
 
     record_game_session(
