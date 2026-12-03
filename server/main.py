@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from socket_handlers import register_socket_handlers
 from sqlalchemy import inspect, text
-from socket_handlers import register_socket_handlers
+from routers import admin, auth, gameplay, leaderboard, sessions
 
 from database import SessionLocal, engine
 from models.games import Game
@@ -191,6 +191,7 @@ app.include_router(auth.router)
 app.include_router(leaderboard.router)
 app.include_router(admin.router)
 app.include_router(gameplay.router)
+app.include_router(sessions.router)
 
 # 3. Initialisation du serveur Socket.IO (Mode Asynchrone)
 # On autorise également le port 5173 pour les WebSockets
