@@ -40,6 +40,20 @@ class UserLogin(BaseModel):
     password: str = Field(..., description="Mot de passe")
 
 
+class PseudoUpdate(BaseModel):
+    pseudo: str = Field(..., min_length=3, max_length=50)
+
+    @field_validator("pseudo")
+    @classmethod
+    def validate_pseudo(cls, value: str) -> str:
+        clean = value.strip()
+        if not 3 <= len(clean) <= 50 or not PSEUDO_REGEX.fullmatch(clean):
+            raise ValueError(
+                "Le pseudo ne peut contenir que des lettres, chiffres, points, tirets et underscores."
+            )
+        return clean
+
+
 class UserResponse(BaseModel):
     user_id: int
     pseudo: str
@@ -87,3 +101,34 @@ class UserSettingsResponse(BaseModel):
     control_scheme: str = "arrows"
     colorblind_flag: bool = False
     keybindings: dict[str, Any] | None = None
+
+
+class UserProfileUpdate(BaseModel):
+    totem_animal: str | None = Field(default=None, max_length=50)
+    totem_object: str | None = Field(default=None, max_length=50)
+    totem_city: str | None = Field(default=None, max_length=50)
+    totem_dish: str | None = Field(default=None, max_length=50)
+    totem_monument: str | None = Field(default=None, max_length=50)
+
+    @field_validator(
+        "totem_animal",
+        "totem_object",
+        "totem_city",
+        "totem_dish",
+        "totem_monument",
+    )
+    @classmethod
+    def clean_totem_answer(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None
+
+
+class UserProfileResponse(BaseModel):
+    model_config = {"from_attributes": True}
+
+    totem_animal: str | None = None
+    totem_object: str | None = None
+    totem_city: str | None = None
+    totem_dish: str | None = None
+    totem_monument: str | None = None

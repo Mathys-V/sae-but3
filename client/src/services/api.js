@@ -111,6 +111,54 @@ export const fetchCurrentUser = async (token) => {
   }
 };
 
+export const fetchUserProfile = async (token) => {
+  const response = await fetch(`${API_URL}/auth/profile`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) {
+    throw new Error("Impossible de charger votre questionnaire de profil.");
+  }
+  return response.json();
+};
+
+export const saveUserProfile = async (token, answers) => {
+  const response = await fetch(`${API_URL}/auth/profile`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(answers),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    return {
+      success: false,
+      error: data.detail || "Impossible d'enregistrer votre profil.",
+    };
+  }
+  return { success: true, data };
+};
+
+export const updateUserPseudo = async (token, pseudo) => {
+  const response = await fetch(`${API_URL}/auth/me/pseudo`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ pseudo }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    return {
+      success: false,
+      error: data.detail || "Impossible de modifier le pseudo.",
+    };
+  }
+  return { success: true, data };
+};
+
 // Administration : liste des utilisateurs (avec recherche et pagination)
 export const fetchAdminUsers = async (
   token,

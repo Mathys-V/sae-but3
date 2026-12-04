@@ -6,11 +6,14 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from database import get_db
-from models.user import User, UserSetting
+from models.user import User, UserProfile, UserSetting
 from schemas.user import (
     TokenResponse,
+    PseudoUpdate,
     UserLogin,
     UserRegister,
+    UserProfileResponse,
+    UserProfileUpdate,
     UserResponse,
     UserSettingsResponse,
     UserSettingsUpdate,
@@ -151,6 +154,65 @@ def get_me(current_user: User = Depends(get_current_user)):
         last_login=current_user.last_login,
         message="Utilisateur authentifié",
     )
+
+
+@router.patch("/me/pseudo", response_model=PseudoUpdate)
+def update_pseudo(
+    payload: PseudoUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Met à jour le pseudo du compte authentifié."""
+    existing = (
+        db.query(User)
+        .filter(User.pseudo == payload.pseudo, User.user_id != current_user.user_id)
+        .first()
+    )
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ce pseudo est déjà utilisé.",
+        )
+
+    current_user.pseudo = payload.pseudo
+    db.commit()
+    db.refresh(current_user)
+    return PseudoUpdate(pseudo=current_user.pseudo)
+
+
+@router.get("/profile", response_model=UserProfileResponse)
+def get_user_profile(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Renvoie les réponses au questionnaire de profil du compte connecté."""
+    profile = db.query(UserProfile).filter_by(user_id=current_user.user_id).first()
+    if profile is None:
+        return UserProfileResponse()
+    return profile
+
+
+@router.put("/profile", response_model=UserProfileResponse)
+def update_user_profile(
+    payload: UserProfileUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Crée ou met à jour les réponses de profil du compte connecté."""
+    profile = db.query(UserProfile).filter_by(user_id=current_user.user_id).first()
+    if profile is None:
+        profile = UserProfile(user_id=current_user.user_id)
+        db.add(profile)
+
+    profile.totem_animal = payload.totem_animal
+    profile.totem_object = payload.totem_object
+    profile.totem_city = payload.totem_city
+    profile.totem_dish = payload.totem_dish
+    profile.totem_monument = payload.totem_monument
+
+    db.commit()
+    db.refresh(profile)
+    return profile
 
 
 def _get_or_create_settings(db: Session, user_id: int) -> UserSetting:
