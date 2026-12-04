@@ -1,3 +1,167 @@
+.player-profile-page {
+  box-sizing: border-box;
+  overflow-x: clip;
+}
+
+.player-profile-layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+  width: 100%;
+  max-width: 1280px;
+  margin-inline: auto;
+}
+
+.player-profile-sidebar,
+.player-profile-main-column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.player-profile-heading-row {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.player-profile-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.player-profile-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 1px solid rgba(181, 140, 60, 0.6);
+}
+
+.player-profile-cat-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  min-height: 320px;
+  padding: 32px;
+  text-align: center;
+}
+
+.player-profile-cat-sprite {
+  width: 220px;
+  height: 95px;
+  flex: 0 0 95px;
+  align-self: center;
+  margin-inline: auto;
+  background-image: url("/assets/persoQuiz/chat_gris.png");
+  background-repeat: no-repeat;
+  background-size: 1320px 95px;
+  image-rendering: pixelated;
+  animation: profile-cat-idle 1.2s steps(6, end) infinite;
+}
+
+.player-profile-cat-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  width: 100%;
+  max-width: 640px;
+  text-align: center;
+}
+
+.player-profile-cat-message h2,
+.player-profile-cat-message p {
+  margin: 0;
+}
+
+@keyframes profile-cat-idle {
+  from { background-position: 0 0; }
+  to { background-position: -1320px 0; }
+}
+
+.player-profile-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+.player-profile-stat {
+  min-width: 0;
+  min-height: 132px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1050px) {
+  .player-profile-layout {
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .player-profile-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .player-profile-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .player-profile-sidebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .player-profile-sidebar > section {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    justify-items: start;
+    gap: 8px 16px;
+    text-align: left;
+  }
+
+  .player-profile-sidebar > section > div {
+    grid-row: span 3;
+    margin: 0;
+  }
+
+  .player-profile-sidebar > section > p,
+  .player-profile-sidebar > section > button {
+    margin: 0;
+  }
+
+  .player-profile-cat-card {
+    gap: 24px;
+    padding: 24px;
+  }
+
+  .player-profile-cat-message {
+    text-align: center;
+  }
+
+  .player-profile-cat-sprite {
+    transform: scale(0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .player-profile-cat-sprite {
+    animation: none;
+  }
+}
+
 .player-profile-page .player-profile-surface {
   color: #e2e8f0;
   background: linear-gradient(180deg, rgba(40, 49, 74, 0.96) 0%, rgba(28, 35, 54, 0.98) 100%);
