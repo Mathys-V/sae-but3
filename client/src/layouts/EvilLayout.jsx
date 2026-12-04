@@ -28,7 +28,12 @@ function getPageBackground(pathname) {
 function UserProfileBadge({ user, isGuest, role, avatar, graduated }) {
   if (!user) return null;
   return (
-    <div className="pixel-profile-rpg hidden sm:flex">
+    <Link
+      to="/evil/profil"
+      className="pixel-profile-rpg flex max-w-[38vw] sm:max-w-none transition-colors hover:border-amber-200 hover:bg-[#303b59] focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
+      aria-label={`Ouvrir le profil de ${user}`}
+      title="Ouvrir mon profil"
+    >
       <img
         src={`/assets/ui/Barre-de-Navigation/Icones_profil/${avatar || "Icon1"}.png`}
         alt="Avatar du joueur"
@@ -36,7 +41,7 @@ function UserProfileBadge({ user, isGuest, role, avatar, graduated }) {
       />
       <div className="flex flex-col leading-tight pr-1">
         <div className="flex items-center gap-1.5">
-          <span className="font-vcr text-sm font-bold text-amber-100 tracking-wide">
+          <span className="font-vcr text-sm font-bold text-amber-100 tracking-wide truncate max-w-[22vw] sm:max-w-none">
             {user}
           </span>
           {graduated && (
@@ -59,7 +64,7 @@ function UserProfileBadge({ user, isGuest, role, avatar, graduated }) {
           </span>
         )}
       </div>
-    </div>
+    </Link>
   );
 }
 
@@ -68,6 +73,7 @@ const BACKGROUND_BY_ROUTE = {
   "/evil/jeux": "/assets/ui/fonds_site/bg_catalogue_jeux.png",
   "/evil/admin": "/assets/ui/fonds_site/bg_admin_moderation.png",
   "/evil/parametres": "/assets/ui/fonds_site/bg_parametres_options.png",
+  "/evil/profil": "/assets/ui/fonds_site/bg_parametres_options.png",
   "/evil/jeux/ihm-clash": "/assets/ui/fonds_site/bg_jeu_oeil_critique.png",
   "/evil/jeux/plongee": "/assets/ui/fonds_site/bg_jeu_odyssee.png",
   "/evil/jeux/boss-final": "/assets/boss/bg_amphi_boss.png",

@@ -1,0 +1,37 @@
+.player-profile-page .player-profile-surface {
+  color: #e2e8f0;
+  background: linear-gradient(180deg, rgba(40, 49, 74, 0.96) 0%, rgba(28, 35, 54, 0.98) 100%);
+  border: 2px solid #d4a74a;
+}
+
+.player-profile-page .player-profile-hero {
+  background: linear-gradient(180deg, rgba(58, 45, 78, 0.98) 0%, rgba(37, 31, 56, 0.99) 100%);
+  border-color: #e2b857;
+}
+
+.player-profile-page .player-profile-identity,
+.player-profile-page .player-profile-activity {
+  background: linear-gradient(180deg, rgba(40, 49, 74, 0.96) 0%, rgba(28, 35, 54, 0.98) 100%);
+  border-color: #d4a74a;
+}
+
+.player-profile-page .player-profile-stat {
+  background: linear-gradient(180deg, rgba(42, 52, 78, 0.98) 0%, rgba(30, 38, 59, 0.99) 100%);
+  border-color: #b58c3c;
+}
+
+.player-profile-page .player-profile-value {
+  color: #fde68a;
+}
+
+.player-profile-page .player-profile-label {
+  color: #fcd34d;
+}
+
+.player-profile-page .player-profile-detail {
+  color: #e2e8f0;
+}
+
+.player-profile-page .player-profile-list > li {
+  border-color: rgba(181, 140, 60, 0.45);
+}

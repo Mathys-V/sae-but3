@@ -1,58 +1,19 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useAuthStore } from "../store/authStore";
-import { alertDialog } from "../store/dialogStore";
-import { useEconomyStore } from "../game/casino/economyStore";
 import { useAudioSettingsStore, getEffectiveSfxVolume } from "../store/audioSettingsStore";
 import KeybindingsEditor from "../components/KeybindingsEditor";
-
-const AVATAR_COST = 50;
-
-function AvatarActionButton({ isCurrent, isUnlocked, iconId, onSelect, onBuy, cost }) {
-  if (isCurrent) {
-    return (
-      <span className="mt-1.5 text-[9px] bg-amber-700 text-amber-50 border border-amber-300 px-2 py-0.5 font-bold">
-        ACTIF
-      </span>
-    );
-  }
-  if (isUnlocked) {
-    return (
-      <button
-        type="button"
-        onClick={() => onSelect(iconId)}
-        className="pixel-btn-rpg !px-1.5 !py-0.5 !text-[9px] mt-1.5 w-full"
-      >
-        ÉQUIPER
-      </button>
-    );
-  }
-  return (
-    <button
-      type="button"
-      onClick={() => onBuy(iconId)}
-      className="pixel-btn-rpg-gold !px-1 !py-0.5 !text-[9px] mt-1.5 w-full"
-      title={`Acheter pour ${cost} Coins`}
-    >
-      🔒 {cost}
-    </button>
-  );
-}
-const ALL_AVATARS = Array.from({ length: 48 }, (_, i) => `Icon${i + 1}`);
 
 function EvilSettings() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { user, role, isGuest, avatar, setAvatar, unlockedAvatars, unlockAvatar } = useAuthStore();
-  const { coins, spendCoins } = useEconomyStore();
 
   useEffect(() => {
-    document.title = "EvilJV | Paramètres & Profil";
+    document.title = "EvilJV | Param\u00e8tres";
   }, []);
 
-  const initialTab = ["profil", "controles", "sons"].includes(searchParams.get("tab"))
+  const initialTab = ["controles", "sons"].includes(searchParams.get("tab"))
     ? searchParams.get("tab")
-    : "profil";
+    : "controles";
   const [activeTab, setActiveTab] = useState(initialTab);
   const {
     volumeMaster,
@@ -66,28 +27,6 @@ function EvilSettings() {
   } = useAudioSettingsStore();
 
   const [feedbackMsg, setFeedbackMsg] = useState("");
-
-  const handleSelectAvatar = (iconId) => {
-    setAvatar(iconId);
-    setFeedbackMsg(`Avatar ${iconId} équipé avec succès !`);
-    setTimeout(() => setFeedbackMsg(""), 2500);
-  };
-
-  const handleBuyAvatar = (iconId) => {
-    if (coins < AVATAR_COST) {
-      void alertDialog({
-        title: "Fonds insuffisants",
-        message: `Vous avez ${coins} Coins sur les ${AVATAR_COST} requis pour débloquer cet avatar.`,
-        consequences: ["Gagnez des EvilCoins dans les mini-jeux ou en battant Le Doyen 404."],
-      });
-      return;
-    }
-    spendCoins(AVATAR_COST);
-    unlockAvatar(iconId);
-    setAvatar(iconId);
-    setFeedbackMsg(`Avatar ${iconId} acheté et équipé pour ${AVATAR_COST} Coins !`);
-    setTimeout(() => setFeedbackMsg(""), 2500);
-  };
 
   return (
     <div className="-m-6 p-6 min-h-[calc(100vh-64px)] font-vcr">
@@ -103,24 +42,15 @@ function EvilSettings() {
             <span>← RETOUR</span>
           </button>
 
-          {/* Solde Coins en pixel art */}
-          <div className="pixel-pill-rpg" title="Pièces démoniaques récoltées">
-            <img
-              src="/assets/ui/Barre-de-Navigation/sprites/coin-32.png"
-              alt="Coins"
-              className="w-5 h-5 pixelated animate-pulse"
-            />
-            <span>{coins} COINS</span>
-          </div>
         </div>
 
         {/* Bannière de Titre Pixel RPG */}
         <div className="pixel-rpg-banner p-6 text-center">
           <h1 className="font-alagard text-3xl sm:text-4xl text-amber-200 tracking-wider">
-            Paramètres & Profil
+            {"Param\u00e8tres"}
           </h1>
           <p className="text-xs sm:text-sm text-amber-100/85 mt-1 font-vcr">
-            Personnalisez votre apparence, vos touches de jeu et votre environnement audio
+            Configurez vos touches de jeu et votre environnement audio
           </p>
         </div>
 
@@ -130,132 +60,18 @@ function EvilSettings() {
           </div>
         )}
 
-        {/* Onglets Pixel Art Style RPG */}
+        {/* Onglets des param?tres */}
         <div className="flex gap-2 overflow-x-auto pb-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab("profil")}
-            className={`pixel-tab-rpg ${activeTab === "profil" ? "active" : ""}`}
-          >
-            <span>👤</span>
-            <span>PROFIL & AVATARS</span>
+          <button type="button" onClick={() => setActiveTab("controles")} className={`pixel-tab-rpg ${activeTab === "controles" ? "active" : ""}`}>
+            <span>{"\u{1F3AE}"}</span><span>TOUCHES CLAVIER</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("controles")}
-            className={`pixel-tab-rpg ${activeTab === "controles" ? "active" : ""}`}
-          >
-            <span>🎮</span>
-            <span>TOUCHES CLAVIER</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("sons")}
-            className={`pixel-tab-rpg ${activeTab === "sons" ? "active" : ""}`}
-          >
-            <span>🔊</span>
-            <span>SONS & VOLUME</span>
+          <button type="button" onClick={() => setActiveTab("sons")} className={`pixel-tab-rpg ${activeTab === "sons" ? "active" : ""}`}>
+            <span>{"\u{1F50A}"}</span><span>SONS & VOLUME</span>
           </button>
         </div>
-
+        
         {/* ========================================================
-            ONGLET 1 : PROFIL & CATALOGUE D'AVATARS
-            ======================================================== */}
-        {activeTab === "profil" && (
-          <div className="space-y-6">
-            {/* Carte de prévisualisation du joueur */}
-            <div className="pixel-rpg-panel p-5 flex flex-col sm:flex-row items-center justify-between gap-5">
-              <div className="flex items-center gap-4">
-                <div className="p-1.5 bg-[#161d2f] border-2 border-[#e2b857] shadow-[0_3px_0_#0f1420] shrink-0">
-                  <img
-                    src={`/assets/ui/Barre-de-Navigation/Icones_profil/${avatar || "Icon1"}.png`}
-                    alt="Avatar actuel"
-                    className="w-16 h-16 pixelated bg-[#1e2740]"
-                  />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xl font-bold text-amber-100 tracking-wider">
-                      {user || "Invité"}
-                    </span>
-                    {role === "admin" && (
-                      <span className="text-xs bg-rose-950/90 text-rose-200 border border-rose-400 px-2 py-0.5 font-bold">
-                        ADMIN
-                      </span>
-                    )}
-                    {isGuest && (
-                      <span className="text-xs bg-[#24304c] text-slate-200 border border-[#64748b] px-2 py-0.5 font-bold">
-                        INVITÉ
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-sm text-slate-300 mt-1">
-                    Avatar actuellement équipé : <span className="text-amber-300 font-bold">{avatar || "Icon1"}</span>
-                  </p>
-                </div>
-              </div>
-
-              <div className="text-center sm:text-right shrink-0">
-                <p className="text-xs text-slate-300 uppercase tracking-wider">Collection débloquée</p>
-                <p className="text-2xl font-bold text-amber-200 mt-0.5">
-                  {(unlockedAvatars || []).length} / {ALL_AVATARS.length}
-                </p>
-              </div>
-            </div>
-
-            {/* Grille du Catalogue des 48 Avatars */}
-            <div className="pixel-rpg-panel p-5 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#b58c3c]/45 pb-3">
-                <div>
-                  <h2 className="font-alagard text-2xl text-amber-200 tracking-wide">
-                    Catalogue des Avatars
-                  </h2>
-                  <p className="text-xs text-slate-300 mt-0.5 font-sans">
-                    Sélectionnez votre avatar ou débloquez-en de nouveaux avec vos gains
-                  </p>
-                </div>
-                <span className="text-xs text-amber-200 font-bold bg-[#2b2214] border border-[#d4a74a] px-2.5 py-1 self-start sm:self-auto">
-                  Prix : {AVATAR_COST} Coins / avatar
-                </span>
-              </div>
-
-              <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-3 max-h-96 overflow-y-auto p-3 bg-[#182034]/95 border-2 border-[#9e7b36]">
-                {ALL_AVATARS.map((iconId) => {
-                  const isUnlocked = (unlockedAvatars || []).includes(iconId) || role === "admin";
-                  const isCurrent = (avatar || "Icon1") === iconId;
-
-                  return (
-                    <div
-                      key={iconId}
-                      className={`pixel-slot-rpg ${isCurrent ? "active" : ""}`}
-                    >
-                      <img
-                        src={`/assets/ui/Barre-de-Navigation/Icones_profil/${iconId}.png`}
-                        alt={iconId}
-                        className={`w-10 h-10 pixelated ${!isUnlocked ? "filter grayscale brightness-50" : ""}`}
-                      />
-                      <span className="text-[10px] text-slate-300 mt-1 font-mono">
-                        {iconId.replace("Icon", "#")}
-                      </span>
-
-                      <AvatarActionButton
-                        isCurrent={isCurrent}
-                        isUnlocked={isUnlocked}
-                        iconId={iconId}
-                        onSelect={handleSelectAvatar}
-                        onBuy={handleBuyAvatar}
-                        cost={AVATAR_COST}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ========================================================
-            ONGLET 2 : TOUCHES & CONTRÔLES DU CLAVIER (2 COLONNES)
+            ONGLET : TOUCHES & CONTRÔLES DU CLAVIER (2 COLONNES)
             ======================================================== */}
         {activeTab === "controles" && (
           <div className="pixel-rpg-panel p-6 space-y-5">
@@ -274,7 +90,7 @@ function EvilSettings() {
         )}
 
         {/* ========================================================
-            ONGLET 3 : SONS & ENVIRONNEMENT AUDIO
+            ONGLET 2 : SONS & ENVIRONNEMENT AUDIO
             ======================================================== */}
         {activeTab === "sons" && (
           <div className="pixel-rpg-panel p-6 space-y-6">
