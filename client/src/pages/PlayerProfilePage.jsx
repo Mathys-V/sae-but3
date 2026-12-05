@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import {
   fetchCurrentUser,
+  fetchUserProfile,
   updateUserPseudo,
 } from "../services/api";
 import { loadDiplomaData } from "../game/boss/bossPersistence";
@@ -18,6 +19,14 @@ const GAME_LABELS = {
   plongee: "L’Odyssée",
   "boss-final": "Boss final",
 };
+
+const PLAYER_TRAITS = [
+  { key: "totem_animal", label: "Animal totem" },
+  { key: "totem_object", label: "Objet préféré" },
+  { key: "totem_city", label: "Ville de cœur" },
+  { key: "totem_dish", label: "Plat préféré" },
+  { key: "totem_monument", label: "Monument totem" },
+];
 
 function WaitingCat() {
   return (
@@ -38,8 +47,16 @@ function formatDate(value) {
 }
 
 function PlayerProfilePage() {
-  const { user, userId, token, role, isGuest, avatar, setAvatar, updatePseudo } =
-    useAuthStore();
+  const {
+    user,
+    userId,
+    token,
+    role,
+    isGuest,
+    avatar,
+    setAvatar,
+    updatePseudo,
+  } = useAuthStore();
   const [activeSection, setActiveSection] = useState("profil");
   const [isEditingPseudo, setIsEditingPseudo] = useState(false);
   const [pseudoDraft, setPseudoDraft] = useState(user || "");
@@ -47,8 +64,17 @@ function PlayerProfilePage() {
   const [pseudoMessage, setPseudoMessage] = useState("");
   const [pseudoError, setPseudoError] = useState("");
   const [account, setAccount] = useState(null);
+  const [profileLoad, setProfileLoad] = useState(null);
   const [playedGames, setPlayedGames] = useState(loadPlayedGames);
   const diploma = useMemo(() => loadDiplomaData(), [userId, isGuest]);
+  const currentProfileLoad =
+    token && profileLoad?.token === token ? profileLoad : null;
+  const profileLoading = Boolean(token && !isGuest && !currentProfileLoad);
+  const savedTraits = PLAYER_TRAITS.map(({ key, label }) => ({
+    label,
+    key,
+    value: currentProfileLoad?.data?.[key]?.trim() || "",
+  })).filter(({ value }) => value);
 
   useEffect(() => {
     setPseudoDraft(user || "");
@@ -62,11 +88,26 @@ function PlayerProfilePage() {
     }
 
     let active = true;
-    fetchCurrentUser(token).then((currentAccount) => {
-      if (!active) return;
-      setAccount(currentAccount);
-      if (currentAccount?.avatar) setAvatar(currentAccount.avatar);
-    });
+    Promise.allSettled([fetchCurrentUser(token), fetchUserProfile(token)]).then(
+      ([accountResult, profileResult]) => {
+        if (!active) return;
+        if (accountResult.status === "fulfilled") {
+          setAccount(accountResult.value);
+          if (accountResult.value?.avatar)
+            setAvatar(accountResult.value.avatar);
+        }
+        setProfileLoad({
+          token,
+          data:
+            profileResult.status === "fulfilled" ? profileResult.value : null,
+          error:
+            profileResult.status === "rejected"
+              ? profileResult.reason?.message ||
+                "Impossible de charger les traits du joueur."
+              : "",
+        });
+      },
+    );
     return () => {
       active = false;
     };
@@ -142,11 +183,11 @@ function PlayerProfilePage() {
           >
             &larr; RETOUR
           </Link>
-          <section className="player-profile-surface player-profile-identity p-4 text-center shadow-[0_5px_0_rgba(35,25,70,0.55)] sm:p-5">
+          <section className="player-profile-surface player-profile-identity p-4 text-center shadow-[0_5px_0_rgba(8,12,22,0.72)] sm:p-5">
             <button
               type="button"
               onClick={() => setActiveSection("avatars")}
-              className="mx-auto block w-fit cursor-pointer border-2 border-amber-300 bg-[#1b2236] p-1.5 shadow-[0_3px_0_#211b45] transition duration-200 ease-out hover:scale-105 hover:border-amber-100 focus-visible:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+              className="mx-auto block w-fit cursor-pointer border-2 border-amber-300 bg-[#1b2236] p-1.5 shadow-[0_3px_0_#0b0f19] transition duration-200 ease-out hover:scale-105 hover:border-amber-100 focus-visible:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
               aria-label="Ouvrir le choix des avatars"
               title="Choisir un avatar"
             >
@@ -260,7 +301,7 @@ function PlayerProfilePage() {
         </aside>
 
         <section className="player-profile-main-column">
-          <header className="player-profile-surface player-profile-hero p-5 shadow-[0_5px_0_rgba(35,25,70,0.55)] sm:p-6">
+          <header className="player-profile-surface player-profile-hero p-5 shadow-[0_5px_0_rgba(8,12,22,0.72)] sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h1 className="player-profile-value font-alagard text-3xl sm:text-4xl">
                 Mon profil
@@ -283,29 +324,65 @@ function PlayerProfilePage() {
           </nav>
 
           {activeSection === "profil" && (
-            <section className="player-profile-surface player-profile-cat-card p-5 shadow-[0_5px_0_rgba(35,25,70,0.55)] sm:p-7">
-              <div className="player-profile-cat-message">
-                <WaitingCat />
-                <h2 className="font-alagard text-3xl text-amber-200">
-                  Psst... toi !
-                </h2>
-                <p className="max-w-[48ch] text-sm leading-6 text-slate-200 sm:text-base">
-                  Et si l'on apprenait à se connaître ?
+            <section className="player-profile-surface player-profile-cat-card p-5 shadow-[0_5px_0_rgba(8,12,22,0.72)] sm:p-7">
+              {profileLoading ? (
+                <p className="player-profile-traits-status" role="status">
+                  Chargement de vos traits...
                 </p>
-                <Link
-                  to="/evil/profil/questionnaire"
-                  className="pixel-btn-rpg"
-                >
-                  QUESTIONNAIRE
-                </Link>
-              </div>
+              ) : savedTraits.length > 0 ? (
+                <div className="player-profile-traits-content">
+                  <header className="player-profile-traits-heading">
+                    <div>
+                      <h2 className="font-alagard">Ton profil</h2>
+                      <p>Les réponses que les astres ont gardées en mémoire.</p>
+                    </div>
+                  </header>
+                  <ol className="player-profile-traits">
+                    {savedTraits.map(({ key, label, value }, index) => (
+                      <li className="player-profile-trait" key={key}>
+                        <span className="player-profile-trait-label">
+                          {label}
+                        </span>
+                        <span>{value}</span>
+                      </li>
+                    ))}
+                  </ol>
+                  <Link
+                    to="/evil/profil/questionnaire"
+                    className="pixel-btn-rpg player-profile-traits-retry"
+                  >
+                    REFAIRE LE QUESTIONNAIRE
+                  </Link>
+                </div>
+              ) : (
+                <div className="player-profile-cat-message">
+                  <WaitingCat />
+                  <h2 className="font-alagard text-3xl text-amber-200">
+                    Psst... toi !
+                  </h2>
+                  <p className="max-w-[48ch] text-sm leading-6 text-slate-200 sm:text-base">
+                    Et si l'on apprenait à se connaître ?
+                  </p>
+                  {currentProfileLoad?.error && (
+                    <p className="text-sm text-rose-200" role="alert">
+                      {currentProfileLoad.error}
+                    </p>
+                  )}
+                  <Link
+                    to="/evil/profil/questionnaire"
+                    className="pixel-btn-rpg"
+                  >
+                    QUESTIONNAIRE
+                  </Link>
+                </div>
+              )}
             </section>
           )}
 
           {activeSection === "avatars" && <AvatarCollection />}
 
           {activeSection === "activite" && (
-            <section className="player-profile-surface player-profile-activity p-5 shadow-[0_5px_0_rgba(35,25,70,0.55)] sm:p-6">
+            <section className="player-profile-surface player-profile-activity p-5 shadow-[0_5px_0_rgba(8,12,22,0.72)] sm:p-6">
               <div className="flex flex-wrap items-end justify-between gap-2 border-b border-amber-700/50 pb-3">
                 <div>
                   <h2 className="player-profile-value font-alagard text-2xl">
