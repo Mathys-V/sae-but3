@@ -159,6 +159,25 @@ export const updateUserPseudo = async (token, pseudo) => {
   return { success: true, data };
 };
 
+export const updateUserAvatar = async (token, avatar) => {
+  const response = await fetch(`${API_URL}/auth/me/avatar`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ avatar }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    return {
+      success: false,
+      error: data.detail || "Impossible d'enregistrer l'avatar.",
+    };
+  }
+  return { success: true, data };
+};
+
 // Administration : liste des utilisateurs (avec recherche et pagination)
 export const fetchAdminUsers = async (
   token,

@@ -60,6 +60,7 @@ class UserResponse(BaseModel):
     email: str
     role: str
     banned_flag: bool
+    avatar: str | None = None
     created_at: datetime | None = None
     last_login: datetime | None = None
     message: str | None = None
@@ -75,6 +76,15 @@ class TokenResponse(BaseModel):
     pseudo: str
     email: str
     role: str
+    avatar: str = "Icon1"
+
+
+class AvatarUpdate(BaseModel):
+    avatar: str = Field(
+        ...,
+        pattern=r"^Icon(?:[1-9]|[1-3][0-9]|4[0-8])$",
+        description="Identifiant d'un avatar disponible",
+    )
 
 
 class BanUserRequest(BaseModel):

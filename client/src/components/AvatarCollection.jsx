@@ -2,11 +2,19 @@ import { useState } from "react";
 import { alertDialog } from "../store/dialogStore";
 import { useAuthStore } from "../store/authStore";
 import { useEconomyStore } from "../game/casino/economyStore";
+import { updateUserAvatar } from "../services/api";
 
 const AVATAR_COST = 50;
 const ALL_AVATARS = Array.from({ length: 48 }, (_, index) => `Icon${index + 1}`);
 
-function AvatarActionButton({ isCurrent, isUnlocked, iconId, onSelect, onBuy }) {
+function AvatarActionButton({
+  isCurrent,
+  isUnlocked,
+  isSaving,
+  iconId,
+  onSelect,
+  onBuy,
+}) {
   if (isCurrent) {
     return (
       <span className="mt-1.5 border border-amber-300 bg-amber-700 px-2 py-0.5 text-[9px] font-bold text-amber-50">
@@ -18,16 +26,18 @@ function AvatarActionButton({ isCurrent, isUnlocked, iconId, onSelect, onBuy }) 
     return (
       <button
         type="button"
+        disabled={isSaving}
         onClick={() => onSelect(iconId)}
         className="pixel-btn-rpg mt-1.5 w-full !px-1.5 !py-0.5 !text-[9px]"
       >
-        ÉQUIPER
+        {isSaving ? "..." : "ÉQUIPER"}
       </button>
     );
   }
   return (
     <button
       type="button"
+      disabled={isSaving}
       onClick={() => onBuy(iconId)}
       className="pixel-btn-rpg-gold mt-1.5 w-full !px-1 !py-0.5 !text-[9px]"
       title={`Acheter pour ${AVATAR_COST} Coins`}
@@ -38,16 +48,59 @@ function AvatarActionButton({ isCurrent, isUnlocked, iconId, onSelect, onBuy }) 
 }
 
 function AvatarCollection() {
-  const { role, avatar, setAvatar, unlockedAvatars, unlockAvatar } = useAuthStore();
+  const {
+    role,
+    avatar,
+    token,
+    isGuest,
+    setAvatar,
+    unlockedAvatars,
+    unlockAvatar,
+  } = useAuthStore();
   const { coins, spendCoins } = useEconomyStore();
   const [feedback, setFeedback] = useState("");
+  const [avatarError, setAvatarError] = useState("");
+  const [savingAvatar, setSavingAvatar] = useState(false);
 
   const showFeedback = (message) => {
     setFeedback(message);
     window.setTimeout(() => setFeedback(""), 2500);
   };
 
-  const handleBuyAvatar = (iconId) => {
+  const equipAvatar = async (iconId) => {
+    setAvatarError("");
+    if (!isGuest) {
+      if (!token) {
+        setAvatarError("Reconnectez-vous pour enregistrer votre avatar.");
+        return false;
+      }
+
+      setSavingAvatar(true);
+      try {
+        const result = await updateUserAvatar(token, iconId);
+        if (!result.success) {
+          setAvatarError(result.error);
+          return false;
+        }
+      } catch (error) {
+        setAvatarError(error.message || "Impossible d'enregistrer l'avatar.");
+        return false;
+      } finally {
+        setSavingAvatar(false);
+      }
+    }
+
+    setAvatar(iconId);
+    return true;
+  };
+
+  const handleSelectAvatar = async (iconId) => {
+    if (await equipAvatar(iconId)) {
+      showFeedback(`Avatar ${iconId} équipé avec succès !`);
+    }
+  };
+
+  const handleBuyAvatar = async (iconId) => {
     if (coins < AVATAR_COST) {
       void alertDialog({
         title: "Fonds insuffisants",
@@ -56,9 +109,9 @@ function AvatarCollection() {
       });
       return;
     }
+    if (!(await equipAvatar(iconId))) return;
     spendCoins(AVATAR_COST);
     unlockAvatar(iconId);
-    setAvatar(iconId);
     showFeedback(`Avatar ${iconId} acheté et équipé pour ${AVATAR_COST} Coins !`);
   };
 
@@ -78,6 +131,11 @@ function AvatarCollection() {
           {feedback}
         </p>
       )}
+      {avatarError && (
+        <p role="alert" className="border-2 border-rose-500 bg-rose-950/95 p-3 text-center text-sm font-bold text-rose-200">
+          {avatarError}
+        </p>
+      )}
 
       <div className="grid max-h-96 grid-cols-4 gap-3 overflow-y-auto border-2 border-[#9e7b36] bg-[#182034]/95 p-3 sm:grid-cols-6 md:grid-cols-8">
         {ALL_AVATARS.map((iconId) => {
@@ -94,11 +152,9 @@ function AvatarCollection() {
               <AvatarActionButton
                 isCurrent={isCurrent}
                 isUnlocked={isUnlocked}
+                isSaving={savingAvatar}
                 iconId={iconId}
-                onSelect={(nextAvatar) => {
-                  setAvatar(nextAvatar);
-                  showFeedback(`Avatar ${nextAvatar} équipé avec succès !`);
-                }}
+                onSelect={handleSelectAvatar}
                 onBuy={handleBuyAvatar}
               />
             </div>

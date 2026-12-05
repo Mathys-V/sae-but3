@@ -16,7 +16,7 @@ import database
 import security
 from database import Base
 from models.stats import Game
-from models.user import User, UserSetting
+from models.user import User, UserProfile, UserSetting
 from routers.admin import (
     change_user_role,
     get_games_stats,
@@ -25,7 +25,7 @@ from routers.admin import (
     list_users,
     toggle_ban_user,
 )
-from routers.auth import login, register
+from routers.auth import login, register, update_avatar
 from routers.gameplay import (
     delete_game_progress,
     find_game_by_identifier,
@@ -35,7 +35,7 @@ from routers.gameplay import (
 )
 from routers.leaderboard import get_leaderboard, get_my_records_summary
 from schemas.gameplay import GameProgressUpdate, RecordGameSessionRequest
-from schemas.user import BanUserRequest, ChangeRoleRequest, UserLogin, UserRegister
+from schemas.user import AvatarUpdate, BanUserRequest, ChangeRoleRequest, UserLogin, UserRegister
 
 # Configurer SQLite en mémoire pour les tests
 test_engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
@@ -85,6 +85,18 @@ def run_tests():
     login_res = login(UserLogin(pseudo="alice", password="password123"), db)
     print(f"Connexion réussie : token={login_res.access_token[:20]}..., role={login_res.role}")
     assert login_res.role == "player"
+    alice_user = db.query(User).filter(User.user_id == res_alice.user_id).first()
+    avatar_res = update_avatar(AvatarUpdate(avatar="Icon7"), alice_user, db)
+    assert avatar_res.avatar == "Icon7"
+    saved_profile = db.query(UserProfile).filter_by(user_id=alice_user.user_id).first()
+    assert saved_profile.avatar_url.endswith("/Icon7.png")
+    assert login(UserLogin(pseudo="alice", password="password123"), db).avatar == "Icon7"
+    try:
+        AvatarUpdate(avatar="Icon49")
+        raise AssertionError("Un avatar inconnu devrait être refusé")
+    except ValueError:
+        pass
+    print("Avatar sauvegardé en base et restitué à la connexion.")
 
     # Connexion avec l'email au lieu du pseudo
     login_by_email = login(UserLogin(pseudo="alice@etu.univ.fr", password="password123"), db)
@@ -100,7 +112,6 @@ def run_tests():
     db.refresh(prof_user)
 
     # Alice (joueur) tente d'accéder au panel admin -> doit échouer
-    alice_user = db.query(User).filter(User.user_id == res_alice.user_id).first()
     try:
         security.require_admin(alice_user)
         raise AssertionError("Alice ne doit pas pouvoir accéder au panel admin")

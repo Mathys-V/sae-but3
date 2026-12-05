@@ -1,5 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
-import { Outlet, Link, useLocation, useNavigate } from "react-router-dom";
+import {
+  Outlet,
+  Link,
+  useLocation,
+  useNavigate,
+  useOutlet,
+} from "react-router-dom";
+import {
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+} from "framer-motion";
 import { useAuthStore } from "../store/authStore";
 import { useEconomyStore } from "../game/casino/economyStore";
 import { useKeybindingsStore } from "../store/keybindingsStore";
@@ -257,6 +268,8 @@ function EvilHeader({
 function EvilLayout() {
   const location = useLocation();
   const navigate = useNavigate();
+  const outlet = useOutlet();
+  const shouldReduceMotion = useReducedMotion();
   const isDiving = location.pathname.includes("/plongee");
   const isBossRoute = location.pathname === "/evil/jeux/boss-final";
   const isSalon = location.pathname === "/salon";
@@ -326,11 +339,17 @@ function EvilLayout() {
   };
 
   const isCasino = ["/casino", "/machine", "/blackjack"].includes(location.pathname);
+  const isProfileQuestionnaireRoute = [
+    "/evil/profil",
+    "/evil/profil/questionnaire",
+  ].includes(location.pathname);
   const castleBgStyle = getCastleBackgroundStyle(location.pathname);
   const hasCustomBg = isCasino || isSalon || Boolean(castleBgStyle);
   const pageBackground = getPageBackground(location.pathname);
   const casinoIntroBackground = location.pathname === "/casino";
-  const contentClassName = getLayoutContentClass(isDiving, isSalon, isCasino, isBossRoute);
+  const contentClassName = isProfileQuestionnaireRoute
+    ? "flex-1 w-full p-0"
+    : getLayoutContentClass(isDiving, isSalon, isCasino, isBossRoute);
 
   let casinoBackgroundImage = `url("${pageBackground}")`;
   if (casinoIntroBackground) {
@@ -369,7 +388,46 @@ function EvilLayout() {
 
       {/* Contenu dynamique des pages */}
       <div className={contentClassName} style={contentStyle}>
-        {isCasino ? <div className="max-w-7xl mx-auto p-6"><Outlet /></div> : <Outlet />}
+        {isCasino ? (
+          <div className="max-w-7xl mx-auto p-6">
+            <Outlet />
+          </div>
+        ) : isProfileQuestionnaireRoute ? (
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={location.pathname}
+              className="profile-questionnaire-motion"
+              initial={
+                shouldReduceMotion
+                  ? { opacity: 1 }
+                  : {
+                      opacity: 0,
+                      filter: "blur(14px)",
+                    }
+              }
+              animate={{
+                opacity: 1,
+                filter: "blur(0px)",
+              }}
+              exit={
+                shouldReduceMotion
+                  ? { opacity: 0 }
+                  : {
+                      opacity: 0,
+                      filter: "blur(10px)",
+                    }
+              }
+              transition={{
+                duration: shouldReduceMotion ? 0.01 : 0.62,
+                ease: [0.22, 1, 0.36, 1],
+              }}
+            >
+              {outlet}
+            </motion.div>
+          </AnimatePresence>
+        ) : (
+          <Outlet />
+        )}
       </div>
 
       {/* Footer fixe visible sur toutes les pages (masqué dans les arènes 2D) */}

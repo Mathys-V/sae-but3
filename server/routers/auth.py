@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -8,6 +9,7 @@ from sqlalchemy.orm import Session
 from database import get_db
 from models.user import User, UserProfile, UserSetting
 from schemas.user import (
+    AvatarUpdate,
     TokenResponse,
     PseudoUpdate,
     UserLogin,
@@ -26,6 +28,17 @@ from security import (
 )
 
 router = APIRouter(prefix="/api/auth", tags=["Authentification"])
+_AVATAR_URL_PATTERN = re.compile(
+    r"^/assets/ui/Barre-de-Navigation/Icones_profil/(Icon(?:[1-9]|[1-3][0-9]|4[0-8]))\.png$"
+)
+
+
+def _get_user_avatar(user: User) -> str:
+    profile = user.profile
+    match = _AVATAR_URL_PATTERN.fullmatch(profile.avatar_url or "") if profile else None
+    if match:
+        return match.group(1)
+    return "Icon48" if user.role == "admin" else "Icon1"
 
 
 @router.post(
@@ -138,6 +151,7 @@ def login(credentials: UserLogin, db: Session = Depends(get_db)):
         pseudo=user.pseudo,
         email=user.email,
         role=user.role,
+        avatar=_get_user_avatar(user),
     )
 
 
@@ -150,6 +164,7 @@ def get_me(current_user: User = Depends(get_current_user)):
         email=current_user.email,
         role=current_user.role,
         banned_flag=current_user.banned_flag,
+        avatar=_get_user_avatar(current_user),
         created_at=current_user.created_at,
         last_login=current_user.last_login,
         message="Utilisateur authentifié",
@@ -178,6 +193,25 @@ def update_pseudo(
     db.commit()
     db.refresh(current_user)
     return PseudoUpdate(pseudo=current_user.pseudo)
+
+
+@router.patch("/me/avatar", response_model=AvatarUpdate)
+def update_avatar(
+    payload: AvatarUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Enregistre l'avatar choisi dans le profil du compte."""
+    profile = db.query(UserProfile).filter_by(user_id=current_user.user_id).first()
+    if profile is None:
+        profile = UserProfile(user_id=current_user.user_id)
+        db.add(profile)
+
+    profile.avatar_url = (
+        f"/assets/ui/Barre-de-Navigation/Icones_profil/{payload.avatar}.png"
+    )
+    db.commit()
+    return payload
 
 
 @router.get("/profile", response_model=UserProfileResponse)

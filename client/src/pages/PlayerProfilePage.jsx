@@ -3,8 +3,6 @@ import { Link } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import {
   fetchCurrentUser,
-  fetchUserProfile,
-  saveUserProfile,
   updateUserPseudo,
 } from "../services/api";
 import { loadDiplomaData } from "../game/boss/bossPersistence";
@@ -20,38 +18,6 @@ const GAME_LABELS = {
   plongee: "L’Odyssée",
   "boss-final": "Boss final",
 };
-
-const TOTEM_QUESTIONS = [
-  {
-    key: "totem_animal",
-    label: "Animal totem",
-    prompt: "Quel animal vous représente ?",
-  },
-  {
-    key: "totem_object",
-    label: "Objet totem",
-    prompt: "Quel objet vous accompagne partout ?",
-  },
-  {
-    key: "totem_city",
-    label: "Ville totem",
-    prompt: "Quelle ville vous ressemble ?",
-  },
-  {
-    key: "totem_dish",
-    label: "Plat totem",
-    prompt: "Quel plat vous met toujours de bonne humeur ?",
-  },
-  {
-    key: "totem_monument",
-    label: "Monument totem",
-    prompt: "Quel monument vous inspire ?",
-  },
-];
-
-const EMPTY_TOTEM_ANSWERS = Object.fromEntries(
-  TOTEM_QUESTIONS.map(({ key }) => [key, ""]),
-);
 
 function WaitingCat() {
   return (
@@ -72,7 +38,7 @@ function formatDate(value) {
 }
 
 function PlayerProfilePage() {
-  const { user, userId, token, role, isGuest, avatar, updatePseudo } =
+  const { user, userId, token, role, isGuest, avatar, setAvatar, updatePseudo } =
     useAuthStore();
   const [activeSection, setActiveSection] = useState("profil");
   const [isEditingPseudo, setIsEditingPseudo] = useState(false);
@@ -81,11 +47,6 @@ function PlayerProfilePage() {
   const [pseudoMessage, setPseudoMessage] = useState("");
   const [pseudoError, setPseudoError] = useState("");
   const [account, setAccount] = useState(null);
-  const [totemAnswers, setTotemAnswers] = useState(EMPTY_TOTEM_ANSWERS);
-  const [profileLoading, setProfileLoading] = useState(false);
-  const [profileSaving, setProfileSaving] = useState(false);
-  const [profileMessage, setProfileMessage] = useState("");
-  const [profileError, setProfileError] = useState("");
   const [playedGames, setPlayedGames] = useState(loadPlayedGames);
   const diploma = useMemo(() => loadDiplomaData(), [userId, isGuest]);
 
@@ -97,33 +58,19 @@ function PlayerProfilePage() {
     document.title = "Mon profil - Evil MesCoursJV";
     if (!token || isGuest) {
       setAccount(null);
-      setTotemAnswers(EMPTY_TOTEM_ANSWERS);
-      setProfileLoading(false);
       return undefined;
     }
 
     let active = true;
-    setProfileLoading(true);
-    Promise.allSettled([fetchCurrentUser(token), fetchUserProfile(token)]).then(
-      ([accountResult, profileResult]) => {
-        if (!active) return;
-        if (accountResult.status === "fulfilled")
-          setAccount(accountResult.value);
-        if (profileResult.status === "fulfilled") {
-          setTotemAnswers({ ...EMPTY_TOTEM_ANSWERS, ...profileResult.value });
-          setProfileError("");
-        } else {
-          setProfileError(
-            profileResult.reason?.message || "Impossible de charger le profil.",
-          );
-        }
-        setProfileLoading(false);
-      },
-    );
+    fetchCurrentUser(token).then((currentAccount) => {
+      if (!active) return;
+      setAccount(currentAccount);
+      if (currentAccount?.avatar) setAvatar(currentAccount.avatar);
+    });
     return () => {
       active = false;
     };
-  }, [token, isGuest]);
+  }, [token, isGuest, setAvatar]);
 
   useEffect(() => {
     const refresh = () => setPlayedGames(loadPlayedGames());
@@ -142,31 +89,6 @@ function PlayerProfilePage() {
         (second.lastPlayedAt || 0) - (first.lastPlayedAt || 0),
     )
     .slice(0, 4);
-
-  const handleProfileSubmit = async (event) => {
-    event.preventDefault();
-    if (!token || isGuest) return;
-    setProfileSaving(true);
-    setProfileMessage("");
-    setProfileError("");
-    try {
-      const result = await saveUserProfile(token, totemAnswers);
-      if (!result.success) {
-        setProfileError(result.error);
-      } else {
-        setTotemAnswers({ ...EMPTY_TOTEM_ANSWERS, ...result.data });
-        setProfileMessage(
-          "Vos réponses ont été enregistrées dans votre profil.",
-        );
-      }
-    } catch (error) {
-      setProfileError(
-        error.message || "Impossible d'enregistrer votre profil.",
-      );
-    } finally {
-      setProfileSaving(false);
-    }
-  };
 
   const handlePseudoSubmit = async (event) => {
     event.preventDefault();
@@ -210,7 +132,7 @@ function PlayerProfilePage() {
   ];
 
   return (
-    <main className="player-profile-page -m-6 min-h-[calc(100vh-64px)] p-4 font-vcr sm:p-6">
+    <main className="player-profile-page -m-6 min-h-[calc(100vh-64px)] p-4 pt-8 font-vcr sm:p-6 sm:pt-10">
       <div className="player-profile-layout">
         <aside className="player-profile-sidebar">
           <Link
@@ -370,110 +292,13 @@ function PlayerProfilePage() {
                 <p className="max-w-[48ch] text-sm leading-6 text-slate-200 sm:text-base">
                   Et si l'on apprenait à se connaître ?
                 </p>
-                <button
-                  type="button"
-                  disabled
-                  className="pixel-btn-rpg cursor-not-allowed opacity-70"
+                <Link
+                  to="/evil/profil/questionnaire"
+                  className="pixel-btn-rpg"
                 >
                   QUESTIONNAIRE
-                </button>
+                </Link>
               </div>
-            </section>
-          )}
-
-          {activeSection === "questionnaire" && (
-            <section className="player-profile-surface p-5 shadow-[0_5px_0_rgba(35,25,70,0.55)] sm:p-6">
-              <div className="mb-5 border-b border-amber-700/50 pb-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h2 className="font-alagard text-2xl text-amber-200">
-                      Questionnaire personnel
-                    </h2>
-                    <p className="mt-1 text-sm text-slate-300">
-                      Quelques réponses pour compléter votre profil.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSection("profil")}
-                    className="pixel-btn-rpg"
-                  >
-                    RETOUR AU CHAT
-                  </button>
-                </div>
-              </div>
-
-              {isGuest || !token ? (
-                <p className="border border-amber-500/60 bg-amber-950/50 p-4 text-sm text-amber-100">
-                  Connectez-vous avec un compte joueur pour enregistrer vos
-                  réponses dans votre profil.
-                </p>
-              ) : profileLoading ? (
-                <p className="text-sm text-slate-300" role="status">
-                  Chargement de vos réponses...
-                </p>
-              ) : (
-                <form onSubmit={handleProfileSubmit} className="space-y-5">
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    {TOTEM_QUESTIONS.map(({ key, label, prompt }) => (
-                      <label key={key} htmlFor={key} className="block min-w-0">
-                        <span className="block text-sm font-bold text-amber-100">
-                          {label}
-                        </span>
-                        <span className="mt-1 block text-xs text-slate-300">
-                          {prompt}
-                        </span>
-                        <input
-                          id={key}
-                          name={key}
-                          type="text"
-                          maxLength={50}
-                          value={totemAnswers[key] || ""}
-                          onChange={(event) => {
-                            setTotemAnswers((current) => ({
-                              ...current,
-                              [key]: event.target.value,
-                            }));
-                            setProfileMessage("");
-                            setProfileError("");
-                          }}
-                          className="mt-2 w-full border-2 border-[#b58c3c] bg-[#1b2236] px-3 py-2 text-sm text-white placeholder:text-slate-400 focus:border-amber-300 focus:outline-none focus:ring-2 focus:ring-amber-300/50"
-                          placeholder="Votre réponse"
-                        />
-                      </label>
-                    ))}
-                  </div>
-
-                  {profileMessage && (
-                    <p
-                      role="status"
-                      className="border border-emerald-500 bg-emerald-950/70 p-3 text-sm text-emerald-100"
-                    >
-                      {profileMessage}
-                    </p>
-                  )}
-                  {profileError && (
-                    <p
-                      role="alert"
-                      className="border border-rose-500 bg-rose-950/70 p-3 text-sm text-rose-100"
-                    >
-                      {profileError}
-                    </p>
-                  )}
-
-                  <div className="flex justify-end">
-                    <button
-                      type="submit"
-                      disabled={profileSaving}
-                      className="pixel-btn-rpg-gold disabled:cursor-wait disabled:opacity-60"
-                    >
-                      {profileSaving
-                        ? "ENREGISTREMENT..."
-                        : "ENREGISTRER MES RÉPONSES"}
-                    </button>
-                  </div>
-                </form>
-              )}
             </section>
           )}
 
