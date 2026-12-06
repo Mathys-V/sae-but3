@@ -5,7 +5,12 @@ import {
   useKeybindingsStore,
 } from "../../store/keybindingsStore.js";
 import { playBossSfx } from "../boss/bossAudio.js";
-import { spawnFloatingText, spawnImpactRing } from "../boss/arena/arenaEffects.js";
+import {
+  bindScaledCanvasMouse,
+  spawnFloatingText,
+  spawnImpactRing,
+  spawnOneWayDeskPlatforms,
+} from "../boss/arena/arenaEffects.js";
 
 const ARENA_W = 800;
 const ARENA_H = 600;
@@ -121,30 +126,11 @@ function buildRoomGeometry(k, state) {
     "tuto-floor",
   ]);
 
-  for (const plat of TUTO_PLATFORMS) {
-    const platObj = k.add([
-      k.sprite("platform-desk"),
-      k.pos(plat.x, plat.y),
-      k.area({ shape: new k.Rect(k.vec2(0, 0), plat.w, plat.h) }),
-      k.body({ isStatic: true }),
-      k.z(20),
-      "tuto-platform",
-    ]);
-
-    platObj.onBeforePhysicsResolve((col) => {
-      const target = col.target;
-      if (!target) return;
-      if (state.stage === "phase_portal" || (target._dropThroughTimer || 0) > 0) {
-        col.preventResolution();
-        return;
-      }
-      const velY = target.vel ? target.vel.y : 0;
-      const prevFeetY = target.pos.y - velY * k.dt();
-      if (velY < -5 || prevFeetY > plat.y + 12) {
-        col.preventResolution();
-      }
-    });
-  }
+  spawnOneWayDeskPlatforms(k, TUTO_PLATFORMS, {
+    tag: "tuto-platform",
+    footOffsetY: 0,
+    isDisabled: () => state.stage === "phase_portal",
+  });
 }
 
 function createDoyenGuideActor(k, state) {
@@ -170,36 +156,24 @@ function createDoyenGuideActor(k, state) {
 
 function fireTutorialBolt(k, origin, dirVec) {
   playBossSfx("hit", 0.42);
-  const angleDeg = (Math.atan2(dirVec.y, dirVec.x) * 180) / Math.PI;
   const bolt = k.add([
     k.sprite("proj-player-bolt"),
     k.pos(origin.x, origin.y),
     k.anchor("center"),
-    k.rotate(angleDeg),
+    k.rotate((Math.atan2(dirVec.y, dirVec.x) * 180) / Math.PI),
     k.scale(1.3),
     k.area({ shape: new k.Rect(k.vec2(0, 0), 18, 12) }),
+    k.move(dirVec, 620),
+    k.offscreen({ destroy: true }),
     k.z(60),
     "tuto-player-bolt",
   ]);
 
-  let alive = true;
-  const destroyBolt = () => {
-    alive = false;
-    if (bolt.exists()) k.destroy(bolt);
-  };
-
-  bolt.onUpdate(() => {
-    if (!alive) return;
-    bolt.pos.x += dirVec.x * 620 * k.dt();
-    bolt.pos.y += dirVec.y * 620 * k.dt();
-    if (bolt.pos.x < 0 || bolt.pos.x > ARENA_W || bolt.pos.y < 0 || bolt.pos.y > ARENA_H) {
-      destroyBolt();
-    }
-  });
-
+  let hitHandled = false;
   bolt.onCollide("tuto-target-bug", (target) => {
-    if (!alive || typeof target.hitDummy !== "function") return;
-    destroyBolt();
+    if (hitHandled || typeof target.hitDummy !== "function") return;
+    hitHandled = true;
+    if (bolt.exists()) k.destroy(bolt);
     target.hitDummy();
   });
 }
@@ -209,18 +183,7 @@ function setupTutoPlayer(k, state) {
   const unsubscribe = useKeybindingsStore.subscribe((next) => {
     keys = buildTutoKeysCache(next.bindings);
   });
-
-  let mouseArenaPos = null;
-  const updateMousePos = (e) => {
-    const rect = k.canvas?.getBoundingClientRect?.();
-    if (!rect || rect.width <= 0 || rect.height <= 0) return;
-    mouseArenaPos = k.vec2(
-      ((e.clientX - rect.left) / rect.width) * ARENA_W,
-      ((e.clientY - rect.top) / rect.height) * ARENA_H,
-    );
-  };
-  k.canvas?.addEventListener("pointermove", updateMousePos, { passive: true });
-  k.canvas?.addEventListener("pointerdown", updateMousePos, { passive: true });
+  const mouseTracker = bindScaledCanvasMouse(k, ARENA_W, ARENA_H);
 
   const player = k.add([
     k.sprite("tuto-idle", { anim: "idle" }),
@@ -249,6 +212,7 @@ function setupTutoPlayer(k, state) {
   };
 
   const computeAimDirection = (useMousePos) => {
+    const mouseArenaPos = mouseTracker.getPos();
     if (!useMousePos || !mouseArenaPos) return k.vec2(facingX, 0);
     const chestPos = player.pos.add(0, -24);
     const diff = mouseArenaPos.sub(chestPos);
@@ -327,8 +291,7 @@ function setupTutoPlayer(k, state) {
 
   const cleanup = () => {
     unsubscribe();
-    k.canvas?.removeEventListener("pointermove", updateMousePos);
-    k.canvas?.removeEventListener("pointerdown", updateMousePos);
+    mouseTracker.dispose();
   };
 
   return { player, cleanup };
