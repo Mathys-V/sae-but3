@@ -5,6 +5,7 @@ import { alertDialog } from "../store/dialogStore";
 import { useEconomyStore } from "../game/casino/economyStore";
 import { useAudioSettingsStore, getEffectiveSfxVolume } from "../store/audioSettingsStore";
 import KeybindingsEditor from "../components/KeybindingsEditor";
+import CreditsPanel from "../components/CreditsPanel";
 
 const AVATAR_COST = 50;
 
@@ -50,7 +51,7 @@ function EvilSettings() {
     document.title = "EvilJV | Paramètres & Profil";
   }, []);
 
-  const initialTab = ["profil", "controles", "sons"].includes(searchParams.get("tab"))
+  const initialTab = ["profil", "controles", "sons", "credits"].includes(searchParams.get("tab"))
     ? searchParams.get("tab")
     : "profil";
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -120,7 +121,7 @@ function EvilSettings() {
             Paramètres & Profil
           </h1>
           <p className="text-xs sm:text-sm text-amber-100/85 mt-1 font-vcr">
-            Personnalisez votre apparence, vos touches de jeu et votre environnement audio
+            Personnalisez votre apparence, vos touches, votre audio et consultez les crédits des assets
           </p>
         </div>
 
@@ -155,6 +156,14 @@ function EvilSettings() {
           >
             <span>🔊</span>
             <span>SONS & VOLUME</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("credits")}
+            className={`pixel-tab-rpg ${activeTab === "credits" ? "active" : ""}`}
+          >
+            <span>📜</span>
+            <span>CRÉDITS</span>
           </button>
         </div>
 
@@ -364,6 +373,11 @@ function EvilSettings() {
             </div>
           </div>
         )}
+
+        {/* ========================================================
+            ONGLET 4 : CRÉDITS & LICENCES DES ASSETS PAR JEU / PAGE
+            ======================================================== */}
+        {activeTab === "credits" && <CreditsPanel />}
       </main>
     </div>
   );

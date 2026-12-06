@@ -8,10 +8,12 @@ import {
   loadPersonalRecords,
 } from "../utils/personalRecords.js";
 import {
-  computeBossUnlockStatus,
+  computeCursusUnlockStatus,
   loadBossDevUnlock,
   loadDiplomaData,
+  loadTierDemoUnlocks,
   setBossDevUnlock,
+  setTierDemoUnlock,
 } from "../game/boss/bossPersistence.js";
 
 const COURSE_TO_GAME_KEY = {
@@ -45,13 +47,32 @@ function formatCourseRecordBadge(courseId, serverSummary, localRecords) {
   return `🏆 Record : ${bestScore} pts${rankSuffix}`;
 }
 
+function DemoUnlockToggleButton({ active, onToggle, title }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      className={`font-vcr text-xs px-2.5 py-1 border font-bold cursor-pointer transition ${
+        active
+          ? "bg-emerald-950/80 text-emerald-200 border-emerald-400 hover:border-emerald-300"
+          : "bg-[#1a2236] text-amber-200 border-[#9e7b36] hover:border-amber-400"
+      }`}
+      title={title}
+    >
+      {active ? "🔓 Déverrouillé (Démo)" : "🔓 Déverrouiller (Démo)"}
+    </button>
+  );
+}
+
 /**
  * Carte RPG pixel-art d'un jeu jouable dans le catalogue Mes jeux.
  */
-function CourseCard({ cours, recordLabel }) {
+function CourseCard({ cours, recordLabel, locked = false, lockReason = "" }) {
   return (
     <div
-      className="pixel-rpg-card relative overflow-hidden p-4 flex flex-col justify-between min-h-[10.5rem] group"
+      className={`pixel-rpg-card relative overflow-hidden p-4 flex flex-col justify-between min-h-[10.5rem] group ${
+        locked ? "opacity-80" : ""
+      }`}
       style={
         cours.bgImage
           ? {
@@ -67,7 +88,9 @@ function CourseCard({ cours, recordLabel }) {
           <img
             src={cours.spriteIcon}
             alt={cours.nom}
-            className="w-16 h-16 object-contain pixelated filter drop-shadow-[0_4px_10px_rgba(0,0,0,0.85)]"
+            className={`w-16 h-16 object-contain pixelated filter drop-shadow-[0_4px_10px_rgba(0,0,0,0.85)] ${
+              locked ? "grayscale opacity-70" : ""
+            }`}
           />
         </div>
       )}
@@ -92,10 +115,16 @@ function CourseCard({ cours, recordLabel }) {
         <span className="text-xs text-amber-200 font-semibold font-vcr">
           {recordLabel}
         </span>
-        <Link to={cours.path} className="pixel-btn-rpg-gold text-xs sm:text-sm py-1.5 px-3.5">
-          <span>▶</span>
-          <span>Lancer</span>
-        </Link>
+        {locked ? (
+          <span className="pixel-btn-rpg opacity-65 cursor-not-allowed text-xs py-1.5 px-3">
+            🔒 {lockReason}
+          </span>
+        ) : (
+          <Link to={cours.path} className="pixel-btn-rpg-gold text-xs sm:text-sm py-1.5 px-3.5">
+            <span>▶</span>
+            <span>Lancer</span>
+          </Link>
+        )}
       </div>
     </div>
   );
@@ -119,18 +148,11 @@ function FinalExamBossSection({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onToggleDevUnlock(!unlockStatus.devUnlocked)}
-          className={`font-vcr text-xs px-2.5 py-1 border font-bold cursor-pointer transition ${
-            unlockStatus.devUnlocked
-              ? "bg-amber-900/80 text-amber-100 border-amber-400"
-              : "bg-[#1a2236] text-amber-200 border-[#9e7b36] hover:border-amber-400"
-          }`}
-          title="Déverrouiller ou reverrouiller l'accès développeur au Boss Final"
-        >
-          {unlockStatus.devUnlocked ? "🔓 Déverrouillé (Dev)" : "🔓 Déverrouiller (Dev)"}
-        </button>
+        <DemoUnlockToggleButton
+          active={unlockStatus.devUnlocked}
+          onToggle={() => onToggleDevUnlock(!unlockStatus.devUnlocked)}
+          title="Déverrouiller ou reverrouiller le Boss Final pour la démonstration"
+        />
       </div>
 
       {/* Les 3 Sceaux de Validation (sans le tutoriel) */}
@@ -227,6 +249,11 @@ function EvilGames() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [userId, isGuest, guestSessionId, recordTick],
   );
+  const tierDemoUnlocks = useMemo(
+    () => loadTierDemoUnlocks(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [userId, isGuest, guestSessionId, recordTick],
+  );
   const diplomaData = useMemo(
     () => loadDiplomaData(),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -283,10 +310,17 @@ function EvilGames() {
       ? serverSummaryState.records
       : null;
 
-  const bossUnlockStatus = useMemo(
-    () => computeBossUnlockStatus(serverSummary, localRecords, devUnlocked),
-    [serverSummary, localRecords, devUnlocked],
+  const cursusStatus = useMemo(
+    () =>
+      computeCursusUnlockStatus(
+        serverSummary,
+        localRecords,
+        tierDemoUnlocks,
+        devUnlocked,
+      ),
+    [serverSummary, localRecords, tierDemoUnlocks, devUnlocked],
   );
+  const bossUnlockStatus = cursusStatus.boss;
 
   const bossBestScore = resolveNumericMetric(
     serverSummary?.["boss-final"]?.best_score,
@@ -325,15 +359,27 @@ function EvilGames() {
         </div>
       </section>
 
-      {/* BUT 2 - Badge Déverrouillé (Dev) conservé */}
+      {/* BUT 2 */}
       <section className="pixel-rpg-panel p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-alagard text-2xl sm:text-3xl text-amber-200 tracking-wide">
-            BUT 2
-          </h2>
-          <span className="font-vcr text-xs px-2.5 py-1 bg-amber-900/75 text-amber-200 border border-amber-400 font-bold">
-            🔓 Déverrouillé (Dev)
-          </span>
+          <div>
+            <h2 className="font-alagard text-2xl sm:text-3xl text-amber-200 tracking-wide">
+              BUT 2
+            </h2>
+            <p className="text-xs text-slate-300 font-sans mt-0.5">
+              {cursusStatus.but2NaturallyUnlocked
+                ? "✓ Débloqué après validation complète du BUT 1."
+                : "Terminez tous les jeux du BUT 1 pour débloquer le BUT 2."}
+            </p>
+          </div>
+          <DemoUnlockToggleButton
+            active={cursusStatus.but2Demo}
+            onToggle={() => {
+              setTierDemoUnlock("but2", !cursusStatus.but2Demo);
+              setRecordTick((t) => t + 1);
+            }}
+            title="Déverrouiller ou reverrouiller le BUT 2 pour la démonstration"
+          />
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {jeuxBUT2.map((cours) => (
@@ -341,20 +387,34 @@ function EvilGames() {
               key={cours.id}
               cours={cours}
               recordLabel={formatCourseRecordBadge(cours.id, serverSummary, localRecords)}
+              locked={!cursusStatus.but2Unlocked}
+              lockReason="Validez le BUT 1"
             />
           ))}
         </div>
       </section>
 
-      {/* BUT 3 - Badge Déverrouillé (Dev) conservé */}
+      {/* BUT 3 */}
       <section className="pixel-rpg-panel p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-alagard text-2xl sm:text-3xl text-amber-200 tracking-wide">
-            BUT 3
-          </h2>
-          <span className="font-vcr text-xs px-2.5 py-1 bg-emerald-900/75 text-emerald-200 border border-emerald-400 font-bold">
-            🔓 Déverrouillé (Dev)
-          </span>
+          <div>
+            <h2 className="font-alagard text-2xl sm:text-3xl text-amber-200 tracking-wide">
+              BUT 3
+            </h2>
+            <p className="text-xs text-slate-300 font-sans mt-0.5">
+              {cursusStatus.but3NaturallyUnlocked
+                ? "✓ Débloqué après validation complète des BUT 1 & 2."
+                : "Terminez tous les jeux du BUT 2 pour débloquer le BUT 3."}
+            </p>
+          </div>
+          <DemoUnlockToggleButton
+            active={cursusStatus.but3Demo}
+            onToggle={() => {
+              setTierDemoUnlock("but3", !cursusStatus.but3Demo);
+              setRecordTick((t) => t + 1);
+            }}
+            title="Déverrouiller ou reverrouiller le BUT 3 pour la démonstration"
+          />
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {jeuxBUT3.map((cours) => (
@@ -362,6 +422,8 @@ function EvilGames() {
               key={cours.id}
               cours={cours}
               recordLabel={formatCourseRecordBadge(cours.id, serverSummary, localRecords)}
+              locked={!cursusStatus.but3Unlocked}
+              lockReason="Validez le BUT 2"
             />
           ))}
         </div>

@@ -85,12 +85,19 @@ function buildArenaGeometry(k, state) {
       k.pos(plat.x, plat.y),
       k.area({ shape: new k.Rect(k.vec2(0, 0), plat.w, plat.h) }),
       k.body({ isStatic: true }),
-      k.platformEffector({ surfaceArc: 170 }),
       k.z(20),
       "arena-platform",
     ]);
     platObj.onBeforePhysicsResolve((col) => {
-      if (state.phase !== 4 || (col.target?._dropThroughTimer || 0) > 0) {
+      const target = col.target;
+      if (!target) return;
+      if (state.phase !== 4 || (target._dropThroughTimer || 0) > 0) {
+        col.preventResolution();
+        return;
+      }
+      const velY = target.vel ? target.vel.y : 0;
+      const prevBottomY = target.pos.y + 16 - velY * k.dt();
+      if (velY < -5 || prevBottomY > plat.y + 12) {
         col.preventResolution();
       }
     });
