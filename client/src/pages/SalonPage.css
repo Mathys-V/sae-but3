@@ -727,3 +727,41 @@
   }
 
 }
+
+/* En cas d'erreurs de synchronisation du salon */
+.salon-sync-error {
+  position: absolute;
+  z-index: 8;
+  top: 15%;
+  left: 50%;
+  width: min(600px, calc(100% - 2rem));
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  transform: translateX(-50%);
+  border: 2px solid #d88a70;
+  background: #351c23;
+  color: #ffe4dc;
+  font-family: "VCR_OSD", monospace;
+  font-size: 0.7rem;
+  line-height: 1.5;
+  text-align: center;
+  box-shadow: 3px 3px 0 #090b10;
+}
+
+/* État des boutons désactivés */
+.salon-launch-button:disabled,
+.salon-door-exit:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.salon-launch-button:disabled:hover {
+  filter: none;
+  transform: none;
+}
+
+/* Erreur ou absence de jeux disponibles */
+.salon-no-common-game[role="alert"] {
+  border-color: #9b514c;
+  color: #ffb6a9;
+}

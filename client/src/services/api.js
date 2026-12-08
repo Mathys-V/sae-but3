@@ -368,3 +368,79 @@ export const deleteGameProgress = async (token, gameKey) => {
     return { success: false, offline: true };
   }
 };
+
+//multijoueur gestion des salons
+
+const sessionRequest = async (path, token, options = {}) => {
+  if (!token) {
+    return {
+      success: false,
+      error: "Tu dois être connecté avec un compte pour jouer en multijoueur.",
+    };
+  }
+
+  try {
+    const response = await fetch(`${API_URL}/sessions${path}`, {
+      ...options,
+      headers: {
+        ...(options.body ? { "Content-Type": "application/json" } : {}),
+        Authorization: `Bearer ${token}`,
+        ...options.headers,
+      },
+    });
+
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      return {
+        success: false,
+        error: data?.detail || `Erreur serveur (HTTP ${response.status}).`,
+      };
+    }
+
+    return { success: true, data };
+  } catch (error) {
+    console.error("Erreur API multijoueur :", error);
+    return {
+      success: false,
+      error: "Impossible de joindre le serveur.",
+    };
+  }
+};
+
+// Créer un salon
+export const createMultiplayerSession = (token, maxPlayers = 4) =>
+  sessionRequest("", token, {
+    method: "POST",
+    body: JSON.stringify({
+      max_players: maxPlayers,
+    }),
+  });
+
+// Rejoindre un salon avec son code
+export const joinMultiplayerSession = (token, inviteCode) =>
+  sessionRequest("/join", token, {
+    method: "POST",
+    body: JSON.stringify({ invite_code: inviteCode }),
+  });
+
+// Récupérer les informations d'un salon
+export const fetchMultiplayerSession = (token, sessionId) =>
+  sessionRequest(`/${sessionId}`, token);
+
+// Quitter un salon
+export const leaveMultiplayerSession = (token, sessionId) =>
+  sessionRequest(`/${sessionId}/leave`, token, {
+    method: "POST",
+  });
+
+  // Récupérer les jeux disponibles en multijoueur
+export const fetchMultiplayerGames = (token) =>
+  sessionRequest("/games", token);
+
+// Choisir le jeu du salon
+export const selectMultiplayerGame = (token, sessionId, gameId) =>
+  sessionRequest(`/${sessionId}/game`, token, {
+    method: "PATCH",
+    body: JSON.stringify({ game_id: gameId }),
+  });
