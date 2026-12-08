@@ -15,6 +15,7 @@ from schemas.sessions import CreateSessionRequest, JoinSessionRequest, SelectSes
 from security import get_current_user
 
 router = APIRouter(prefix="/api/sessions", tags=["Multiplayer Sessions"])
+SESSION_NOT_FOUND = "Salon introuvable."
 
 
 def _get_players(db: Session, session_id: int):
@@ -111,7 +112,10 @@ def create_session(
     return _session_response(db, session)
 
 
-@router.post("/join")
+@router.post(
+    "/join",
+    responses={404: {"description": "Code de salon invalide."}}
+)
 def join_session(
     req: JoinSessionRequest,
     db: Session = Depends(get_db),
@@ -228,7 +232,9 @@ def get_multiplayer_games(
         for game in games
     ]
 
-@router.get("/{session_id}")
+@router.get( "/{session_id}",
+    responses={404: {"description": SESSION_NOT_FOUND}}
+    )
 def get_session(
     session_id: int,
     db: Session = Depends(get_db),
@@ -243,7 +249,7 @@ def get_session(
     )
 
     if not session:
-        raise HTTPException(status_code=404, detail="Salon introuvable.")
+        raise HTTPException(status_code=404, detail=SESSION_NOT_FOUND)
 
     member = (
         db.query(SessionUser)
@@ -264,7 +270,9 @@ def get_session(
     return _session_response(db, session)
 
 
-@router.post("/{session_id}/leave")
+@router.post( "/{session_id}/leave",
+    responses={404: {"description": SESSION_NOT_FOUND}}
+    )
 def leave_session(
     session_id: int,
     db: Session = Depends(get_db),
@@ -279,7 +287,7 @@ def leave_session(
     )
 
     if not session:
-        raise HTTPException(status_code=404, detail="Salon introuvable.")
+        raise HTTPException(status_code=404, detail=SESSION_NOT_FOUND)
 
     member = (
         db.query(SessionUser)
@@ -340,7 +348,9 @@ def leave_session(
     }
 
 
-@router.patch("/{session_id}/game")
+@router.patch("/{session_id}/game",
+    responses={404: {"description": "Salon ou jeu introuvable."}}
+    )
 def select_session_game(
     session_id: int,
     req: SelectSessionGameRequest,
@@ -356,7 +366,7 @@ def select_session_game(
     )
 
     if not session:
-        raise HTTPException(status_code=404, detail="Salon introuvable.")
+        raise HTTPException(status_code=404, detail=SESSION_NOT_FOUND)
 
     if session.host_id != current_user.user_id:
         raise HTTPException(
