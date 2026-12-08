@@ -114,7 +114,9 @@ def create_session(
 
 @router.post(
     "/join",
-    responses={404: {"description": "Code de salon invalide."}}
+    responses={404: {"description": "Code de salon invalide."},
+            409: {"description": "Salon complet ou n'acceptant plus de joueurs."},
+            },
 )
 def join_session(
     req: JoinSessionRequest,
@@ -349,7 +351,9 @@ def leave_session(
 
 
 @router.patch("/{session_id}/game",
-    responses={404: {"description": "Salon ou jeu introuvable."}}
+    responses={404: {"description": "Salon ou jeu introuvable."},
+                409: {"description": "Salon déjà démarré ou capacité incompatible."},
+                },
     )
 def select_session_game(
     session_id: int,

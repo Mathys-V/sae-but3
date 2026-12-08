@@ -73,6 +73,12 @@ function SalonPage() {
 
   const hostName = hostPlayer?.pseudo || room?.host || "Hôte du salon";
 
+  const displayedGameError = token
+    ? gameError
+    : "Connecte-toi avec un compte pour consulter les jeux.";
+
+  const isGamesLoading = Boolean(token) && gamesLoading;
+
   // Récupération des informations du salon
   // Actualisation toutes les 3 secondes en attendant Socket.IO
   useEffect(() => {
@@ -93,9 +99,11 @@ function SalonPage() {
       }
     };
 
-    loadSession();
+    void loadSession();
 
-    const interval = window.setInterval(loadSession, 3000);
+    const interval = window.setInterval(() => {
+      void loadSession();
+    }, 3000);
 
     return () => {
       active = false;
@@ -105,35 +113,40 @@ function SalonPage() {
 
   // Récupération des jeux disponibles
   useEffect(() => {
-    if (!token) {
-      setGamesLoading(false);
-      setGameError("Connecte-toi avec un compte pour consulter les jeux.");
-      return undefined;
-    }
+    if (!token) return undefined;
 
     let active = true;
 
     const loadGames = async () => {
-      const result = await fetchMultiplayerGames(token);
+      try {
+        const result = await fetchMultiplayerGames(token);
 
-      if (!active) return;
+        if (!active) return;
 
-      if (result.success) {
-        setGames(result.data || []);
-        setGameError("");
-      } else {
-        setGameError(result.error);
+        if (result.success) {
+          setGames(result.data || []);
+          setGameError("");
+        } else {
+          setGameError(result.error);
+        }
+      } catch {
+        if (active) {
+          setGameError("Impossible de charger les jeux.");
+        }
+      } finally {
+        if (active) {
+          setGamesLoading(false);
+        }
       }
-
-      setGamesLoading(false);
     };
 
-    loadGames();
+    void loadGames();
 
     return () => {
       active = false;
     };
   }, [token]);
+
 
   // Ouverture de la fenêtre des paramètres
   useEffect(() => {
@@ -175,6 +188,8 @@ function SalonPage() {
       }
 
       setSessionData(result.data);
+    } catch {
+      setGameError("Impossible de modifier le jeu du salon.");
     } finally {
       setActionLoading(false);
     }
@@ -197,6 +212,8 @@ function SalonPage() {
 
       sessionStorage.removeItem(ROOM_STORAGE_KEY);
       navigate("/multijoueur");
+    } catch {
+      setSyncError("Impossible de quitter le salon.");
     } finally {
       setActionLoading(false);
     }
@@ -241,7 +258,9 @@ function SalonPage() {
           id="salon-common-game"
           value={sessionData?.game_id || ""}
           disabled={gamesLoading || actionLoading || games.length === 0}
-          onChange={(event) => selectCommonGame(event.target.value)}
+          onChange={(event) => {
+              void selectCommonGame(event.target.value);
+          }}
         >
           <option value="">Sélectionner un jeu</option>
 
@@ -265,6 +284,16 @@ function SalonPage() {
         L'hôte n'a pas encore choisi de jeu.
       </p>
     );
+  }
+
+  let launchTitle;
+
+  if (!isHost) {
+    launchTitle = "Seul l'hôte peut lancer la partie.";
+  } else if (!sessionData?.game_id) {
+    launchTitle = "L'hôte doit d'abord choisir un jeu.";
+  } else {
+    launchTitle = "Le lancement sera raccordé à l'étape suivante.";
   }
 
   // Empêcher l'accès à un ancien salon local sans identifiant serveur
@@ -430,7 +459,9 @@ function SalonPage() {
         <button
           className="salon-door-exit"
           type="button"
-          onClick={leaveRoom}
+          onClick={() => {
+            void leaveRoom();
+          }}
           disabled={actionLoading}
           aria-label="Quitter le salon par la porte"
           title="Quitter le salon"
@@ -451,13 +482,7 @@ function SalonPage() {
             type="button"
             disabled={!isHost || !sessionData?.game_id}
             onClick={() => setLaunchNotice(true)}
-            title={
-              !isHost
-                ? "Seul l'hôte peut lancer la partie."
-                : !sessionData?.game_id
-                  ? "L'hôte doit d'abord choisir un jeu."
-                  : "Le lancement sera raccordé à l'étape suivante."
-            }
+            title={launchTitle}
           >
             <span aria-hidden="true">▶</span> Lancer
           </button>
@@ -519,15 +544,15 @@ function SalonPage() {
 
                   {commonGameDisplay}
 
-                  {gamesLoading && (
+                  {isGamesLoading && (
                     <p className="salon-no-common-game">
                       Chargement des jeux...
                     </p>
                   )}
 
-                  {gameError && (
+                  {displayedGameError && (
                     <p className="salon-no-common-game" role="alert">
-                      {gameError}
+                      {displayedGameError}
                     </p>
                   )}
                 </div>
