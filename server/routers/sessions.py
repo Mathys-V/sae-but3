@@ -11,7 +11,7 @@ from database import get_db
 from models.games import Game
 from models.sessions import SessionGame, SessionUser
 from models.user import User
-from schemas.sessions import CreateSessionRequest, JoinSessionRequest
+from schemas.sessions import CreateSessionRequest, JoinSessionRequest, SelectSessionGameRequest
 from security import get_current_user
 
 router = APIRouter(prefix="/api/sessions", tags=["Multiplayer Sessions"])
@@ -81,49 +81,16 @@ def create_session(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Crée un salon multijoueur."""
-
-    game = (
-        db.query(Game)
-        .filter(Game.game_id == req.game_id)
-        .first()
-    )
-
-    if not game or not game.active_flag:
-        raise HTTPException(
-            status_code=404,
-            detail="Jeu introuvable ou désactivé."
-        )
-
-    if not game.multiplayer_flag:
-        raise HTTPException(
-            status_code=400,
-            detail="Ce jeu ne permet pas le multijoueur."
-        )
-
-    min_players = max(2, int(game.min_players))
-    max_allowed = min(4, int(game.max_players))
-
-    max_players = (
-        req.max_players
-        if req.max_players is not None
-        else max_allowed
-    )
-
-    if max_players < min_players or max_players > max_allowed:
-        raise HTTPException(
-            status_code=400,
-            detail="Nombre de joueurs incompatible avec ce jeu."
-        )
+    """Crée un salon multijoueur sans jeu sélectionné."""
 
     code = _generate_invite_code(db)
 
     session = SessionGame(
         host_id=current_user.user_id,
         status="waiting",
-        current_game_id=game.game_id,
+        current_game_id=None,
         invite_code=code,
-        max_players=max_players,
+        max_players=req.max_players,
     )
 
     db.add(session)
@@ -233,6 +200,33 @@ def join_session(
 
     return _session_response(db, session)
 
+@router.get("/games")
+def get_multiplayer_games(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Liste les jeux actifs compatibles avec le multijoueur."""
+
+    games = (
+        db.query(Game)
+        .filter(
+            Game.active_flag.is_(True),
+            Game.multiplayer_flag.is_(True),
+        )
+        .order_by(Game.name.asc())
+        .all()
+    )
+
+    return [
+        {
+            "game_id": game.game_id,
+            "name": game.name,
+            "description": game.description,
+            "min_players": game.min_players,
+            "max_players": game.max_players,
+        }
+        for game in games
+    ]
 
 @router.get("/{session_id}")
 def get_session(
@@ -344,3 +338,85 @@ def leave_session(
         "new_host_id": session.host_id,
         "players": _get_players(db, session_id),
     }
+
+
+@router.patch("/{session_id}/game")
+def select_session_game(
+    session_id: int,
+    req: SelectSessionGameRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Permet à l'hôte de sélectionner le jeu du salon."""
+
+    session = (
+        db.query(SessionGame)
+        .filter(SessionGame.session_id == session_id)
+        .first()
+    )
+
+    if not session:
+        raise HTTPException(status_code=404, detail="Salon introuvable.")
+
+    if session.host_id != current_user.user_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Seul l'hôte peut choisir le jeu."
+        )
+
+    if session.status != "waiting":
+        raise HTTPException(
+            status_code=409,
+            detail="Le jeu ne peut plus être modifié."
+        )
+
+    game = (
+        db.query(Game)
+        .filter(Game.game_id == req.game_id)
+        .first()
+    )
+
+    if not game or not game.active_flag:
+        raise HTTPException(
+            status_code=404,
+            detail="Jeu introuvable ou désactivé."
+        )
+
+    if not game.multiplayer_flag:
+        raise HTTPException(
+            status_code=400,
+            detail="Ce jeu ne permet pas le multijoueur."
+        )
+
+    active_count = (
+        db.query(func.count(SessionUser.session_user_id))
+        .filter(
+            SessionUser.session_id == session_id,
+            SessionUser.left_at.is_(None),
+        )
+        .scalar()
+        or 0
+    )
+
+    # Adapter la capacité du salon aux limites du jeu
+    new_max_players = min(session.max_players, game.max_players)
+
+    if new_max_players < game.min_players:
+        raise HTTPException(
+            status_code=400,
+            detail="Ce salon ne peut pas accueillir le nombre minimum de joueurs."
+        )
+
+    if active_count > new_max_players:
+        raise HTTPException(
+            status_code=409,
+            detail="Il y a trop de joueurs pour ce jeu."
+        )
+
+    session.current_game_id = game.game_id
+    session.max_players = new_max_players
+
+    db.commit()
+    db.refresh(session)
+
+    return _session_response(db, session)
