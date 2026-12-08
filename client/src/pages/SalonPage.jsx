@@ -1,22 +1,19 @@
+
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore.js";
-import { ressourcesBUT } from "../data/ressources.js";
+import {
+  fetchMultiplayerGames,
+  fetchMultiplayerSession,
+  leaveMultiplayerSession,
+  selectMultiplayerGame,
+} from "../services/api.js";
 import deskImage from "../assets/desk.png";
 import doorImage from "../assets/door.png";
 import classroomBackground from "../assets/backgrounds/classroombg.jpg";
 import "./SalonPage.css";
 
 const ROOM_STORAGE_KEY = "evil_multiplayer_room";
-const ROOM_SETTINGS_STORAGE_KEY = "evil_multiplayer_settings_";
-const GAME_OPTIONS = Object.values(ressourcesBUT)
-  .flat()
-  .filter((course) => course.gameKey && course.path)
-  .map((course) => ({
-    id: course.gameKey,
-    name: course.tag || course.nom,
-    icon: course.spriteIcon,
-  }));
 
 function readStoredRoom() {
   try {
@@ -27,49 +24,192 @@ function readStoredRoom() {
   }
 }
 
-function readRoomSettings(roomCode) {
-  if (!roomCode) return null;
-  try {
-    const raw = localStorage.getItem(`${ROOM_SETTINGS_STORAGE_KEY}${roomCode}`);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
 function SalonPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, role, avatar, userId } = useAuthStore();
+
+  const { user, avatar, userId, token } = useAuthStore();
+
   const room = location.state?.room || readStoredRoom();
+
+  const [sessionData, setSessionData] = useState(() =>
+    room
+      ? {
+          ...room,
+          invite_code: room.invite_code || room.code,
+        }
+      : null
+  );
+
+  const [games, setGames] = useState([]);
+  const [gamesLoading, setGamesLoading] = useState(true);
+  const [gameError, setGameError] = useState("");
+  const [syncError, setSyncError] = useState("");
+  const [actionLoading, setActionLoading] = useState(false);
+
   const [chatOpen, setChatOpen] = useState(false);
   const [chatDraft, setChatDraft] = useState("");
   const [chatMessages, setChatMessages] = useState([]);
+
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [launchNotice, setLaunchNotice] = useState(false);
+
   const settingsDialogRef = useRef(null);
-  const [commonGameKey, setCommonGameKey] = useState(
-    () => readRoomSettings(room?.code)?.gameKey || room?.commonGameKey || "",
+
+  const sessionId = room?.session_id;
+  const roomCode = sessionData?.invite_code || room?.code;
+
+  const players = sessionData?.players || [];
+
+  const isHost =
+    userId != null &&
+    Number(sessionData?.host_id ?? room?.host_id) === Number(userId);
+
+  const hostPlayer = players.find((player) => player.role === "host");
+
+  const commonGame = games.find(
+    (game) => Number(game.game_id) === Number(sessionData?.game_id)
   );
 
-  const isAdmin = room?.mode === "create" || role === "admin";
-  const commonGame = GAME_OPTIONS.find((game) => game.id === commonGameKey);
-  const seatIndex = Math.abs(Number(userId) || (user || "").length) % 3;
-  const playerClassName = isAdmin
-    ? "salon-player salon-player-teacher"
-    : "salon-player salon-player-student salon-seat-" + seatIndex;
-  const leaveRoom = () => {
-    try {
-      sessionStorage.removeItem(ROOM_STORAGE_KEY);
-    } catch {
-      // La navigation reste possible si le stockage est indisponible.
+  const hostName = hostPlayer?.pseudo || room?.host || "Hôte du salon";
+
+  // Récupération des informations du salon
+  // Actualisation toutes les 3 secondes en attendant Socket.IO
+  useEffect(() => {
+    if (!token || !sessionId) return undefined;
+
+    let active = true;
+
+    const loadSession = async () => {
+      const result = await fetchMultiplayerSession(token, sessionId);
+
+      if (!active) return;
+
+      if (result.success) {
+        setSessionData(result.data);
+        setSyncError("");
+      } else {
+        setSyncError(result.error);
+      }
+    };
+
+    loadSession();
+
+    const interval = window.setInterval(loadSession, 3000);
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [token, sessionId]);
+
+  // Récupération des jeux disponibles
+  useEffect(() => {
+    if (!token) {
+      setGamesLoading(false);
+      setGameError("Connecte-toi avec un compte pour consulter les jeux.");
+      return undefined;
     }
-    navigate("/multijoueur");
+
+    let active = true;
+
+    const loadGames = async () => {
+      const result = await fetchMultiplayerGames(token);
+
+      if (!active) return;
+
+      if (result.success) {
+        setGames(result.data || []);
+        setGameError("");
+      } else {
+        setGameError(result.error);
+      }
+
+      setGamesLoading(false);
+    };
+
+    loadGames();
+
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  // Ouverture de la fenêtre des paramètres
+  useEffect(() => {
+    if (
+      settingsOpen &&
+      settingsDialogRef.current &&
+      !settingsDialogRef.current.open
+    ) {
+      settingsDialogRef.current.showModal();
+    }
+  }, [settingsOpen]);
+
+  const closeSettings = () => {
+    if (settingsDialogRef.current?.open) {
+      settingsDialogRef.current.close();
+    }
+
+    setSettingsOpen(false);
   };
+
+  // Sélection du jeu par l'hôte
+  const selectCommonGame = async (gameId) => {
+    if (!isHost || !gameId || actionLoading) return;
+
+    setActionLoading(true);
+    setGameError("");
+    setLaunchNotice(false);
+
+    try {
+      const result = await selectMultiplayerGame(
+        token,
+        sessionId,
+        Number(gameId)
+      );
+
+      if (!result.success) {
+        setGameError(result.error);
+        return;
+      }
+
+      setSessionData(result.data);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // Quitter réellement le salon
+  const leaveRoom = async () => {
+    if (!token || !sessionId || actionLoading) return;
+
+    setActionLoading(true);
+    setSyncError("");
+
+    try {
+      const result = await leaveMultiplayerSession(token, sessionId);
+
+      if (!result.success) {
+        setSyncError(result.error);
+        return;
+      }
+
+      sessionStorage.removeItem(ROOM_STORAGE_KEY);
+      navigate("/multijoueur");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // Chat temporaire : messages locaux uniquement pour le moment
   const sendChatMessage = (event) => {
     event.preventDefault();
+
     const text = chatDraft.trim();
+
     if (!text) return;
+
     setChatMessages((messages) => [
       ...messages,
       {
@@ -82,62 +222,32 @@ function SalonPage() {
         }),
       },
     ]);
+
     setChatDraft("");
   };
-  const selectCommonGame = (gameKey) => {
-    setCommonGameKey(gameKey);
-    if (!room?.code) return;
-    try {
-      localStorage.setItem(
-        `${ROOM_SETTINGS_STORAGE_KEY}${room.code}`,
-        JSON.stringify({ gameKey }),
-      );
-    } catch (error) {
-      console.warn("Impossible de sauvegarder le jeu commun du salon.", error);
-    }
-  };
 
-  useEffect(() => {
-    if (!room?.code) return undefined;
-    const storageKey = `${ROOM_SETTINGS_STORAGE_KEY}${room.code}`;
-    const syncRoomSettings = (event) => {
-      if (event.key !== storageKey) return;
-      try {
-        const settings = event.newValue ? JSON.parse(event.newValue) : null;
-        setCommonGameKey(settings?.gameKey || "");
-      } catch {
-        setCommonGameKey("");
-      }
-    };
-    window.addEventListener("storage", syncRoomSettings);
-    return () => window.removeEventListener("storage", syncRoomSettings);
-  }, [room?.code]);
-
-  useEffect(() => {
-    if (settingsOpen && settingsDialogRef.current && !settingsDialogRef.current.open) {
-      settingsDialogRef.current.showModal();
-    }
-  }, [settingsOpen]);
-
-  const closeSettings = () => {
-    if (settingsDialogRef.current?.open) settingsDialogRef.current.close();
-    setSettingsOpen(false);
-  };
-
+  // Affichage du choix du jeu
   let commonGameDisplay;
-  if (isAdmin) {
+
+  if (isHost) {
     commonGameDisplay = (
-      <label className="salon-game-select-label" htmlFor="salon-common-game">
+      <label
+        className="salon-game-select-label"
+        htmlFor="salon-common-game"
+      >
         <span>Choisis le jeu pour tout le salon</span>
+
         <select
           id="salon-common-game"
-          value={commonGameKey}
+          value={sessionData?.game_id || ""}
+          disabled={gamesLoading || actionLoading || games.length === 0}
           onChange={(event) => selectCommonGame(event.target.value)}
         >
           <option value="">Sélectionner un jeu</option>
-          {GAME_OPTIONS.map((game) => (
-            <option value={game.id} key={game.id}>
-              {game.name}
+
+          {games.map((game) => (
+            <option value={game.game_id} key={game.game_id}>
+              {game.name} ({game.min_players}-{game.max_players} joueurs)
             </option>
           ))}
         </select>
@@ -146,19 +256,21 @@ function SalonPage() {
   } else if (commonGame) {
     commonGameDisplay = (
       <div className="salon-common-game-value">
-        {commonGame.icon && <img src={commonGame.icon} alt="" />}
         <strong>{commonGame.name}</strong>
       </div>
     );
   } else {
     commonGameDisplay = (
       <p className="salon-no-common-game">
-        L’admin n’a pas encore choisi de jeu.
+        L'hôte n'a pas encore choisi de jeu.
       </p>
     );
   }
 
-  if (!room?.code) return <Navigate to="/multijoueur" replace />;
+  // Empêcher l'accès à un ancien salon local sans identifiant serveur
+  if (!room?.code || !sessionId) {
+    return <Navigate to="/multijoueur" replace />;
+  }
 
   return (
     <main className="salon-page">
@@ -174,18 +286,66 @@ function SalonPage() {
       >
         <div className="salon-desk-overlay">
           <img className="salon-desk-image" src={deskImage} alt="" />
+
           <button
             className="salon-desk-hotspot"
             type="button"
             onClick={() => setSettingsOpen(true)}
-            aria-label="Afficher les paramètres du serveur"
-            title="Paramètres du serveur"
+            aria-label="Afficher les paramètres du salon"
+            title="Paramètres du salon"
           />
         </div>
+
         <div className="salon-room-code-hud">
-          <span>Code du salon : </span>
-          <strong>{room.code}</strong>
+          <span>Code du salon :</span>
+          <strong>{roomCode}</strong>
+          <span>
+            {players.length}/{sessionData?.max_players || 4}
+          </span>
         </div>
+
+        {syncError && (
+          <p className="salon-sync-error" role="alert">
+            {syncError}
+          </p>
+        )}
+
+        {/* Affichage des vrais joueurs du salon */}
+        {players.map((player, index) => {
+          const isPlayerHost = player.role === "host";
+
+          const studentIndex = players
+            .slice(0, index)
+            .filter((previous) => previous.role !== "host").length;
+
+          const playerPositionClass = isPlayerHost
+            ? "salon-player-teacher"
+            : `salon-player-student salon-seat-${studentIndex % 3}`;
+
+          const playerAvatar =
+            Number(player.user_id) === Number(userId)
+              ? avatar || "Icon1"
+              : "Icon1";
+
+          return (
+            <div
+              className={`salon-player ${playerPositionClass}`}
+              key={player.user_id}
+            >
+              <img
+                src={`/assets/ui/Barre-de-Navigation/Icones_profil/${playerAvatar}.png`}
+                alt=""
+              />
+
+              <div className="salon-player-name">
+                <strong>{player.pseudo}</strong>
+                <span>{isPlayerHost ? "Hôte" : "Joueur"}</span>
+              </div>
+            </div>
+          );
+        })}
+
+        {/* Ouverture du chat */}
         <button
           className="salon-chat-toggle"
           type="button"
@@ -200,6 +360,7 @@ function SalonPage() {
             <path d="M8 11h.01M12 11h.01M16 11h.01" />
           </svg>
         </button>
+
         <aside
           id="salon-chat-panel"
           className={`salon-chat-panel ${chatOpen ? "is-open" : ""}`}
@@ -209,6 +370,7 @@ function SalonPage() {
             <div>
               <h2>Chat</h2>
             </div>
+
             <button
               type="button"
               onClick={() => setChatOpen(false)}
@@ -217,9 +379,12 @@ function SalonPage() {
               ×
             </button>
           </header>
+
           <div className="salon-chat-messages" aria-live="polite">
             {chatMessages.length === 0 ? (
-              <p className="salon-chat-empty">La conversation commence ici.</p>
+              <p className="salon-chat-empty">
+                La conversation commence ici.
+              </p>
             ) : (
               chatMessages.map((message) => (
                 <article className="salon-chat-message" key={message.id}>
@@ -227,15 +392,18 @@ function SalonPage() {
                     <strong>{message.author}</strong>
                     <time>{message.time}</time>
                   </div>
+
                   <p>{message.text}</p>
                 </article>
               ))
             )}
           </div>
+
           <form className="salon-chat-form" onSubmit={sendChatMessage}>
             <label className="sr-only" htmlFor="salon-chat-input">
               Ton message
             </label>
+
             <input
               id="salon-chat-input"
               value={chatDraft}
@@ -243,6 +411,7 @@ function SalonPage() {
               maxLength={400}
               placeholder="Écrire un message…"
             />
+
             <button
               type="submit"
               disabled={!chatDraft.trim()}
@@ -256,30 +425,45 @@ function SalonPage() {
             </button>
           </form>
         </aside>
+
+        {/* Quitter le salon */}
         <button
           className="salon-door-exit"
           type="button"
           onClick={leaveRoom}
+          disabled={actionLoading}
           aria-label="Quitter le salon par la porte"
+          title="Quitter le salon"
         >
           <img className="salon-door-image" src={doorImage} alt="" />
         </button>
+
+        {/* Lancement : sera raccordé à la logique de jeu */}
         <div className="salon-launch-area">
           {launchNotice && (
             <output className="salon-launch-notice">
-              Le lancement multijoueur sera bientôt disponible.
+              Le lancement réel des parties multijoueurs reste à raccorder.
             </output>
           )}
+
           <button
             className="salon-launch-button"
             type="button"
+            disabled={!isHost || !sessionData?.game_id}
             onClick={() => setLaunchNotice(true)}
-            title="Le lancement multijoueur sera bientôt disponible"
+            title={
+              !isHost
+                ? "Seul l'hôte peut lancer la partie."
+                : !sessionData?.game_id
+                  ? "L'hôte doit d'abord choisir un jeu."
+                  : "Le lancement sera raccordé à l'étape suivante."
+            }
           >
             <span aria-hidden="true">▶</span> Lancer
           </button>
         </div>
 
+        {/* Paramètres du salon */}
         {settingsOpen && (
           <dialog
             ref={settingsDialogRef}
@@ -291,8 +475,11 @@ function SalonPage() {
               <header className="salon-settings-header">
                 <div>
                   <p>Configuration du salon</p>
-                  <h2 id="salon-settings-title">Paramètres du serveur</h2>
+                  <h2 id="salon-settings-title">
+                    Paramètres du serveur
+                  </h2>
                 </div>
+
                 <button
                   type="button"
                   onClick={closeSettings}
@@ -301,21 +488,27 @@ function SalonPage() {
                   ×
                 </button>
               </header>
+
               <div className="salon-settings-content">
                 <dl className="salon-settings-meta">
                   <div>
                     <dt>Code du salon</dt>
-                    <dd>{room.code}</dd>
+                    <dd>{roomCode}</dd>
                   </div>
+
                   <div>
                     <dt>Hôte</dt>
-                    <dd>{room.host || "Hôte du salon"}</dd>
+                    <dd>{hostName}</dd>
                   </div>
+
                   <div>
-                    <dt>Capacité</dt>
-                    <dd>4 joueurs</dd>
+                    <dt>Joueurs</dt>
+                    <dd>
+                      {players.length}/{sessionData?.max_players || 4}
+                    </dd>
                   </div>
                 </dl>
+
                 <div className="salon-common-game-setting">
                   <div className="salon-setting-title-row">
                     <div>
@@ -323,29 +516,31 @@ function SalonPage() {
                       <h3>Jeu commun</h3>
                     </div>
                   </div>
+
                   {commonGameDisplay}
+
+                  {gamesLoading && (
+                    <p className="salon-no-common-game">
+                      Chargement des jeux...
+                    </p>
+                  )}
+
+                  {gameError && (
+                    <p className="salon-no-common-game" role="alert">
+                      {gameError}
+                    </p>
+                  )}
                 </div>
               </div>
-              {isAdmin ? null : (
+
+              {!isHost && (
                 <footer className="salon-settings-footer">
-                  "Tu peux consulter ces paramètres, seul l’admin peut les
-                  modifier."
+                  Seul l'hôte du salon peut modifier le jeu commun.
                 </footer>
               )}
             </section>
           </dialog>
         )}
-
-        <div className={playerClassName}>
-          <img
-            src={`/assets/ui/Barre-de-Navigation/Icones_profil/${avatar || (isAdmin ? "Icon48" : "Icon1")}.png`}
-            alt=""
-          />
-          <div className="salon-player-name">
-            <strong>{user || "Invité"}</strong>
-            <span>{isAdmin ? "Admin" : null}</span>
-          </div>
-        </div>
       </section>
     </main>
   );

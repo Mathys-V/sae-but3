@@ -409,11 +409,10 @@ const sessionRequest = async (path, token, options = {}) => {
 };
 
 // Créer un salon
-export const createMultiplayerSession = (token, gameId, maxPlayers = null) =>
+export const createMultiplayerSession = (token, maxPlayers = 4) =>
   sessionRequest("", token, {
     method: "POST",
     body: JSON.stringify({
-      game_id: gameId,
       max_players: maxPlayers,
     }),
   });
@@ -433,4 +432,15 @@ export const fetchMultiplayerSession = (token, sessionId) =>
 export const leaveMultiplayerSession = (token, sessionId) =>
   sessionRequest(`/${sessionId}/leave`, token, {
     method: "POST",
+  });
+
+  // Récupérer les jeux disponibles en multijoueur
+export const fetchMultiplayerGames = (token) =>
+  sessionRequest("/games", token);
+
+// Choisir le jeu du salon
+export const selectMultiplayerGame = (token, sessionId, gameId) =>
+  sessionRequest(`/${sessionId}/game`, token, {
+    method: "PATCH",
+    body: JSON.stringify({ game_id: gameId }),
   });
