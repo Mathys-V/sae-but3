@@ -73,8 +73,8 @@ const PLAYABLE_GAME_CATALOG = [
     id: "TUTO",
     nom: "Tutoriel EvilJV",
     path: "/evil/jeux/tutoriel",
-    bgImage: libraryBg,
-    spriteIcon: bookIcon,
+    bgImage: "/assets/tuto/bg_salle_tuto.png",
+    spriteIcon: "/assets/ui/games/icon_tutoriel.png",
     rankingMode: "score_desc",
   },
 ].filter(Boolean);

@@ -85,3 +85,56 @@ export function triggerArenaShake(k, intensity = 6) {
     /* ignore shake errors */
   }
 }
+
+/**
+ * Instancie des pupitres-plateformes traversables par le bas (one-way) sans bug de surfaceArc.
+ */
+export function spawnOneWayDeskPlatforms(k, platforms, { tag, footOffsetY = 0, isDisabled }) {
+  for (const plat of platforms) {
+    const platObj = k.add([
+      k.sprite("platform-desk"),
+      k.pos(plat.x, plat.y),
+      k.area({ shape: new k.Rect(k.vec2(0, 0), plat.w, plat.h) }),
+      k.body({ isStatic: true }),
+      k.z(20),
+      tag,
+    ]);
+    platObj.onBeforePhysicsResolve((col) => {
+      const target = col.target;
+      if (!target) return;
+      if (isDisabled?.() || (target._dropThroughTimer || 0) > 0) {
+        col.preventResolution();
+        return;
+      }
+      const velY = target.vel ? target.vel.y : 0;
+      const prevBottomY = target.pos.y + footOffsetY - velY * k.dt();
+      if (velY < -5 || prevBottomY > plat.y + 12) {
+        col.preventResolution();
+      }
+    });
+  }
+}
+
+/**
+ * Suit la position du curseur en coordonnées logiques d'arène malgré le redimensionnement CSS.
+ */
+export function bindScaledCanvasMouse(k, width, height) {
+  let currentPos = null;
+  const update = (e) => {
+    const rect = k.canvas?.getBoundingClientRect?.();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return;
+    currentPos = k.vec2(
+      ((e.clientX - rect.left) / rect.width) * width,
+      ((e.clientY - rect.top) / rect.height) * height,
+    );
+  };
+  k.canvas?.addEventListener("pointermove", update, { passive: true });
+  k.canvas?.addEventListener("pointerdown", update, { passive: true });
+  return {
+    getPos: () => currentPos,
+    dispose: () => {
+      k.canvas?.removeEventListener("pointermove", update);
+      k.canvas?.removeEventListener("pointerdown", update);
+    },
+  };
+}
