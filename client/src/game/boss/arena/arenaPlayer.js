@@ -4,7 +4,12 @@ import {
   useKeybindingsStore,
 } from "../../../store/keybindingsStore.js";
 import { ARENA_H, ARENA_W, CEILING_Y, FLOOR_Y, LEFT_WALL, RIGHT_WALL } from "./bossArenaConfig.js";
-import { spawnFloatingText, spawnImpactRing, triggerArenaShake } from "./arenaEffects.js";
+import {
+  bindScaledCanvasMouse,
+  spawnFloatingText,
+  spawnImpactRing,
+  triggerArenaShake,
+} from "./arenaEffects.js";
 import { playBossSfx } from "../bossAudio.js";
 
 function buildBossKeyCache(bindings) {
@@ -143,22 +148,11 @@ export function setupArenaPlayer(k, state, callbacks) {
     keys = buildBossKeyCache(storeState.bindings);
   });
 
-  let mouseCanvasPos = null;
-  const updateMousePos = (e) => {
-    const rect = k.canvas?.getBoundingClientRect?.();
-    if (!rect || rect.width <= 0 || rect.height <= 0) return;
-    mouseCanvasPos = k.vec2(
-      ((e.clientX - rect.left) / rect.width) * ARENA_W,
-      ((e.clientY - rect.top) / rect.height) * ARENA_H,
-    );
-  };
-  k.canvas?.addEventListener("pointermove", updateMousePos, { passive: true });
-  k.canvas?.addEventListener("pointerdown", updateMousePos, { passive: true });
+  const mouseTracker = bindScaledCanvasMouse(k, ARENA_W, ARENA_H);
 
   player.onDestroy(() => {
     unsubKeys();
-    k.canvas?.removeEventListener("pointermove", updateMousePos);
-    k.canvas?.removeEventListener("pointerdown", updateMousePos);
+    mouseTracker.dispose();
   });
 
   player._dropThroughTimer = 0;
@@ -243,10 +237,11 @@ export function setupArenaPlayer(k, state, callbacks) {
   });
 
   const resolveAimDirection = () => {
+    const mousePos = mouseTracker.getPos();
     const usesMouse =
-      (keys.shootMouseLeft || keys.shootMouseRight) && mouseCanvasPos !== null;
+      (keys.shootMouseLeft || keys.shootMouseRight) && mousePos !== null;
     if (usesMouse) {
-      const diff = mouseCanvasPos.sub(player.pos);
+      const diff = mousePos.sub(player.pos);
       if (diff.len() > 8) {
         return diff.unit();
       }

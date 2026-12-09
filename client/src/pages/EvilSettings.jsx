@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAudioSettingsStore, getEffectiveSfxVolume } from "../store/audioSettingsStore";
 import KeybindingsEditor from "../components/KeybindingsEditor";
+import CreditsPanel from "../components/CreditsPanel";
 
 function EvilSettings() {
   const navigate = useNavigate();
@@ -67,6 +68,14 @@ function EvilSettings() {
           </button>
           <button type="button" onClick={() => setActiveTab("sons")} className={`pixel-tab-rpg ${activeTab === "sons" ? "active" : ""}`}>
             <span>{"\u{1F50A}"}</span><span>SONS & VOLUME</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("credits")}
+            className={`pixel-tab-rpg ${activeTab === "credits" ? "active" : ""}`}
+          >
+            <span>📜</span>
+            <span>CRÉDITS</span>
           </button>
         </div>
         
@@ -180,6 +189,11 @@ function EvilSettings() {
             </div>
           </div>
         )}
+
+        {/* ========================================================
+            ONGLET 4 : CRÉDITS & LICENCES DES ASSETS PAR JEU / PAGE
+            ======================================================== */}
+        {activeTab === "credits" && <CreditsPanel />}
       </main>
     </div>
   );

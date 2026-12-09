@@ -35,7 +35,7 @@ function BossLockedGate({ unlockStatus, onDevUnlock, onBack }) {
           Le Doyen 404 attend vos 3 validations
         </h1>
         <p className="text-xs sm:text-sm text-slate-300">
-          Complétez au moins une fois les 3 mini-jeux du cursus (sans le tutoriel) pour ouvrir les portes de l&apos;Amphithéâtre — ou utilisez le déverrouillage Dev.
+          Complétez au moins une fois les 3 mini-jeux du cursus (sans le tutoriel) pour ouvrir les portes de l&apos;Amphithéâtre — ou utilisez le déverrouillage Démo.
         </p>
       </div>
 
@@ -73,7 +73,7 @@ function BossLockedGate({ unlockStatus, onDevUnlock, onBack }) {
           onClick={onDevUnlock}
           className="pixel-btn-rpg-gold text-xs"
         >
-          🔓 Déverrouiller (Dev)
+          🔓 Déverrouiller (Démo)
         </button>
       </div>
     </div>

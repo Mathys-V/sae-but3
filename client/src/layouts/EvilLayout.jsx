@@ -88,6 +88,7 @@ const BACKGROUND_BY_ROUTE = {
   "/evil/jeux/ihm-clash": "/assets/ui/fonds_site/bg_jeu_oeil_critique.png",
   "/evil/jeux/plongee": "/assets/ui/fonds_site/bg_jeu_odyssee.png",
   "/evil/jeux/boss-final": "/assets/boss/bg_amphi_boss.png",
+  "/evil/jeux/tutoriel": "/assets/tuto/bg_salle_tuto.png",
   "/multijoueur": "/assets/ui/fonds_site/bg_salon_multijoueur.png",
 };
 
@@ -271,7 +272,9 @@ function EvilLayout() {
   const outlet = useOutlet();
   const shouldReduceMotion = useReducedMotion();
   const isDiving = location.pathname.includes("/plongee");
-  const isBossRoute = location.pathname === "/evil/jeux/boss-final";
+  const isCompactArenaRoute =
+    location.pathname === "/evil/jeux/boss-final" ||
+    location.pathname === "/evil/jeux/tutoriel";
   const isSalon = location.pathname === "/salon";
   const { muted, toggleMute } = useAudioSettingsStore();
   useSiteAudio(location.pathname);
@@ -431,7 +434,7 @@ function EvilLayout() {
       </div>
 
       {/* Footer fixe visible sur toutes les pages (masqué dans les arènes 2D) */}
-      {!isDiving && !isBossRoute && (
+      {!isDiving && !isCompactArenaRoute && (
         <footer className={footerClassName}>
           Projet étudiant SAE — Evil MesCoursJV
         </footer>

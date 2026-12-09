@@ -9,6 +9,7 @@ import { setupArenaPlayer } from "./arenaPlayer.js";
 import { startPhase3Flood } from "./phase3Flood.js";
 import { startPhase4DoyenBoss } from "./doyenBoss2D.js";
 import { setupBossMultiplayer } from "./bossArenaMultiplayer.js";
+import { spawnOneWayDeskPlatforms } from "./arenaEffects.js";
 import { playBossSfx } from "../bossAudio.js";
 
 function loadBossArenaAssets(k) {
@@ -79,22 +80,11 @@ function buildArenaGeometry(k, state) {
   ]);
 
   // 3 pupitres-plateformes traversables par le bas (et désactivées pendant l'inondation)
-  for (const plat of ARENA_PLATFORMS) {
-    const platObj = k.add([
-      k.sprite("platform-desk"),
-      k.pos(plat.x, plat.y),
-      k.area({ shape: new k.Rect(k.vec2(0, 0), plat.w, plat.h) }),
-      k.body({ isStatic: true }),
-      k.platformEffector({ surfaceArc: 170 }),
-      k.z(20),
-      "arena-platform",
-    ]);
-    platObj.onBeforePhysicsResolve((col) => {
-      if (state.phase !== 4 || (col.target?._dropThroughTimer || 0) > 0) {
-        col.preventResolution();
-      }
-    });
-  }
+  spawnOneWayDeskPlatforms(k, ARENA_PLATFORMS, {
+    tag: "arena-platform",
+    footOffsetY: 16,
+    isDisabled: () => state.phase !== 4,
+  });
 }
 
 /**

@@ -7,6 +7,7 @@ import { recordPersonalBest } from "../../utils/personalRecords.js";
 
 const DIPLOMA_KEY = "boss_diploma";
 const DEV_UNLOCK_KEY = "boss_dev_unlock";
+const TIER_DEMO_UNLOCK_KEY = "cursus_demo_unlocks";
 
 /**
  * Les 3 mini-jeux requis pour débloquer l'Examen Final (sans le tutoriel).
@@ -82,6 +83,63 @@ export function computeBossUnlockStatus(serverSummary, localRecords, devUnlocked
     devUnlocked: Boolean(devUnlocked),
     unlocked: allCompleted || Boolean(devUnlocked),
   };
+}
+
+/**
+ * Calcule l'état complet de progression du cursus :
+ * BUT 1 -> BUT 2 -> BUT 3 -> Boss Final, avec bascules Démo indépendantes par palier.
+ */
+export function computeCursusUnlockStatus(
+  serverSummary,
+  localRecords,
+  demoUnlocks = {},
+  bossDevUnlocked = false,
+) {
+  const boss = computeBossUnlockStatus(serverSummary, localRecords, bossDevUnlocked);
+  const sealByKey = Object.fromEntries(boss.seals.map((s) => [s.gameKey, s.completed]));
+  const but1Completed = Boolean(sealByKey.casino);
+  const but2Completed = Boolean(sealByKey["ihm-clash"]);
+  const but3Completed = Boolean(sealByKey.plongee);
+
+  const but2Demo = Boolean(demoUnlocks?.but2);
+  const but3Demo = Boolean(demoUnlocks?.but3);
+  const but2NaturallyUnlocked = but1Completed;
+  const but3NaturallyUnlocked = but1Completed && but2Completed;
+
+  return {
+    but1Completed,
+    but2Completed,
+    but3Completed,
+    but2Demo,
+    but3Demo,
+    but2NaturallyUnlocked,
+    but2Unlocked: but2NaturallyUnlocked || but2Demo,
+    but3NaturallyUnlocked,
+    but3Unlocked: but3NaturallyUnlocked || but3Demo,
+    boss,
+  };
+}
+
+export function loadTierDemoUnlocks() {
+  const data = readAccountJson(TIER_DEMO_UNLOCK_KEY, null);
+  return {
+    but2: Boolean(data?.but2),
+    but3: Boolean(data?.but3),
+  };
+}
+
+export function setTierDemoUnlock(tierKey, enabled) {
+  const current = loadTierDemoUnlocks();
+  const payload = {
+    ...current,
+    [tierKey]: Boolean(enabled),
+    updatedAt: Date.now(),
+  };
+  writeAccountJson(TIER_DEMO_UNLOCK_KEY, payload);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("evil-boss-unlock-changed", { detail: payload }));
+  }
+  return payload;
 }
 
 export function loadBossDevUnlock() {
