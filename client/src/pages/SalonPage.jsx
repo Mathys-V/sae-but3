@@ -1,5 +1,5 @@
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore.js";
 import {
@@ -8,6 +8,14 @@ import {
   leaveMultiplayerSession,
   selectMultiplayerGame,
 } from "../services/api.js";
+import { connectSocket, getSocket } from "../services/socket.js";
+import SalonChatPanel from "../components/SalonChatPanel.jsx";
+import {
+  mergeChatMessages,
+  normalizeChatMessage,
+  shouldIncrementUnread,
+  validateChatDraft,
+} from "../utils/salonChat.js";
 import deskImage from "../assets/desk.png";
 import doorImage from "../assets/door.png";
 import classroomBackground from "../assets/backgrounds/classroombg.jpg";
@@ -28,7 +36,7 @@ function SalonPage() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const { user, avatar, userId, token } = useAuthStore();
+  const { avatar, userId, token, isGuest } = useAuthStore();
 
   const room = location.state?.room || readStoredRoom();
 
@@ -50,11 +58,26 @@ function SalonPage() {
   const [chatOpen, setChatOpen] = useState(false);
   const [chatDraft, setChatDraft] = useState("");
   const [chatMessages, setChatMessages] = useState([]);
+  const [chatConnected, setChatConnected] = useState(false);
+  const [chatStatusMessage, setChatStatusMessage] = useState("");
+  const [chatError, setChatError] = useState("");
+  const [sendingMessage, setSendingMessage] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [launchNotice, setLaunchNotice] = useState(false);
 
   const settingsDialogRef = useRef(null);
+  const chatOpenRef = useRef(chatOpen);
+  const chatConnectedRef = useRef(chatConnected);
+
+  useEffect(() => {
+    chatOpenRef.current = chatOpen;
+  }, [chatOpen]);
+
+  useEffect(() => {
+    chatConnectedRef.current = chatConnected;
+  }, [chatConnected]);
 
   const sessionId = room?.session_id;
   const roomCode = sessionData?.invite_code || room?.code;
@@ -79,8 +102,13 @@ function SalonPage() {
 
   const isGamesLoading = Boolean(token) && gamesLoading;
 
-  // Récupération des informations du salon
-  // Actualisation toutes les 3 secondes en attendant Socket.IO
+  const canUseRealtimeChat = Boolean(token && !isGuest && sessionId);
+  const effectiveChatConnected = canUseRealtimeChat && chatConnected;
+  const effectiveChatStatusMessage = canUseRealtimeChat
+    ? chatStatusMessage
+    : "Connecte-toi avec un compte utilisateur pour utiliser le chat.";
+
+  // Récupération initiale + filet de sécurité si Socket.IO est déconnecté
   useEffect(() => {
     if (!token || !sessionId) return undefined;
 
@@ -102,14 +130,121 @@ function SalonPage() {
     void loadSession();
 
     const interval = window.setInterval(() => {
-      void loadSession();
-    }, 3000);
+      if (!chatConnectedRef.current) {
+        void loadSession();
+      }
+    }, 5000);
 
     return () => {
       active = false;
       window.clearInterval(interval);
     };
   }, [token, sessionId]);
+
+  // Connexion temps réel Socket.IO pour le salon et le chat multijoueur
+  useEffect(() => {
+    if (!canUseRealtimeChat) {
+      return undefined;
+    }
+
+    let active = true;
+    const socket = connectSocket();
+
+    const joinSalonRoom = () => {
+      socket.emit("join_room", { session_id: sessionId }, (ack) => {
+        if (!active) return;
+
+        if (ack?.success) {
+          setChatConnected(true);
+          setChatStatusMessage("");
+          setChatError("");
+          if (ack.session) {
+            setSessionData(ack.session);
+            setSyncError("");
+          }
+          if (Array.isArray(ack.chat_history) && ack.chat_history.length > 0) {
+            setChatMessages((prev) => mergeChatMessages(prev, ack.chat_history));
+          }
+        } else {
+          setChatConnected(false);
+          setChatStatusMessage(
+            ack?.error || "Impossible de rejoindre le chat du salon."
+          );
+        }
+      });
+    };
+
+    const handleConnect = () => {
+      if (!active) return;
+      joinSalonRoom();
+    };
+
+    const handleDisconnect = () => {
+      if (!active) return;
+      setChatConnected(false);
+      setSendingMessage(false);
+      setChatStatusMessage("Connexion au chat interrompue. Reconnexion…");
+    };
+
+    const handleConnectError = () => {
+      if (!active) return;
+      setChatConnected(false);
+      setSendingMessage(false);
+      setChatStatusMessage("Impossible de joindre le serveur de chat.");
+    };
+
+    const handleRoomState = (snapshot) => {
+      if (!active || !snapshot) return;
+      if (Number(snapshot.session_id) !== Number(sessionId)) return;
+      setSessionData(snapshot);
+      setSyncError("");
+    };
+
+    const handleChatHistory = (payload) => {
+      if (!active || !payload) return;
+      if (Number(payload.session_id) !== Number(sessionId)) return;
+      if (!Array.isArray(payload.messages) || payload.messages.length === 0) return;
+      setChatMessages((prev) => mergeChatMessages(prev, payload.messages));
+    };
+
+    const handleChatMessage = (rawMessage) => {
+      if (!active || !rawMessage) return;
+      if (Number(rawMessage.session_id) !== Number(sessionId)) return;
+      const normalized = normalizeChatMessage(rawMessage);
+      if (!normalized) return;
+
+      setChatMessages((prev) => mergeChatMessages(prev, normalized));
+
+      if (shouldIncrementUnread(normalized, chatOpenRef.current, userId)) {
+        setUnreadCount((count) => count + 1);
+      }
+    };
+
+    socket.on("connect", handleConnect);
+    socket.on("disconnect", handleDisconnect);
+    socket.on("connect_error", handleConnectError);
+    socket.on("room_state", handleRoomState);
+    socket.on("chat_history", handleChatHistory);
+    socket.on("chat_message", handleChatMessage);
+
+    if (socket.connected) {
+      joinSalonRoom();
+    }
+
+    return () => {
+      active = false;
+      socket.off("connect", handleConnect);
+      socket.off("disconnect", handleDisconnect);
+      socket.off("connect_error", handleConnectError);
+      socket.off("room_state", handleRoomState);
+      socket.off("chat_history", handleChatHistory);
+      socket.off("chat_message", handleChatMessage);
+
+      if (socket.connected) {
+        socket.emit("leave_room", { session_id: sessionId });
+      }
+    };
+  }, [canUseRealtimeChat, sessionId, userId]);
 
   // Récupération des jeux disponibles
   useEffect(() => {
@@ -203,6 +338,11 @@ function SalonPage() {
     setSyncError("");
 
     try {
+      const activeSocket = getSocket();
+      if (activeSocket?.connected) {
+        activeSocket.emit("leave_room", { session_id: sessionId });
+      }
+
       const result = await leaveMultiplayerSession(token, sessionId);
 
       if (!result.success) {
@@ -219,28 +359,61 @@ function SalonPage() {
     }
   };
 
-  // Chat temporaire : messages locaux uniquement pour le moment
+  const toggleChat = useCallback(() => {
+    setChatOpen((open) => {
+      const next = !open;
+      if (next) {
+        setUnreadCount(0);
+        setChatError("");
+      }
+      return next;
+    });
+  }, []);
+
+  const closeChat = useCallback(() => {
+    setChatOpen(false);
+  }, []);
+
+  const handleChatDraftChange = useCallback((value) => {
+    setChatDraft(value);
+    setChatError("");
+  }, []);
+
+  // Envoi d'un message temps réel via Socket.IO
   const sendChatMessage = (event) => {
     event.preventDefault();
+    if (sendingMessage) return;
 
-    const text = chatDraft.trim();
+    const validation = validateChatDraft(chatDraft);
+    if (!validation.valid) {
+      if (validation.error) setChatError(validation.error);
+      return;
+    }
 
-    if (!text) return;
+    const activeSocket = getSocket();
+    if (!activeSocket || !activeSocket.connected) {
+      setChatError("Chat déconnecté. Patiente pendant la reconnexion.");
+      return;
+    }
 
-    setChatMessages((messages) => [
-      ...messages,
-      {
-        id: `${Date.now()}-${messages.length}`,
-        author: user || "Invité",
-        text,
-        time: new Date().toLocaleTimeString("fr-FR", {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-      },
-    ]);
+    setChatError("");
+    setSendingMessage(true);
 
-    setChatDraft("");
+    activeSocket.emit(
+      "send_chat_message",
+      { session_id: sessionId, text: validation.text },
+      (ack) => {
+        setSendingMessage(false);
+        if (ack?.success) {
+          setChatDraft("");
+          if (ack.message) {
+            setChatMessages((prev) => mergeChatMessages(prev, ack.message));
+          }
+        } else {
+          setChatError(ack?.error || "Impossible d'envoyer le message.");
+        }
+      }
+    );
   };
 
   // Affichage du choix du jeu
@@ -374,86 +547,22 @@ function SalonPage() {
           );
         })}
 
-        {/* Ouverture du chat */}
-        <button
-          className="salon-chat-toggle"
-          type="button"
-          onClick={() => setChatOpen((open) => !open)}
-          aria-label={chatOpen ? "Fermer le chat" : "Ouvrir le chat"}
-          aria-expanded={chatOpen}
-          aria-controls="salon-chat-panel"
-          title={chatOpen ? "Fermer le chat" : "Ouvrir le chat"}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-5.5A7.5 7.5 0 1 1 20 11.5Z" />
-            <path d="M8 11h.01M12 11h.01M16 11h.01" />
-          </svg>
-        </button>
-
-        <aside
-          id="salon-chat-panel"
-          className={`salon-chat-panel ${chatOpen ? "is-open" : ""}`}
-          aria-hidden={!chatOpen}
-        >
-          <header className="salon-chat-header">
-            <div>
-              <h2>Chat</h2>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setChatOpen(false)}
-              aria-label="Fermer le chat"
-            >
-              ×
-            </button>
-          </header>
-
-          <div className="salon-chat-messages" aria-live="polite">
-            {chatMessages.length === 0 ? (
-              <p className="salon-chat-empty">
-                La conversation commence ici.
-              </p>
-            ) : (
-              chatMessages.map((message) => (
-                <article className="salon-chat-message" key={message.id}>
-                  <div>
-                    <strong>{message.author}</strong>
-                    <time>{message.time}</time>
-                  </div>
-
-                  <p>{message.text}</p>
-                </article>
-              ))
-            )}
-          </div>
-
-          <form className="salon-chat-form" onSubmit={sendChatMessage}>
-            <label className="sr-only" htmlFor="salon-chat-input">
-              Ton message
-            </label>
-
-            <input
-              id="salon-chat-input"
-              value={chatDraft}
-              onChange={(event) => setChatDraft(event.target.value)}
-              maxLength={400}
-              placeholder="Écrire un message…"
-            />
-
-            <button
-              type="submit"
-              disabled={!chatDraft.trim()}
-              aria-label="Envoyer le message"
-              title="Envoyer"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="m22 2-7 20-4-9-9-4Z" />
-                <path d="M22 2 11 13" />
-              </svg>
-            </button>
-          </form>
-        </aside>
+        {/* Chat multijoueur temps réel */}
+        <SalonChatPanel
+          chatOpen={chatOpen}
+          onToggleChat={toggleChat}
+          onCloseChat={closeChat}
+          chatMessages={chatMessages}
+          chatDraft={chatDraft}
+          onDraftChange={handleChatDraftChange}
+          onSendMessage={sendChatMessage}
+          chatConnected={effectiveChatConnected}
+          chatStatusMessage={effectiveChatStatusMessage}
+          chatError={chatError}
+          sendingMessage={sendingMessage}
+          unreadCount={unreadCount}
+          currentUserId={userId}
+        />
 
         {/* Quitter le salon */}
         <button
