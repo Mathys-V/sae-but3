@@ -125,6 +125,85 @@
   line-height: 1.35;
 }
 
+.stellar-special-message {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid #f5ce71;
+  color: #fff0b8;
+  background: rgba(61, 45, 13, 0.88);
+  text-align: center;
+}
+
+.stellar-choice-group {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.stellar-choice-legend {
+  margin-bottom: 10px;
+  color: #e4dcff;
+  font-size: 0.9rem;
+}
+
+.stellar-choice-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+}
+
+.stellar-option {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 60px;
+  align-content: start;
+  gap: 12px;
+  padding: 14px;
+  border: 2px solid #a78bfa;
+  color: #eef0ff;
+  background: #0c1026;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.stellar-option:not(:has(input:disabled)):hover,
+.stellar-option.is-selected {
+  border-color: #67e8f9;
+  background: #13263a;
+}
+
+.stellar-option:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.stellar-option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  appearance: none;
+  cursor: inherit;
+}
+
+.stellar-option-image {
+  display: block;
+  width: 220px;
+  max-width: 100%;
+  height: 180px;
+  margin-inline: auto;
+  object-fit: contain;
+  background: #fff;
+}
+
 .stellar-text-label {
   display: grid;
   gap: 10px;
@@ -216,6 +295,46 @@
   justify-content: center;
 }
 
+.stellar-mystery-scene {
+  display: grid;
+  min-height: 290px;
+  align-content: center;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.stellar-mystery-character {
+  width: 220px;
+  height: 95px;
+  background-image: url("/assets/persoQuiz/chat_gris.png");
+  background-repeat: no-repeat;
+  background-size: 1320px 95px;
+  filter: brightness(0) drop-shadow(0 0 14px rgba(103, 232, 249, 0.55));
+  image-rendering: pixelated;
+  animation: stellar-mystery-idle 1.2s steps(6, end) infinite;
+}
+
+.stellar-mystery-label {
+  margin: 0;
+  color: #67e8f9;
+  font-size: 0.7rem;
+  letter-spacing: 0.18em;
+}
+
+.stellar-mystery-scene h2 {
+  max-width: 46ch;
+  margin: 0;
+  color: #fff0b8;
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+  line-height: 1.35;
+  text-shadow: 0 0 18px rgba(103, 232, 249, 0.22);
+}
+
+.stellar-mystery-scene .stellar-actions {
+  width: 100%;
+}
+
 .stellar-footer-note {
   margin: 0;
   color: #c3bddc;
@@ -230,6 +349,12 @@
       -250px 230px,
       160px -210px,
       -230px 190px;
+  }
+}
+
+@keyframes stellar-mystery-idle {
+  to {
+    background-position: -1320px 0;
   }
 }
 
@@ -272,5 +397,9 @@
 
   .stellar-progress-fill {
     transition: none;
+  }
+
+  .stellar-mystery-character {
+    animation: none;
   }
 }
