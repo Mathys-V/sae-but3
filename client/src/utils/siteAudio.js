@@ -20,6 +20,7 @@ const MINI_GAME_PREFIXES = [
   "/evil/jeux/ihm-clash",
   "/evil/jeux/tutoriel",
   "/evil/jeux/boss-final",
+  "/evil/profil/questionnaire",
 ];
 
 let hubWanted = false;
@@ -127,7 +128,13 @@ export function useSyncedAudioElement(audioRef, baseScale = 0.35) {
   useEffect(() => {
     stopHubMusic();
     const audio = audioRef.current;
+    const resumeOnInteraction = () =>
+      syncAudioElementWithSettings(audioRef.current, baseScale);
+    window.addEventListener("pointerdown", resumeOnInteraction, { once: true });
+    window.addEventListener("keydown", resumeOnInteraction, { once: true });
     return () => {
+      window.removeEventListener("pointerdown", resumeOnInteraction);
+      window.removeEventListener("keydown", resumeOnInteraction);
       if (audio) {
         try {
           audio.pause();
@@ -136,7 +143,7 @@ export function useSyncedAudioElement(audioRef, baseScale = 0.35) {
         }
       }
     };
-  }, [audioRef]);
+  }, [audioRef, baseScale]);
 
   useEffect(() => {
     syncAudioElementWithSettings(audioRef.current, baseScale);

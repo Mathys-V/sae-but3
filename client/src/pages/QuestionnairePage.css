@@ -1,0 +1,413 @@
+.stellar-questionnaire {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-width: 0;
+  color: #eef0ff;
+  background-color: #17153b;
+  background-image: url("../assets/backgrounds/starsbg.png");
+  background-position: center center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-attachment: fixed;
+}
+
+.profile-questionnaire-motion {
+  width: 100%;
+  min-width: 0;
+}
+
+.stellar-questionnaire::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  opacity: 0.65;
+  background-image:
+    radial-gradient(2px 2px at 15% 23%, #fff 50%, transparent 100%),
+    radial-gradient(2px 2px at 71% 17%, #b8d7ff 50%, transparent 100%),
+    radial-gradient(1px 1px at 84% 61%, #fff 50%, transparent 100%),
+    radial-gradient(2px 2px at 35% 78%, #f8d7ff 50%, transparent 100%);
+  background-size:
+    190px 180px,
+    250px 230px,
+    160px 210px,
+    230px 190px;
+  animation: stellar-drift 28s linear infinite;
+}
+
+.stellar-questionnaire-shell {
+  display: grid;
+  width: min(100%, 900px);
+  min-height: calc(100vh - 128px);
+  margin-inline: auto;
+  align-content: center;
+  gap: 24px;
+  padding-block: 20px;
+}
+
+.stellar-heading {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.stellar-heading > p,
+.stellar-complete > p {
+  max-width: 62ch;
+  margin: 0;
+  color: #d7d9f2;
+  line-height: 1.7;
+}
+
+.stellar-eyebrow {
+  color: #f5ce71 !important;
+  font-size: 0.75rem;
+  letter-spacing: 0.16em;
+}
+
+.stellar-heading h1 {
+  margin: 0;
+  color: #fff0b8;
+  font-size: clamp(2rem, 6vw, 3.5rem);
+  text-shadow: 0 0 22px #a855f788;
+}
+
+.stellar-progress-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  color: #f7d983;
+  font-size: 0.8rem;
+}
+
+.stellar-progress-track {
+  display: block;
+  width: 100%;
+  height: 12px;
+  margin-top: 10px;
+  overflow: hidden;
+  appearance: none;
+  border: 1px solid #9c83d6;
+  background: #090b1e;
+}
+
+.stellar-progress-track::-webkit-progress-bar {
+  background: #090b1e;
+}
+
+.stellar-progress-track::-webkit-progress-value {
+  background: linear-gradient(90deg, #a855f7, #67e8f9);
+  transition: width 500ms ease-out;
+}
+
+.stellar-progress-track::-moz-progress-bar {
+  background: linear-gradient(90deg, #a855f7, #67e8f9);
+  transition: width 500ms ease-out;
+}
+
+.stellar-card {
+  min-height: 390px;
+  padding: clamp(20px, 5vw, 48px);
+  border: 2px solid #d6b7ff;
+  background: linear-gradient(145deg, #17132fef, #171d3cf2);
+  box-shadow:
+    0 0 0 5px #17132f88,
+    0 0 50px #8b5cf655;
+}
+
+.stellar-question-form {
+  display: grid;
+  gap: 24px;
+  margin-top: 24px;
+}
+
+.stellar-question-form h2,
+.stellar-complete h2 {
+  margin: 0;
+  color: #fff0b8;
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+  line-height: 1.35;
+}
+
+.stellar-special-message {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid #f5ce71;
+  color: #fff0b8;
+  background: rgba(61, 45, 13, 0.88);
+  text-align: center;
+}
+
+.stellar-choice-group {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.stellar-choice-legend {
+  margin-bottom: 10px;
+  color: #e4dcff;
+  font-size: 0.9rem;
+}
+
+.stellar-choice-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+}
+
+.stellar-option {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 60px;
+  align-content: start;
+  gap: 12px;
+  padding: 14px;
+  border: 2px solid #a78bfa;
+  color: #eef0ff;
+  background: #0c1026;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.stellar-option:not(:has(input:disabled)):hover,
+.stellar-option.is-selected {
+  border-color: #67e8f9;
+  background: #13263a;
+}
+
+.stellar-option:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.stellar-option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  appearance: none;
+  cursor: inherit;
+}
+
+.stellar-option-image {
+  display: block;
+  width: 220px;
+  max-width: 100%;
+  height: 180px;
+  margin-inline: auto;
+  object-fit: contain;
+  background: #fff;
+}
+
+.stellar-text-label {
+  display: grid;
+  gap: 10px;
+  color: #e4dcff;
+  font-size: 0.9rem;
+}
+
+.stellar-text-label input {
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 14px;
+  border: 2px solid #a78bfa;
+  border-radius: 0;
+  color: white;
+  background: #0c1026;
+}
+
+.stellar-text-label input:focus-visible,
+.stellar-option:has(input:focus-visible) {
+  outline: 3px solid #67e8f9;
+  outline-offset: 3px;
+}
+
+.stellar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.stellar-actions-next {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.stellar-actions button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.stellar-error,
+.stellar-guest-note {
+  padding: 12px;
+  border: 1px solid #f87171;
+  color: #ffe4e6;
+  background: #4c1022b8;
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+
+.stellar-error p {
+  margin: 0;
+}
+
+.stellar-error button {
+  margin-top: 8px;
+  color: #fde68a;
+  text-decoration: underline;
+}
+
+.stellar-status,
+.stellar-complete {
+  display: grid;
+  min-height: 290px;
+  align-content: center;
+  justify-items: center;
+  gap: 20px;
+  text-align: center;
+}
+
+.stellar-status {
+  color: #e4dcff;
+}
+
+.stellar-complete-icon {
+  color: #f5ce71;
+  font-size: 3rem;
+  text-shadow: 0 0 24px #f5ce71;
+}
+
+.stellar-complete h2 {
+  margin: 0;
+}
+
+.stellar-complete .stellar-actions {
+  justify-content: center;
+}
+
+.stellar-mystery-scene {
+  display: grid;
+  min-height: 290px;
+  align-content: center;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.stellar-mystery-character {
+  width: 220px;
+  height: 95px;
+  background-image: url("/assets/persoQuiz/chat_gris.png");
+  background-repeat: no-repeat;
+  background-size: 1320px 95px;
+  filter: brightness(0) drop-shadow(0 0 14px rgba(103, 232, 249, 0.55));
+  image-rendering: pixelated;
+  animation: stellar-mystery-idle 1.2s steps(6, end) infinite;
+}
+
+.stellar-mystery-label {
+  margin: 0;
+  color: #67e8f9;
+  font-size: 0.7rem;
+  letter-spacing: 0.18em;
+}
+
+.stellar-mystery-scene h2 {
+  max-width: 46ch;
+  margin: 0;
+  color: #fff0b8;
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+  line-height: 1.35;
+  text-shadow: 0 0 18px rgba(103, 232, 249, 0.22);
+}
+
+.stellar-mystery-scene .stellar-actions {
+  width: 100%;
+}
+
+.stellar-footer-note {
+  margin: 0;
+  color: #c3bddc;
+  font-size: 0.7rem;
+  text-align: center;
+}
+
+@keyframes stellar-drift {
+  to {
+    background-position:
+      190px -180px,
+      -250px 230px,
+      160px -210px,
+      -230px 190px;
+  }
+}
+
+@keyframes stellar-mystery-idle {
+  to {
+    background-position: -1320px 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .stellar-questionnaire {
+    background-attachment: scroll;
+  }
+
+  .stellar-questionnaire-shell {
+    min-height: auto;
+  }
+
+  .stellar-card {
+    min-height: 360px;
+  }
+
+  .stellar-actions {
+    justify-content: stretch;
+  }
+
+  .stellar-actions > * {
+    flex: 1 1 100%;
+    text-align: center;
+  }
+
+  .stellar-actions-next {
+    width: 100%;
+  }
+
+  .stellar-actions-next > * {
+    flex: 1 1 100%;
+    text-align: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stellar-questionnaire::before {
+    animation: none;
+  }
+
+  .stellar-progress-track::-webkit-progress-value,
+  .stellar-progress-track::-moz-progress-bar {
+    transition: none;
+  }
+
+  .stellar-mystery-character {
+    animation: none;
+  }
+}
