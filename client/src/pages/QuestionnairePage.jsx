@@ -144,6 +144,225 @@ function getQuestionnaireProgress(questionIndex) {
   return Math.round(Math.max(3, gradualProgress - setback));
 }
 
+function playQuestionnaireClick(event, audio) {
+  const target =
+    event.target instanceof Element
+      ? event.target.closest("button, a.pixel-btn-rpg, a.pixel-btn-rpg-gold")
+      : null;
+  if (
+    !target ||
+    target.disabled ||
+    target.getAttribute("aria-disabled") === "true"
+  )
+    return;
+
+  const volume = getEffectiveSfxVolume(0.35);
+  if (!audio || volume <= 0) return;
+
+  audio.currentTime = 0;
+  audio.volume = volume;
+  const playback = audio.play();
+  if (playback) playback.catch(() => {});
+}
+
+function QuestionnaireCompletion({ onRestart }) {
+  return (
+    <div className="stellar-complete">
+      <span className="stellar-complete-icon" aria-hidden="true">
+        ✦
+      </span>
+      <h2 className="font-alagard">La galaxie vous remercie.</h2>
+      <p>
+        Votre patience est à toute épreuve ! Certaines réponses sont enregistrées
+        dans votre profil.
+      </p>
+      <div className="stellar-actions">
+        <Link to="/evil/profil" className="pixel-btn-rpg-gold">
+          VOIR MON PROFIL
+        </Link>
+        <button type="button" className="pixel-btn-rpg" onClick={onRestart}>
+          RECOMMENCER (VRAIMENT ?)
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function MysteryScene({ prompt, onContinue }) {
+  return (
+    <div className="stellar-mystery-scene">
+      <p className="stellar-mystery-label">VOIX INCONNUE</p>
+      <h2 className="font-alagard">{prompt}</h2>
+      <div className="stellar-actions">
+        <Link to="/evil/profil" className="pixel-btn-rpg">
+          ABANDONNER
+        </Link>
+        <button
+          type="button"
+          className="pixel-btn-rpg-gold"
+          onClick={onContinue}
+        >
+          SUITE →
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function QuestionnaireQuestion({
+  question,
+  questionIndex,
+  currentAnswer,
+  progress,
+  specialMessage,
+  onSubmit,
+  onAnswerChange,
+  onPrevious,
+}) {
+  const isNumberQuestion = question.key === "q24";
+
+  return (
+    <>
+      <div className="stellar-progress-row">
+        <span>QUESTION {questionIndex + 1} / ???</span>
+        <span>{progress}%</span>
+      </div>
+      <progress
+        className="stellar-progress-track"
+        aria-label="Progression du questionnaire"
+        aria-valuetext={`${progress}% — nombre de questions inconnu`}
+        max={100}
+        value={progress}
+      />
+      <form
+        key={question.key}
+        onSubmit={onSubmit}
+        className="stellar-question-form"
+        autoComplete="off"
+      >
+        <h2 className="font-alagard">{question.prompt}</h2>
+        {specialMessage && (
+          <output className="stellar-special-message block">
+            {specialMessage}
+          </output>
+        )}
+        {question.options ? (
+          <fieldset className="stellar-choice-group">
+            <legend className="stellar-choice-legend">Votre réponse</legend>
+            <div className="stellar-choice-options">
+              {question.options.map((option) => (
+                <label
+                  className={`stellar-option ${
+                    currentAnswer === option.value ? "is-selected" : ""
+                  }`}
+                  key={option.value}
+                >
+                  <input
+                    type="radio"
+                    name={question.key}
+                    value={option.value}
+                    checked={currentAnswer === option.value}
+                    disabled={option.disabled}
+                    required={!option.disabled}
+                    onChange={(event) => onAnswerChange(event.target.value)}
+                  />
+                  {option.image && (
+                    <img
+                      className="stellar-option-image"
+                      src={option.image}
+                      alt=""
+                    />
+                  )}
+                  <span>{option.value}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ) : (
+          <label className="stellar-text-label">
+            <span>Votre réponse</span>
+            <input
+              autoComplete="off"
+              type={isNumberQuestion ? "number" : "text"}
+              min={isNumberQuestion ? 1 : undefined}
+              max={isNumberQuestion ? 100 : undefined}
+              step={isNumberQuestion ? 1 : undefined}
+              maxLength={isNumberQuestion ? undefined : 50}
+              required
+              value={currentAnswer}
+              onChange={(event) => onAnswerChange(event.target.value)}
+              placeholder="Votre réponse..."
+            />
+          </label>
+        )}
+
+        <div className="stellar-actions">
+          {questionIndex > 0 && (
+            <button
+              type="button"
+              className="pixel-btn-rpg"
+              onClick={onPrevious}
+            >
+              &larr; PRÉCÉDENTE
+            </button>
+          )}
+          <div className="stellar-actions-next">
+            <Link to="/evil/profil" className="pixel-btn-rpg">
+              ABANDONNER
+            </Link>
+            <button
+              type="submit"
+              className="pixel-btn-rpg-gold"
+              disabled={!currentAnswer.trim()}
+            >
+              CONTINUER →
+            </button>
+          </div>
+        </div>
+      </form>
+    </>
+  );
+}
+
+function QuestionnaireCardContent({
+  complete,
+  mysteryPromptIndex,
+  question,
+  questionIndex,
+  currentAnswer,
+  progress,
+  specialMessage,
+  onRestart,
+  onMysteryContinue,
+  onSubmit,
+  onAnswerChange,
+  onPrevious,
+}) {
+  if (complete) return <QuestionnaireCompletion onRestart={onRestart} />;
+
+  if (mysteryPromptIndex !== null) {
+    return (
+      <MysteryScene
+        prompt={MYSTERY_PROMPTS[mysteryPromptIndex]}
+        onContinue={onMysteryContinue}
+      />
+    );
+  }
+
+  return (
+    <QuestionnaireQuestion
+      question={question}
+      questionIndex={questionIndex}
+      currentAnswer={currentAnswer}
+      progress={progress}
+      specialMessage={specialMessage}
+      onSubmit={onSubmit}
+      onAnswerChange={onAnswerChange}
+      onPrevious={onPrevious}
+    />
+  );
+}
+
 function QuestionnairePage() {
   const backgroundAudioRef = useRef(null);
   const clickAudioRef = useRef(null);
@@ -174,28 +393,6 @@ function QuestionnairePage() {
   const isLastQuestion = questionIndex === QUESTIONS.length - 1;
   const progress = getQuestionnaireProgress(questionIndex);
 
-  const handleButtonClick = (event) => {
-    const target =
-      event.target instanceof Element
-        ? event.target.closest("button, a.pixel-btn-rpg, a.pixel-btn-rpg-gold")
-        : null;
-    if (
-      !target ||
-      target.disabled ||
-      target.getAttribute("aria-disabled") === "true"
-    )
-      return;
-
-    const audio = clickAudioRef.current;
-    const volume = getEffectiveSfxVolume(0.35);
-    if (!audio || volume <= 0) return;
-
-    audio.currentTime = 0;
-    audio.volume = volume;
-    const playback = audio.play();
-    if (playback) playback.catch(() => {});
-  };
-
   const handleSubmit = (event) => {
     event.preventDefault();
     if (!currentAnswer.trim()) return;
@@ -222,6 +419,18 @@ function QuestionnairePage() {
     setComplete(true);
   };
 
+  const handleRestart = () => {
+    setAnswers(EMPTY_ANSWERS);
+    setQuestionIndex(0);
+    setMysteryPromptIndex(null);
+    setSpecialMessage("");
+    setComplete(false);
+  };
+
+  const handleAnswerChange = (answer) => {
+    setAnswers((current) => ({ ...current, [question.key]: answer }));
+  };
+
   const handleMysteryContinue = () => {
     if (mysteryPromptIndex < MYSTERY_PROMPTS.length - 1) {
       setMysteryPromptIndex((current) => current + 1);
@@ -235,7 +444,9 @@ function QuestionnairePage() {
   return (
     <main
       className="stellar-questionnaire min-h-[calc(100vh-64px)] p-4 font-vcr sm:p-8"
-      onClickCapture={handleButtonClick}
+      onClickCapture={(event) =>
+        playQuestionnaireClick(event, clickAudioRef.current)
+      }
     >
       <audio
         ref={backgroundAudioRef}
@@ -243,7 +454,14 @@ function QuestionnairePage() {
         loop
         preload="auto"
         hidden
-      />
+      >
+        <track
+          kind="captions"
+          src="/assets/persoQuiz/space-captions.vtt"
+          srcLang="fr"
+          label="Français"
+        />
+      </audio>
       <div className="stellar-questionnaire-shell">
         <header className="stellar-heading">
           <h1 className="font-alagard">Le grand questionnaire stellaire</h1>
@@ -251,177 +469,20 @@ function QuestionnairePage() {
         </header>
 
         <section className="stellar-card" aria-live="polite">
-          {complete ? (
-            <div className="stellar-complete">
-              <span className="stellar-complete-icon" aria-hidden="true">
-                ✦
-              </span>
-              <h2 className="font-alagard">La galaxie vous remercie.</h2>
-              <p>
-                Votre patience est à toute épreuve ! Certaines réponses sont
-                enregistrées dans votre profil.
-              </p>
-              <div className="stellar-actions">
-                <Link to="/evil/profil" className="pixel-btn-rpg-gold">
-                  VOIR MON PROFIL
-                </Link>
-                <button
-                  type="button"
-                  className="pixel-btn-rpg"
-                  onClick={() => {
-                    setAnswers(EMPTY_ANSWERS);
-                    setQuestionIndex(0);
-                    setMysteryPromptIndex(null);
-                    setSpecialMessage("");
-                    setComplete(false);
-                  }}
-                >
-                  RECOMMENCER (VRAIMENT ?)
-                </button>
-              </div>
-            </div>
-          ) : mysteryPromptIndex !== null ? (
-            <>
-              <div className="stellar-mystery-scene">
-                <p className="stellar-mystery-label">VOIX INCONNUE</p>
-                <h2 className="font-alagard">
-                  {MYSTERY_PROMPTS[mysteryPromptIndex]}
-                </h2>
-                <div className="stellar-actions">
-                  <Link to="/evil/profil" className="pixel-btn-rpg">
-                    ABANDONNER
-                  </Link>
-                  <button
-                    type="button"
-                    className="pixel-btn-rpg-gold"
-                    onClick={handleMysteryContinue}
-                  >
-                    SUITE →
-                  </button>
-                </div>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="stellar-progress-row">
-                <span>QUESTION {questionIndex + 1} / ???</span>
-                <span>{progress}%</span>
-              </div>
-              <div
-                className="stellar-progress-track"
-                role="progressbar"
-                aria-label="Progression du questionnaire"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={progress}
-                aria-valuetext={`${progress}% — nombre de questions inconnu`}
-              >
-                <span
-                  className="stellar-progress-fill"
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
-              <form
-                key={question.key}
-                onSubmit={handleSubmit}
-                className="stellar-question-form"
-                autoComplete="off"
-              >
-                <h2 className="font-alagard">{question.prompt}</h2>
-                {specialMessage && (
-                  <p className="stellar-special-message" role="status">
-                    {specialMessage}
-                  </p>
-                )}
-                {question.options ? (
-                  <fieldset className="stellar-choice-group">
-                    <legend className="stellar-choice-legend">
-                      Votre réponse
-                    </legend>
-                    <div className="stellar-choice-options">
-                      {question.options.map((option) => (
-                        <label
-                          className={`stellar-option ${
-                            currentAnswer === option.value ? "is-selected" : ""
-                          }`}
-                          key={option.value}
-                        >
-                          <input
-                            type="radio"
-                            name={question.key}
-                            value={option.value}
-                            checked={currentAnswer === option.value}
-                            disabled={option.disabled}
-                            required={!option.disabled}
-                            onChange={(event) =>
-                              setAnswers((current) => ({
-                                ...current,
-                                [question.key]: event.target.value,
-                              }))
-                            }
-                          />
-                          {option.image && (
-                            <img
-                              className="stellar-option-image"
-                              src={option.image}
-                              alt=""
-                            />
-                          )}
-                          <span>{option.value}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </fieldset>
-                ) : (
-                  <label className="stellar-text-label">
-                    <span>Votre réponse</span>
-                    <input
-                      autoFocus
-                      autoComplete="off"
-                      type={question.key === "q24" ? "number" : "text"}
-                      min={question.key === "q24" ? 1 : undefined}
-                      max={question.key === "q24" ? 100 : undefined}
-                      step={question.key === "q24" ? 1 : undefined}
-                      maxLength={question.key === "q24" ? undefined : 50}
-                      required
-                      value={currentAnswer}
-                      onChange={(event) =>
-                        setAnswers((current) => ({
-                          ...current,
-                          [question.key]: event.target.value,
-                        }))
-                      }
-                      placeholder="Votre réponse..."
-                    />
-                  </label>
-                )}
-
-                <div className="stellar-actions">
-                  {questionIndex > 0 && (
-                    <button
-                      type="button"
-                      className="pixel-btn-rpg"
-                      onClick={() => setQuestionIndex((current) => current - 1)}
-                    >
-                      &larr; PRÉCÉDENTE
-                    </button>
-                  )}
-                  <div className="stellar-actions-next">
-                    <Link to="/evil/profil" className="pixel-btn-rpg">
-                      ABANDONNER
-                    </Link>
-                    <button
-                      type="submit"
-                      className="pixel-btn-rpg-gold"
-                      disabled={!currentAnswer.trim()}
-                    >
-                      CONTINUER →
-                    </button>
-                  </div>
-                </div>
-              </form>
-            </>
-          )}
+          <QuestionnaireCardContent
+            complete={complete}
+            mysteryPromptIndex={mysteryPromptIndex}
+            question={question}
+            questionIndex={questionIndex}
+            currentAnswer={currentAnswer}
+            progress={progress}
+            specialMessage={specialMessage}
+            onRestart={handleRestart}
+            onMysteryContinue={handleMysteryContinue}
+            onSubmit={handleSubmit}
+            onAnswerChange={handleAnswerChange}
+            onPrevious={() => setQuestionIndex((current) => current - 1)}
+          />
         </section>
         <p className="stellar-footer-note">
           Votre réponses se perdront dans le vide intersidéral. Ou pas.

@@ -23,9 +23,6 @@
   inset: 0;
   content: "";
   pointer-events: none;
-}
-
-.stellar-questionnaire::before {
   opacity: 0.65;
   background-image:
     radial-gradient(2px 2px at 15% 23%, #fff 50%, transparent 100%),
@@ -87,16 +84,26 @@
 }
 
 .stellar-progress-track {
+  display: block;
+  width: 100%;
   height: 12px;
   margin-top: 10px;
   overflow: hidden;
+  appearance: none;
   border: 1px solid #9c83d6;
   background: #090b1e;
 }
 
-.stellar-progress-fill {
-  display: block;
-  height: 100%;
+.stellar-progress-track::-webkit-progress-bar {
+  background: #090b1e;
+}
+
+.stellar-progress-track::-webkit-progress-value {
+  background: linear-gradient(90deg, #a855f7, #67e8f9);
+  transition: width 500ms ease-out;
+}
+
+.stellar-progress-track::-moz-progress-bar {
   background: linear-gradient(90deg, #a855f7, #67e8f9);
   transition: width 500ms ease-out;
 }
@@ -395,7 +402,8 @@
     animation: none;
   }
 
-  .stellar-progress-fill {
+  .stellar-progress-track::-webkit-progress-value,
+  .stellar-progress-track::-moz-progress-bar {
     transition: none;
   }
 

@@ -4,7 +4,6 @@ import {
   Link,
   useLocation,
   useNavigate,
-  useOutlet,
 } from "react-router-dom";
 import {
   AnimatePresence,
@@ -110,6 +109,56 @@ function getLayoutContentClass(isDiving, isSalon, isCasino, isBossRoute) {
   if (isCasino) return "flex-1 w-full casino-page-stage";
   if (isBossRoute) return "flex-1 w-full max-w-7xl mx-auto px-3 sm:px-5 py-1";
   return "flex-1 w-full max-w-7xl mx-auto p-6";
+}
+
+function LayoutContent({
+  isCasino,
+  isProfileQuestionnaireRoute,
+  contentClassName,
+  contentStyle,
+  location,
+  shouldReduceMotion,
+}) {
+  let content = <Outlet />;
+  if (isCasino) {
+    content = (
+      <div className="max-w-7xl mx-auto p-6">
+        <Outlet />
+      </div>
+    );
+  } else if (isProfileQuestionnaireRoute) {
+    content = (
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={location.pathname}
+          className="profile-questionnaire-motion"
+          initial={
+            shouldReduceMotion
+              ? { opacity: 1 }
+              : { opacity: 0, filter: "blur(14px)" }
+          }
+          animate={{ opacity: 1, filter: "blur(0px)" }}
+          exit={
+            shouldReduceMotion
+              ? { opacity: 0 }
+              : { opacity: 0, filter: "blur(10px)" }
+          }
+          transition={{
+            duration: shouldReduceMotion ? 0.01 : 0.62,
+            ease: [0.22, 1, 0.36, 1],
+          }}
+        >
+          <Outlet />
+        </motion.div>
+      </AnimatePresence>
+    );
+  }
+
+  return (
+    <div className={contentClassName} style={contentStyle}>
+      {content}
+    </div>
+  );
 }
 
 function EvilHeader({
@@ -269,9 +318,9 @@ function EvilHeader({
 function EvilLayout() {
   const location = useLocation();
   const navigate = useNavigate();
-  const outlet = useOutlet();
   const shouldReduceMotion = useReducedMotion();
   const isDiving = location.pathname.includes("/plongee");
+  const isBossRoute = location.pathname === "/evil/jeux/boss-final";
   const isCompactArenaRoute =
     location.pathname === "/evil/jeux/boss-final" ||
     location.pathname === "/evil/jeux/tutoriel";
@@ -390,48 +439,14 @@ function EvilLayout() {
       />
 
       {/* Contenu dynamique des pages */}
-      <div className={contentClassName} style={contentStyle}>
-        {isCasino ? (
-          <div className="max-w-7xl mx-auto p-6">
-            <Outlet />
-          </div>
-        ) : isProfileQuestionnaireRoute ? (
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={location.pathname}
-              className="profile-questionnaire-motion"
-              initial={
-                shouldReduceMotion
-                  ? { opacity: 1 }
-                  : {
-                      opacity: 0,
-                      filter: "blur(14px)",
-                    }
-              }
-              animate={{
-                opacity: 1,
-                filter: "blur(0px)",
-              }}
-              exit={
-                shouldReduceMotion
-                  ? { opacity: 0 }
-                  : {
-                      opacity: 0,
-                      filter: "blur(10px)",
-                    }
-              }
-              transition={{
-                duration: shouldReduceMotion ? 0.01 : 0.62,
-                ease: [0.22, 1, 0.36, 1],
-              }}
-            >
-              {outlet}
-            </motion.div>
-          </AnimatePresence>
-        ) : (
-          <Outlet />
-        )}
-      </div>
+      <LayoutContent
+        isCasino={isCasino}
+        isProfileQuestionnaireRoute={isProfileQuestionnaireRoute}
+        contentClassName={contentClassName}
+        contentStyle={contentStyle}
+        location={location}
+        shouldReduceMotion={shouldReduceMotion}
+      />
 
       {/* Footer fixe visible sur toutes les pages (masqué dans les arènes 2D) */}
       {!isDiving && !isCompactArenaRoute && (

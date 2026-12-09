@@ -1,6 +1,7 @@
 import json
 import re
 from datetime import datetime, timezone
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import or_
@@ -10,12 +11,12 @@ from database import get_db
 from models.user import User, UserProfile, UserSetting
 from schemas.user import (
     AvatarUpdate,
-    TokenResponse,
     PseudoUpdate,
+    TokenResponse,
     UserLogin,
-    UserRegister,
     UserProfileResponse,
     UserProfileUpdate,
+    UserRegister,
     UserResponse,
     UserSettingsResponse,
     UserSettingsUpdate,
@@ -29,7 +30,7 @@ from security import (
 
 router = APIRouter(prefix="/api/auth", tags=["Authentification"])
 _AVATAR_URL_PATTERN = re.compile(
-    r"^/assets/ui/Barre-de-Navigation/Icones_profil/(Icon(?:[1-9]|[1-3][0-9]|4[0-8]))\.png$"
+    r"^/assets/ui/Barre-de-Navigation/Icones_profil/(Icon(?:[1-9]|[1-3]\d|4[0-8]))\.png$"
 )
 
 
@@ -174,7 +175,7 @@ def get_me(current_user: User = Depends(get_current_user)):
 @router.patch("/me/pseudo", response_model=PseudoUpdate)
 def update_pseudo(
     payload: PseudoUpdate,
-    current_user: User = Depends(get_current_user),
+    current_user: Annotated[User, Depends(get_current_user)],
     db: Session = Depends(get_db),
 ):
     """Met à jour le pseudo du compte authentifié."""

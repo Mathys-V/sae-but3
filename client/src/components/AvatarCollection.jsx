@@ -127,9 +127,9 @@ function AvatarCollection() {
       </div>
 
       {feedback && (
-        <p role="status" className="border-2 border-emerald-500 bg-emerald-950/95 p-3 text-center text-sm font-bold text-emerald-200">
+        <output className="block border-2 border-emerald-500 bg-emerald-950/95 p-3 text-center text-sm font-bold text-emerald-200">
           {feedback}
-        </p>
+        </output>
       )}
       {avatarError && (
         <p role="alert" className="border-2 border-rose-500 bg-rose-950/95 p-3 text-center text-sm font-bold text-rose-200">
