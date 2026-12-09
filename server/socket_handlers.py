@@ -487,7 +487,7 @@ def register_socket_handlers(sio: socketio.AsyncServer) -> None:
             print("[Socket.IO] Déconnexion : joueur inconnu")
             return
 
-        for session_id in list(identity.get("rooms", [])):
+        for session_id in identity.get("rooms", []):
             await _detach_sid_from_room(sio, sid, session_id, identity, leave_sio_room=False)
 
         print(f"[Socket.IO] Déconnexion : {identity.get('pseudo', 'joueur inconnu')}")

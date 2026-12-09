@@ -27,7 +27,7 @@ export function normalizeChatMessage(raw) {
   if (!text) return null;
 
   return {
-    id: String(raw.id || `${Date.now()}-${Math.random()}`),
+    id: String(raw.id || globalThis.crypto.randomUUID()),
     session_id: raw.session_id ?? null,
     user_id: raw.user_id ?? null,
     author: raw.author || (raw.type === "system" ? "Système" : "Joueur"),

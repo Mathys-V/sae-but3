@@ -52,6 +52,15 @@ test("mergeChatMessages déduplique par id et conserve l'ordre d'arrivée", () =
   assert.equal(step2[1].author, "Bob");
 });
 
+test("normalizeChatMessage génère un UUID cryptographique quand l'id manque", () => {
+  const message = normalizeChatMessage({ text: "Bonjour" });
+
+  assert.match(
+    message.id,
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+  );
+});
+
 test("shouldIncrementUnread ignore ses propres messages, les messages système et le panneau ouvert", () => {
   const otherMsg = { id: "1", user_id: 2, type: "user", text: "Yo" };
   const ownMsg = { id: "2", user_id: 1, type: "user", text: "Hey" };

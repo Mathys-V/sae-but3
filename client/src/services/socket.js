@@ -54,9 +54,7 @@ export function disconnectSocket() {
 if (typeof window !== "undefined") {
   window.addEventListener("evil-account-changed", () => {
     const { token, isGuest } = useAuthStore.getState();
-    if (!token || isGuest) {
-      disconnectSocket();
-    } else if (socket && socket.auth?.token !== token) {
+    if (!token || isGuest || socket?.auth?.token !== token) {
       disconnectSocket();
     }
   });
