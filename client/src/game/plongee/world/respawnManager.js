@@ -1,24 +1,26 @@
+import { seededRandRange } from "../../../utils/seededRandom.js";
+import { applyMultiScalingToEntity, scaleSpawnCount } from "../core/difficultyScaling.js";
+import {
+  isRemoteEnemyClient,
+  notifyHostEnemyRespawn,
+  registerEnemyRespawnFactory,
+  registerSyncedEnemy,
+} from "../core/enemySyncRegistry.js";
+
 /**
  * Gestionnaire centralisé du respawn des créatures et dangers marins par zone.
- * Assure un renouvellement équilibré de la faune hors du champ de vision du joueur.
+ * Supporte le tirage déterministe (worldSeed) et le scaling multijoueur.
  */
 
 export const RESPAWN_DELAYS = {
-  zone1: 120, // 2 minutes (Zone 1 - Facile)
-  zone2: 180, // 3 minutes (Zone 2 - Moyenne)
-  zone3: 300, // 5 minutes (Zone 3 - Difficile)
+  zone1: 120,
+  zone2: 180,
+  zone3: 300,
 };
 
 const MIN_PLAYER_DISTANCE = 900;
 const MAX_POSITION_ATTEMPTS = 20;
 
-/**
- * Sélectionne une position aléatoire dans les bornes de la zone à distance sûre du joueur.
- * @param {import("kaplay").KaplayCtx} k - Contexte Kaplay.
- * @param {import("kaplay").GameObj} player - Entité joueur.
- * @param {{ minX: number, maxX: number, minY: number, maxY: number }} bounds - Limites de la zone.
- * @returns {{ x: number, y: number }} Coordonnées sûres hors écran.
- */
 function pickSafeSpawnPos(k, player, bounds) {
   const { minX, maxX, minY, maxY } = bounds;
   for (let attempt = 0; attempt < MAX_POSITION_ATTEMPTS; attempt++) {
@@ -30,38 +32,49 @@ function pickSafeSpawnPos(k, player, bounds) {
       return { x, y };
     }
   }
-  // Fallback garanti loin du joueur sur l'axe X
   const midX = (minX + maxX) / 2;
   const fallbackX = player?.pos && player.pos.x >= midX ? minX + 400 : maxX - 400;
   return { x: fallbackX, y: k.rand(minY, maxY) };
 }
 
-/**
- * Fait apparaître une entité et programme sa réapparition après sa destruction.
- * @param {import("kaplay").KaplayCtx} k - Contexte Kaplay.
- * @param {import("kaplay").GameObj} player - Référence du joueur.
- * @param {object} config - Configuration du spawn.
- * @param {{ minX: number, maxX: number, minY: number, maxY: number }} config.bounds - Bornes de la zone.
- * @param {number} config.delay - Délai de respawn en secondes.
- * @param {(x: number, y: number) => import("kaplay").GameObj} config.spawnFn - Fonction de création.
- * @param {{ x: number, y: number }} [config.initialPos] - Position initiale optionnelle.
- * @returns {import("kaplay").GameObj} Entité créée.
- */
 export function spawnWithRespawn(k, player, config) {
-  const { bounds, delay, spawnFn, initialPos } = config;
-  const pos = initialPos || {
-    x: k.rand(bounds.minX, bounds.maxX),
-    y: k.rand(bounds.minY, bounds.maxY),
-  };
+  const { bounds, delay, spawnFn, initialPos, rng, scaling, enemyId } = config;
+  const randomX = rng
+    ? seededRandRange(rng, bounds.minX, bounds.maxX)
+    : k.rand(bounds.minX, bounds.maxX);
+  const randomY = rng
+    ? seededRandRange(rng, bounds.minY, bounds.maxY)
+    : k.rand(bounds.minY, bounds.maxY);
 
+  const pos = initialPos || { x: randomX, y: randomY };
   const entity = spawnFn(pos.x, pos.y);
+  applyMultiScalingToEntity(entity, scaling, enemyId);
+  if (typeof entity?.use === "function" && !entity.is?.("requin-boss")) {
+    entity.use(k.offscreen({ hide: true, distance: 450 }));
+  }
+  if (enemyId) {
+    registerSyncedEnemy(enemyId, entity);
+    registerEnemyRespawnFactory(enemyId, (rx, ry) =>
+      spawnWithRespawn(k, player, {
+        bounds,
+        delay,
+        spawnFn,
+        initialPos: { x: rx, y: ry },
+        scaling,
+        enemyId,
+      }),
+    );
+  }
+
   if (!entity || typeof entity.onDestroy !== "function") {
     return entity;
   }
 
   entity.onDestroy(() => {
-    // Ne pas reprogrammer si la scène est en cours de démontage
     if (!player?.exists?.()) return;
+    // Sur un client non-hôte, seul l'hôte déclenche le respawn synchronisé
+    if (isRemoteEnemyClient()) return;
+
     k.wait(delay, () => {
       if (!player?.exists?.()) return;
       const safePos = pickSafeSpawnPos(k, player, bounds);
@@ -70,9 +83,29 @@ export function spawnWithRespawn(k, player, config) {
         delay,
         spawnFn,
         initialPos: safePos,
+        scaling,
+        enemyId,
       });
+      notifyHostEnemyRespawn(enemyId, safePos.x, safePos.y);
     });
   });
 
   return entity;
+}
+
+export function spawnZoneGroups(k, player, { bounds, delay, groups, zoneTag, rng, scaling }) {
+  const spawnMult = scaling?.spawnMult || 1;
+  groups.forEach(({ count, spawnFn }, groupIdx) => {
+    const finalCount = scaleSpawnCount(count, spawnMult);
+    for (let i = 0; i < finalCount; i += 1) {
+      spawnWithRespawn(k, player, {
+        bounds,
+        delay,
+        spawnFn,
+        rng,
+        scaling,
+        enemyId: `${zoneTag}_g${groupIdx}_${i}`,
+      });
+    }
+  });
 }

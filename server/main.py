@@ -1,3 +1,5 @@
+import os
+
 import socketio
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -144,8 +146,19 @@ def _ensure_core_games_seeded(table_names: set[str]) -> None:
         db.close()
 
 
+def _ensure_sessions_settings_column(inspector, table_names: set[str]) -> None:
+    if "sessions" not in table_names:
+        return
+    session_cols = {col["name"] for col in inspector.get_columns("sessions")}
+    if "settings" in session_cols:
+        return
+    col_type = "JSONB" if engine.dialect.name == "postgresql" else "JSON"
+    with engine.begin() as conn:
+        conn.execute(text(f"ALTER TABLE sessions ADD COLUMN settings {col_type}"))
+
+
 def _ensure_user_settings_schema() -> None:
-    """Ajoute la colonne keybindings_json, la table user_game_progress et les jeux manquants."""
+    """Ajoute les colonnes manquantes (keybindings_json, sessions.settings, custom scheme) et seed."""
     try:
         inspector = inspect(engine)
         table_names = set(inspector.get_table_names())
@@ -154,6 +167,22 @@ def _ensure_user_settings_schema() -> None:
             if "keybindings_json" not in columns:
                 with engine.begin() as conn:
                     conn.execute(text("ALTER TABLE user_settings ADD COLUMN keybindings_json TEXT"))
+            if engine.dialect.name == "postgresql":
+                with engine.begin() as conn:
+                    conn.execute(
+                        text(
+                            "ALTER TABLE user_settings "
+                            "DROP CONSTRAINT IF EXISTS user_settings_control_scheme_check"
+                        )
+                    )
+                    conn.execute(
+                        text(
+                            "ALTER TABLE user_settings "
+                            "ADD CONSTRAINT user_settings_control_scheme_check "
+                            "CHECK (control_scheme IN ('arrows', 'letters', 'zqsd', 'custom'))"
+                        )
+                    )
+        _ensure_sessions_settings_column(inspector, table_names)
         if "users" in table_names and "user_game_progress" not in table_names:
             UserGameProgress.__table__.create(bind=engine, checkfirst=True)
         _ensure_core_games_seeded(table_names)
@@ -169,13 +198,20 @@ app = FastAPI(
     description="API REST et Serveur Temps Réel pour le jeu"
 )
 
-# 2. Configuration de CORS pour autoriser le client React local
-# Vite tourne par défaut sur le port 5173
-origins = [
+# 2. Configuration de CORS pour autoriser le client local, Docker et les VMs
+_DEFAULT_CORS_ORIGINS = [
     "http://localhost:5173",
-    "http://localhost", 
-    "http://localhost:80" #Nginx (port 80)
+    "http://localhost",
+    "http://localhost:80",
+    "https://evil-mescours.test",
+    "https://10.1.136.53",
 ]
+_env_cors = os.getenv("CORS_ORIGINS", "")
+origins = (
+    [o.strip() for o in _env_cors.split(",") if o.strip()]
+    if _env_cors.strip()
+    else _DEFAULT_CORS_ORIGINS
+)
 
 app.add_middleware(
     CORSMiddleware,

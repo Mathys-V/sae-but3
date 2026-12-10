@@ -1,13 +1,12 @@
 // client/src/game/ihm/components/IhmCardViewer.jsx
 
 import { CARD_RENDERERS } from "./IhmCardScenes.jsx";
-import IhmXRayBadge from "./IhmXRayBadge.jsx";
 
 const CARD_BASE_CLASS =
   "relative flex flex-col h-full bg-slate-900 border-2 rounded-lg transition-all shadow-lg overflow-hidden";
 
 function cardBorderClass(isSelected, isCorrect) {
-  if (!isSelected) return "border-slate-700 hover:border-slate-500";
+  if (!isSelected) return "border-slate-700/90 hover:border-slate-400";
   return isCorrect
     ? "border-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.5)]"
     : "border-rose-500 shadow-[0_0_15px_rgba(244,63,94,0.5)]";
@@ -41,23 +40,23 @@ function ResultStamp({ isCorrect }) {
 
 function CardHeader({ optionLabel, targetViewport, showResult, isCorrect }) {
   return (
-    <div className="flex items-center justify-between px-3 py-2 bg-slate-800 border-b border-slate-700 select-none">
+    <div className="flex items-center justify-between px-3 py-2 bg-slate-800/95 border-b border-slate-700 select-none">
       <div className="flex items-center gap-2">
-        <div className="flex gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80 inline-block" />
-          <span className="w-2.5 h-2.5 rounded-full bg-amber-500/80 inline-block" />
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80 inline-block" />
+        <div className="flex gap-1.5" aria-hidden="true">
+          <span className="w-2 h-2 rounded-full bg-slate-600/80 inline-block" />
+          <span className="w-2 h-2 rounded-full bg-slate-600/80 inline-block" />
+          <span className="w-2 h-2 rounded-full bg-slate-600/80 inline-block" />
         </div>
         <span className="text-xs font-mono text-slate-200 font-bold ml-1">
           Interface {optionLabel}
         </span>
         {targetViewport === "mobile" && (
-          <span className="text-[10px] text-purple-300 font-mono bg-purple-950/80 px-1.5 py-0.5 rounded border border-purple-800">
+          <span className="text-[10px] text-slate-300 font-mono bg-slate-900 px-1.5 py-0.5 rounded border border-slate-700">
             📱 375 px
           </span>
         )}
         {targetViewport === "tablet" && (
-          <span className="text-[10px] text-blue-300 font-mono bg-blue-950/80 px-1.5 py-0.5 rounded border border-blue-800">
+          <span className="text-[10px] text-slate-300 font-mono bg-slate-900 px-1.5 py-0.5 rounded border border-slate-700">
             💻 768 px
           </span>
         )}
@@ -86,12 +85,10 @@ export default function IhmCardViewer({
   isSelected,
   showResult,
   isCorrect,
-  showXRay = true,
   targetViewport = "desktop",
 }) {
   const { type, data = {} } = variant;
   const CardBody = CARD_RENDERERS[type] ?? EmptyCard;
-  const isXRayActive = showResult && showXRay;
 
   return (
     <div className={`${CARD_BASE_CLASS} ${cardBorderClass(isSelected, isCorrect)}`}>
@@ -107,28 +104,11 @@ export default function IhmCardViewer({
       />
 
       {/* Contenu Web Réaliste (Tolérant, dynamique et avec contrastes visuels frappants) */}
-      <div
-        className={`relative p-3 sm:p-4 bg-slate-950 text-slate-100 min-h-[260px] flex-1 flex flex-col justify-center items-center overflow-hidden font-sans ${
-          isXRayActive ? "ring-2 ring-inset ring-cyan-500/40" : ""
-        }`}
-      >
-        <div
-          className={`w-full ${VIEWPORT_CLASSES[targetViewport] ?? "w-full"} ${
-            isXRayActive ? "outline-1 outline-dashed outline-cyan-400/50 rounded" : ""
-          }`}
-        >
+      <div className="relative p-3 sm:p-4 bg-slate-950 text-slate-100 min-h-[260px] flex-1 flex flex-col justify-center items-center overflow-hidden font-sans">
+        <div className={`w-full ${VIEWPORT_CLASSES[targetViewport] ?? "w-full"}`}>
           <CardBody data={data} targetViewport={targetViewport} />
         </div>
       </div>
-
-      {/* Diagnostic Rayon X affiché uniquement après le vote */}
-      {isXRayActive && (
-        <IhmXRayBadge
-          variant={variant}
-          isCorrect={isCorrect}
-          targetViewport={targetViewport}
-        />
-      )}
 
       {/* Bouton de vote au bas de la carte (Calé en bas pour alignement parfait) */}
       <div className="mt-auto p-3 bg-slate-900/90 border-t border-slate-800 flex justify-center">

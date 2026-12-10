@@ -12,3 +12,7 @@ class JoinSessionRequest(BaseModel):
 
 class SelectSessionGameRequest(BaseModel):
     game_id: int = Field(gt=0)
+
+
+class StartSessionRequest(BaseModel):
+    demo_solo: bool = False

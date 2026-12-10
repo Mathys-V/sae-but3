@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import DivingKeybindingsModal from "../components/DivingKeybindingsModal.jsx";
 import { fetchMyRecordsSummary, recordGameSession } from "../services/api.js";
+import { connectSocket } from "../services/socket.js";
+import {
+  clearActiveMultiplayerContext,
+  resolveGameMultiplayerContext,
+} from "../services/multiplayerSession.js";
 import { useAuthStore } from "../store/authStore.js";
 import { confirmDialog, getAccountPersistenceNote } from "../store/dialogStore.js";
 import { useEconomyStore } from "../game/casino/economyStore.js";
@@ -166,6 +171,7 @@ function BossArenaCanvasStage({
       isMultiplayer: opts.sessionConfig.isMultiplayer,
       socket: opts.externalSocket || null,
       sessionId: opts.externalSessionId || opts.sessionConfig.sessionId || null,
+      myId: opts.sessionConfig.myId || "local",
       players: opts.sessionConfig.players || [],
       onHudUpdate: (data) => callbacksRef.current.onHudUpdate(data),
       onVictory: (data) => callbacksRef.current.onVictory(data),
@@ -210,8 +216,41 @@ function useBossKeyboardShortcut(isInActiveCombat, isKeysOpen, pausePair, onClos
   }, [isInActiveCombat, isKeysOpen, pausePair, onCloseKeys, onTogglePause]);
 }
 
+function BossSpectatorPanel({ stage, bossHp, bossMaxHp, teammates }) {
+  const surviving = teammates.filter((m) => !m.downed && (m.hp ?? 0) > 0);
+  return (
+    <div className="pixel-rpg-panel p-6 max-w-2xl mx-auto text-center space-y-4 animate-fade-in">
+      <span className="font-vcr text-xs text-rose-300 uppercase tracking-widest">
+        👻 K.O. EN PHASE {stage} / 4 — MODE SPECTATEUR
+      </span>
+      <h2 className="font-alagard text-3xl text-amber-200">
+        Vos coéquipiers poursuivent l&apos;épreuve !
+      </h2>
+      <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+        PV restants du Doyen 404 :{" "}
+        <strong className="text-rose-300">
+          {Math.max(0, Math.round(bossHp))} / {bossMaxHp}
+        </strong>
+        . Vous serez réanimé automatiquement à <strong className="text-emerald-300">50 PV</strong> dès qu&apos;ils passeront à la phase suivante !
+      </p>
+      <div className="flex flex-wrap justify-center gap-2 pt-2">
+        {surviving.map((mate) => (
+          <div
+            key={mate.id || mate.pseudo}
+            className="px-3 py-1.5 bg-[#152038] border border-emerald-500/80 text-xs font-vcr text-emerald-200"
+          >
+            🧑‍🎓 {mate.pseudo} — {Math.max(0, Math.round(mate.hp ?? 100))} PV
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function BossActivePhaseContent({
   stage,
+  isLocalDowned,
+  bossHp,
   arenaRunKey,
   arenaLaunchConfig,
   bossMaxHp,
@@ -230,32 +269,62 @@ function BossActivePhaseContent({
   onVictory,
   onDefeat,
 }) {
+  const playerCount = Math.max(1, sessionConfig.players?.length || 1);
+  const spectatorOverlay =
+    isLocalDowned && (stage === 1 || stage === 2) ? (
+      <BossSpectatorPanel
+        stage={stage}
+        bossHp={bossHp}
+        bossMaxHp={bossMaxHp}
+        teammates={teammates}
+      />
+    ) : null;
+
   if (stage === 1) {
     return (
-      <BossPhaseCasino
-        bossMaxHp={bossMaxHp}
-        isMultiplayer={sessionConfig.isMultiplayer}
-        teammates={teammates}
-        paused={effectivePaused}
-        onDamageBoss={onDamageBossPhase1}
-        onDamagePlayer={onDamagePlayer}
-        onAddScore={onAddScore}
-        onPhaseComplete={onCompletePhase1}
-      />
+      <>
+        {spectatorOverlay}
+        <div className={isLocalDowned ? "hidden" : ""}>
+          <BossPhaseCasino
+            bossMaxHp={bossMaxHp}
+            isMultiplayer={sessionConfig.isMultiplayer}
+            teammates={teammates}
+            paused={effectivePaused || isLocalDowned}
+            socket={socket}
+            sessionId={sessionId}
+            worldSeed={sessionConfig.worldSeed}
+            playerCount={playerCount}
+            onDamageBoss={onDamageBossPhase1}
+            onDamagePlayer={onDamagePlayer}
+            onAddScore={onAddScore}
+            onPhaseComplete={onCompletePhase1}
+          />
+        </div>
+      </>
     );
   }
   if (stage === 2) {
     return (
-      <BossPhaseIhm
-        bossMaxHp={bossMaxHp}
-        isMultiplayer={sessionConfig.isMultiplayer}
-        teammates={teammates}
-        paused={effectivePaused}
-        onDamageBoss={onDamageBossPhase2}
-        onDamagePlayer={onDamagePlayer}
-        onAddScore={onAddScore}
-        onPhaseComplete={onCompletePhase2}
-      />
+      <>
+        {spectatorOverlay}
+        <div className={isLocalDowned ? "hidden" : ""}>
+          <BossPhaseIhm
+            bossMaxHp={bossMaxHp}
+            isMultiplayer={sessionConfig.isMultiplayer}
+            teammates={teammates}
+            paused={effectivePaused || isLocalDowned}
+            socket={socket}
+            sessionId={sessionId}
+            worldSeed={sessionConfig.worldSeed}
+            playerCount={playerCount}
+            myId={sessionConfig.myId}
+            onDamageBoss={onDamageBossPhase2}
+            onDamagePlayer={onDamagePlayer}
+            onAddScore={onAddScore}
+            onPhaseComplete={onCompletePhase2}
+          />
+        </div>
+      </>
     );
   }
   return (
@@ -283,10 +352,44 @@ export default function FinalBossGame({
   playerList = [],
   isMultiplayer: externalIsMultiplayer = false,
 } = {}) {
+  const location = useLocation();
   const navigate = useNavigate();
   const { token, user, isGuest, userId, guestSessionId } = useAuthStore();
   const { addWinnings, earnCoins = addWinnings } = useEconomyStore();
   const bindings = useKeybindingsStore((s) => s.bindings);
+
+  const multiCtx = useMemo(
+    () =>
+      resolveGameMultiplayerContext(
+        location.state,
+        { socket, sessionId, playerList, isMultiplayer: externalIsMultiplayer },
+        "boss-final",
+      ),
+    [location.state, socket, sessionId, playerList, externalIsMultiplayer],
+  );
+  const resolvedSessionId = multiCtx.sessionId ?? sessionId;
+  const resolvedPlayers = multiCtx.players.length > 0 ? multiCtx.players : playerList;
+  const resolvedSocket = useMemo(() => {
+    if (socket) return socket;
+    if (!multiCtx.isMultiplayer) return null;
+    try {
+      return connectSocket();
+    } catch {
+      return null;
+    }
+  }, [socket, multiCtx.isMultiplayer]);
+
+  useEffect(() => {
+    if (!multiCtx.isMultiplayer || !resolvedSocket || !resolvedSessionId) return undefined;
+    const rejoin = () => {
+      resolvedSocket.emit("join_room", { session_id: resolvedSessionId });
+    };
+    resolvedSocket.on("connect", rejoin);
+    if (resolvedSocket.connected) rejoin();
+    return () => {
+      resolvedSocket.off("connect", rejoin);
+    };
+  }, [multiCtx.isMultiplayer, resolvedSocket, resolvedSessionId]);
 
   const [serverSummaryState, setServerSummaryState] = useState({ token: null, records: null });
   const [unlockTick, setUnlockTick] = useState(0);
@@ -301,9 +404,12 @@ export default function FinalBossGame({
   });
   const [arenaRunKey, setArenaRunKey] = useState(0);
   const [sessionConfig, setSessionConfig] = useState(() => ({
-    isMultiplayer: externalIsMultiplayer,
-    sessionId,
-    players: playerList,
+    isMultiplayer: multiCtx.isMultiplayer,
+    sessionId: resolvedSessionId,
+    worldSeed: multiCtx.worldSeed,
+    myId: multiCtx.myId,
+    isHost: multiCtx.isHost,
+    players: resolvedPlayers,
   }));
 
   const [bossMaxHp, setBossMaxHp] = useState(() =>
@@ -315,7 +421,21 @@ export default function FinalBossGame({
   const [ects, setEcts] = useState(0);
   const [score, setScore] = useState(0);
   const [teammates, setTeammates] = useState([]);
+  const [isLocalDowned, setIsLocalDowned] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+
+  const playerHpRef = useRef(100);
+  useEffect(() => {
+    playerHpRef.current = playerHp;
+  }, [playerHp]);
+  const teammatesRef = useRef([]);
+  useEffect(() => {
+    teammatesRef.current = teammates;
+  }, [teammates]);
+  const isLocalDownedRef = useRef(false);
+  useEffect(() => {
+    isLocalDownedRef.current = isLocalDowned;
+  }, [isLocalDowned]);
   const [usedCheckpoint, setUsedCheckpoint] = useState(false);
   const [failedPhase, setFailedPhase] = useState(1);
   const [victorySummary, setVictorySummary] = useState(null);
@@ -401,32 +521,186 @@ export default function FinalBossGame({
 
   const startFullExam = useCallback((cfg) => {
     markGamePlayed("boss-final");
-    const players = cfg?.players || [{ id: "local", pseudo: user || "Vous", isMe: true }];
+    const players = cfg?.players || [{ id: multiCtx.myId || "local", pseudo: user || "Vous", isMe: true }];
     const scaledMaxHp = getScaledBossMaxHp(players.length);
 
     setSessionConfig({
       isMultiplayer: players.length > 1,
-      sessionId: cfg?.sessionId || sessionId || null,
+      sessionId: cfg?.sessionId || resolvedSessionId || null,
+      worldSeed: cfg?.worldSeed ?? multiCtx.worldSeed ?? null,
+      myId: cfg?.myId || multiCtx.myId || "local",
+      isHost: cfg?.isHost ?? multiCtx.isHost ?? false,
       players,
     });
     setBossMaxHp(scaledMaxHp);
     setBossHp(scaledMaxHp);
     setPlayerHp(100);
+    playerHpRef.current = 100;
+    setIsLocalDowned(false);
+    isLocalDownedRef.current = false;
     setO2(100);
     setEcts(0);
     setScore(0);
-    setTeammates(
-      players
-        .filter((p) => !p.isMe && p.id !== "local")
-        .map((p) => ({ id: p.id || p.pseudo, pseudo: p.pseudo, hp: 100, downed: false })),
-    );
+    const nextTeammates = players
+      .filter((p) => !p.isMe && String(p.id) !== String(multiCtx.myId))
+      .map((p) => ({ id: String(p.id || p.pseudo), pseudo: p.pseudo, hp: 100, downed: false }));
+    setTeammates(nextTeammates);
+    teammatesRef.current = nextTeammates;
     setElapsedSeconds(0);
     setUsedCheckpoint(false);
     setIsPaused(false);
     setVictorySummary(null);
     playBossSfx("phaseChange", 0.7);
     setStage(1);
-  }, [sessionId, user]);
+  }, [multiCtx.isHost, multiCtx.myId, multiCtx.worldSeed, resolvedSessionId, user]);
+
+  const salonAutoStartedRef = useRef(false);
+  useEffect(() => {
+    if (!multiCtx.fromSalon || salonAutoStartedRef.current) return;
+    salonAutoStartedRef.current = true;
+    startFullExam({
+      sessionId: resolvedSessionId,
+      worldSeed: multiCtx.worldSeed,
+      myId: multiCtx.myId,
+      isHost: multiCtx.isHost,
+      players: resolvedPlayers,
+    });
+  }, [multiCtx, resolvedPlayers, resolvedSessionId, startFullExam]);
+
+  const reviveIfDownedOnPhaseClear = useCallback(() => {
+    if (!isLocalDownedRef.current) return;
+    setIsLocalDowned(false);
+    isLocalDownedRef.current = false;
+    setPlayerHp(50);
+    playerHpRef.current = 50;
+    if (multiCtx.isMultiplayer && resolvedSocket) {
+      resolvedSocket.emit("boss_player_status", {
+        session_id: resolvedSessionId,
+        hp: 50,
+        downed: false,
+      });
+    }
+  }, [multiCtx.isMultiplayer, resolvedSessionId, resolvedSocket]);
+
+  const transitionToPhase2 = useCallback(() => {
+    playBossSfx("phaseChange", 0.75);
+    reviveIfDownedOnPhaseClear();
+    setBossHp(Math.round(bossMaxHp * 0.75));
+    setStage(2);
+  }, [bossMaxHp, reviveIfDownedOnPhaseClear]);
+
+  const transitionToPhase3 = useCallback(() => {
+    playBossSfx("phaseChange", 0.8);
+    reviveIfDownedOnPhaseClear();
+    const nextBossHp = Math.round(bossMaxHp * 0.5);
+    setBossHp(nextBossHp);
+    setArenaLaunchConfig({
+      startPhase: 3,
+      bossMaxHp,
+      initialBossHp: nextBossHp,
+      initialScore: score,
+    });
+    setArenaRunKey((k) => k + 1);
+    setStage(3);
+    scrollAppToTop();
+  }, [bossMaxHp, reviveIfDownedOnPhaseClear, score]);
+
+  useEffect(() => {
+    if (!multiCtx.fromSalon || !resolvedSocket) return undefined;
+    const onPhaseSync = (data) => {
+      if (Number(data?.targetPhase) === 2 && stage === 1) {
+        transitionToPhase2();
+      } else if (Number(data?.targetPhase) === 3 && stage === 2) {
+        transitionToPhase3();
+      }
+    };
+    const onPlayerStatus = (data) => {
+      const pid = String(data?.id ?? data?.user_id ?? "");
+      if (!pid || pid === String(multiCtx.myId)) return;
+      const updated = teammatesRef.current.map((mate) =>
+        String(mate.id) === pid
+          ? {
+              ...mate,
+              hp: typeof data.hp === "number" ? data.hp : mate.hp,
+              downed: Boolean(data.downed),
+            }
+          : mate,
+      );
+      teammatesRef.current = updated;
+      setTeammates(updated);
+      const anyAlive = updated.some((m) => !m.downed && (m.hp ?? 0) > 0);
+      if (isLocalDownedRef.current && !anyAlive) {
+        setIsLocalDowned(false);
+        setFailedPhase(typeof stage === "number" ? stage : 1);
+        setStage("defeat");
+        resolvedSocket.emit("boss_squad_defeat", {
+          session_id: resolvedSessionId,
+          phase: typeof stage === "number" ? stage : 1,
+        });
+      }
+    };
+    const onSquadDefeat = (data) => {
+      setIsLocalDowned(false);
+      isLocalDownedRef.current = false;
+      setPlayerHp(0);
+      playerHpRef.current = 0;
+      setFailedPhase(Number(data?.phase) || (typeof stage === "number" ? stage : 1));
+      setStage("defeat");
+    };
+    const onRestartSync = () => {
+      startFullExam({
+        sessionId: resolvedSessionId,
+        worldSeed: multiCtx.worldSeed,
+        myId: multiCtx.myId,
+        isHost: multiCtx.isHost,
+        players: resolvedPlayers,
+      });
+    };
+    const onReturnedSalon = (payload) => {
+      if (payload?.session_id && Number(payload.session_id) !== Number(resolvedSessionId)) {
+        return;
+      }
+      clearActiveMultiplayerContext();
+      navigate("/salon");
+    };
+    const onPlayerLeft = (data) => {
+      const pid = String(data?.id ?? data?.user_id ?? "");
+      if (!pid || pid === String(multiCtx.myId)) return;
+      const updated = teammatesRef.current.filter((mate) => String(mate.id) !== pid);
+      teammatesRef.current = updated;
+      setTeammates(updated);
+      const anyAlive = updated.some((m) => !m.downed && (m.hp ?? 0) > 0);
+      if (isLocalDownedRef.current && !anyAlive) {
+        setIsLocalDowned(false);
+        setFailedPhase(typeof stage === "number" ? stage : 1);
+        setStage("defeat");
+      }
+    };
+    resolvedSocket.on("boss_phase_sync", onPhaseSync);
+    resolvedSocket.on("boss_player_status", onPlayerStatus);
+    resolvedSocket.on("boss_squad_defeat", onSquadDefeat);
+    resolvedSocket.on("boss_restart_sync", onRestartSync);
+    resolvedSocket.on("room_returned_salon", onReturnedSalon);
+    resolvedSocket.on("player_left", onPlayerLeft);
+    return () => {
+      resolvedSocket.off("boss_phase_sync", onPhaseSync);
+      resolvedSocket.off("boss_player_status", onPlayerStatus);
+      resolvedSocket.off("boss_squad_defeat", onSquadDefeat);
+      resolvedSocket.off("boss_restart_sync", onRestartSync);
+      resolvedSocket.off("room_returned_salon", onReturnedSalon);
+      resolvedSocket.off("player_left", onPlayerLeft);
+    };
+  }, [
+    multiCtx,
+    navigate,
+    resolvedPlayers,
+    resolvedSessionId,
+    resolvedSocket,
+    stage,
+    startFullExam,
+    transitionToPhase2,
+    transitionToPhase3,
+  ]);
 
   const retryPhase4Checkpoint = () => {
     playBossSfx("phaseChange", 0.8);
@@ -450,16 +724,40 @@ export default function FinalBossGame({
 
   const handleDamagePlayer = useCallback(
     (dmg) => {
-      setPlayerHp((prev) => {
-        const next = Math.max(0, prev - dmg);
-        if (next <= 0) {
-          setFailedPhase(typeof stage === "number" ? stage : 1);
-          setStage("defeat");
-        }
-        return next;
-      });
+      const next = Math.max(0, playerHpRef.current - dmg);
+      playerHpRef.current = next;
+      setPlayerHp(next);
+
+      if (sessionConfig.isMultiplayer && resolvedSocket) {
+        resolvedSocket.emit("boss_player_status", {
+          session_id: resolvedSessionId,
+          hp: next,
+          downed: next <= 0,
+        });
+      }
+
+      if (next > 0) return;
+
+      const hasAliveAlly =
+        sessionConfig.isMultiplayer &&
+        teammatesRef.current.some((m) => !m.downed && (m.hp ?? 0) > 0);
+      if (hasAliveAlly) {
+        setIsLocalDowned(true);
+        isLocalDownedRef.current = true;
+        return;
+      }
+
+      const failPhase = typeof stage === "number" ? stage : 1;
+      if (sessionConfig.isMultiplayer && resolvedSocket) {
+        resolvedSocket.emit("boss_squad_defeat", {
+          session_id: resolvedSessionId,
+          phase: failPhase,
+        });
+      }
+      setFailedPhase(failPhase);
+      setStage("defeat");
     },
-    [stage],
+    [resolvedSessionId, resolvedSocket, sessionConfig.isMultiplayer, stage],
   );
 
   const handleArenaVictory = useCallback(
@@ -502,12 +800,39 @@ export default function FinalBossGame({
     [addWinnings, earnCoins, elapsedSeconds, token, usedCheckpoint, user],
   );
 
-  const handleArenaDefeat = useCallback(({ phase, score: arenaScore }) => {
-    setScore(arenaScore);
-    setPlayerHp(0);
-    setFailedPhase(phase || 4);
-    setStage("defeat");
-  }, []);
+  const handleArenaDefeat = useCallback(
+    ({ phase, score: arenaScore }) => {
+      setScore(arenaScore);
+      setPlayerHp(0);
+      playerHpRef.current = 0;
+      const failPhase = phase || 4;
+      if (sessionConfig.isMultiplayer && resolvedSocket) {
+        resolvedSocket.emit("boss_squad_defeat", {
+          session_id: resolvedSessionId,
+          phase: failPhase,
+        });
+      }
+      setFailedPhase(failPhase);
+      setStage("defeat");
+    },
+    [resolvedSessionId, resolvedSocket, sessionConfig.isMultiplayer],
+  );
+
+  const handleRestartCoopOrSolo = () => {
+    if (sessionConfig.isMultiplayer && resolvedSocket) {
+      resolvedSocket.emit("boss_restart_sync", { session_id: resolvedSessionId });
+    }
+    startFullExam(sessionConfig);
+  };
+
+  const exitDestination = multiCtx.fromSalon ? "/salon" : "/evil/jeux";
+  const handleExitBoss = () => {
+    if (multiCtx.fromSalon && multiCtx.isHost) {
+      resolvedSocket?.emit?.("room_return_salon", { session_id: resolvedSessionId });
+    }
+    clearActiveMultiplayerContext();
+    navigate(exitDestination);
+  };
 
   const handleQuit = async () => {
     if (isInActiveCombat) {
@@ -528,10 +853,10 @@ export default function FinalBossGame({
         return;
       }
     }
-    navigate("/evil/jeux");
+    handleExitBoss();
   };
 
-  if (!unlockStatus.unlocked) {
+  if (!unlockStatus.unlocked && !multiCtx.fromSalon) {
     return (
       <main className="py-4">
         <BossLockedGate
@@ -573,12 +898,14 @@ export default function FinalBossGame({
             <div className={isArenaStage ? "shrink-0" : "flex-1 min-w-0"}>
               <BossActivePhaseContent
                 stage={stage}
+                isLocalDowned={isLocalDowned}
+                bossHp={bossHp}
                 arenaRunKey={arenaRunKey}
                 arenaLaunchConfig={arenaLaunchConfig}
                 bossMaxHp={bossMaxHp}
                 sessionConfig={sessionConfig}
-                socket={socket}
-                sessionId={sessionId}
+                socket={resolvedSocket}
+                sessionId={resolvedSessionId}
                 effectivePaused={effectivePaused}
                 teammates={teammates}
                 onDamageBossPhase1={(d) => setBossHp((hp) => Math.max(Math.round(bossMaxHp * 0.75), hp - d))}
@@ -586,23 +913,22 @@ export default function FinalBossGame({
                 onDamagePlayer={handleDamagePlayer}
                 onAddScore={(pts) => setScore((s) => s + pts)}
                 onCompletePhase1={() => {
-                  playBossSfx("phaseChange", 0.75);
-                  setBossHp(Math.round(bossMaxHp * 0.75));
-                  setStage(2);
+                  if (multiCtx.isMultiplayer && resolvedSocket) {
+                    resolvedSocket.emit("boss_phase_sync", {
+                      session_id: resolvedSessionId,
+                      targetPhase: 2,
+                    });
+                  }
+                  transitionToPhase2();
                 }}
                 onCompletePhase2={() => {
-                  playBossSfx("phaseChange", 0.8);
-                  const nextBossHp = Math.round(bossMaxHp * 0.5);
-                  setBossHp(nextBossHp);
-                  setArenaLaunchConfig({
-                    startPhase: 3,
-                    bossMaxHp,
-                    initialBossHp: nextBossHp,
-                    initialScore: score,
-                  });
-                  setArenaRunKey((k) => k + 1);
-                  setStage(3);
-                  scrollAppToTop();
+                  if (multiCtx.isMultiplayer && resolvedSocket) {
+                    resolvedSocket.emit("boss_phase_sync", {
+                      session_id: resolvedSessionId,
+                      targetPhase: 3,
+                    });
+                  }
+                  transitionToPhase3();
                 }}
                 onHudUpdate={(data) => {
                   setStage(data.phase);
@@ -643,8 +969,9 @@ export default function FinalBossGame({
           failedPhase={failedPhase}
           score={score}
           onRetryPhase4={retryPhase4Checkpoint}
-          onRestartFull={() => startFullExam(sessionConfig)}
-          onBackToGames={() => navigate("/evil/jeux")}
+          onRestartFull={handleRestartCoopOrSolo}
+          onBackToGames={handleExitBoss}
+          backLabel={multiCtx.fromSalon ? "🚪 Retour au salon" : "← Retour à Mes jeux"}
         />
       )}
 
@@ -658,8 +985,8 @@ export default function FinalBossGame({
           isFirstGraduation={victorySummary.isFirstGraduation}
           isNewRecord={victorySummary.isNewRecord}
           leaderboardRefreshKey={leaderboardRefreshKey}
-          onReplay={() => startFullExam(sessionConfig)}
-          onBackToGames={() => navigate("/evil/jeux")}
+          onReplay={handleRestartCoopOrSolo}
+          onBackToGames={handleExitBoss}
         />
       )}
 
@@ -668,8 +995,8 @@ export default function FinalBossGame({
           isMultiplayer={sessionConfig.isMultiplayer}
           onResume={() => setIsPaused(false)}
           onOpenKeys={() => setIsKeysOpen(true)}
-          onRestart={() => startFullExam(sessionConfig)}
-          onQuit={() => navigate("/evil/jeux")}
+          onRestart={handleRestartCoopOrSolo}
+          onQuit={handleExitBoss}
         />
       )}
 

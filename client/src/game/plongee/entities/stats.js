@@ -71,6 +71,13 @@ export const stats = {
   dashCooldownRemaining: 0,
   isUserPaused: false,
   skipSaveOnExit: false,
+  isMultiplayer: false,
+  playerCount: 1,
+  isSosDowned: false,
+  sosRemainingSec: 0,
+  sosBeingRevived: false,
+  sosReviveProgress: 0,
+  sosReviverPseudo: "",
 };
 
 /**
@@ -112,6 +119,13 @@ export function resetStatsToDefaults() {
   stats.dashCooldownRemaining = 0;
   stats.isUserPaused = false;
   stats.skipSaveOnExit = false;
+  stats.isMultiplayer = false;
+  stats.playerCount = 1;
+  stats.isSosDowned = false;
+  stats.sosRemainingSec = 0;
+  stats.sosBeingRevived = false;
+  stats.sosReviveProgress = 0;
+  stats.sosReviverPseudo = "";
 }
 
 /**

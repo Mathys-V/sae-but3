@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Outlet, Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { useEconomyStore } from "../game/casino/economyStore";
@@ -15,6 +15,20 @@ import PixelDialogModal from "../components/PixelDialogModal";
 import { loadDiplomaData } from "../game/boss/bossPersistence";
 import { scrollAppToTop } from "../utils/scrollToTop";
 import { useSiteAudio } from "../utils/siteAudio";
+import { resolveAvatarSrc } from "../utils/avatar";
+import {
+  fetchCurrentMultiplayerSession,
+  leaveMultiplayerSession,
+} from "../services/api";
+import {
+  clearActiveMultiplayerContext,
+  clearAllMultiplayerStorage,
+  loadRoomSnapshot,
+  MULTIPLAYER_ROOM_CHANGED_EVENT,
+  saveActiveMultiplayerContext,
+  saveRoomSnapshot,
+} from "../services/multiplayerSession";
+import { connectSocket, disconnectSocket, getSocket } from "../services/socket";
 import rouletteBackground from "../assets/backgrounds/roulettebg.png";
 import flamingoBackground from "../assets/backgrounds/flamingobg.png";
 import tableBackground from "../assets/backgrounds/tablebg.png";
@@ -27,11 +41,17 @@ function getPageBackground(pathname) {
 
 function UserProfileBadge({ user, isGuest, role, avatar, graduated }) {
   if (!user) return null;
+  const fallbackSrc = resolveAvatarSrc(null, role);
   return (
     <div className="pixel-profile-rpg hidden sm:flex">
       <img
-        src={`/assets/ui/Barre-de-Navigation/Icones_profil/${avatar || "Icon1"}.png`}
+        src={resolveAvatarSrc(avatar, role)}
         alt="Avatar du joueur"
+        onError={(e) => {
+          if (e.currentTarget.dataset.fallbackApplied) return;
+          e.currentTarget.dataset.fallbackApplied = "1";
+          e.currentTarget.src = fallbackSrc;
+        }}
         className="w-7 h-7 pixelated border border-[#d4a74a] bg-[#141a2b] shadow"
       />
       <div className="flex flex-col leading-tight pr-1">
@@ -95,6 +115,12 @@ function getLayoutContentClass(isDiving, isSalon, isCasino, isBossRoute) {
   return "flex-1 w-full max-w-7xl mx-auto p-6";
 }
 
+const MULTIPLAYER_GAME_ROUTES = new Set([
+  "/evil/jeux/plongee",
+  "/evil/jeux/ihm-clash",
+  "/evil/jeux/boss-final",
+]);
+
 function EvilHeader({
   location,
   role,
@@ -103,6 +129,7 @@ function EvilHeader({
   isGuest,
   avatar,
   graduated,
+  activeRoom,
   muted,
   toggleMute,
   handleLogout,
@@ -171,6 +198,21 @@ function EvilHeader({
             />
             <span className="hidden lg:inline">Multijoueurs</span>
           </Link>
+
+          {activeRoom?.session_id && location.pathname !== "/salon" && (
+            <Link
+              to="/salon"
+              state={{ room: activeRoom }}
+              className="pixel-btn-rpg-gold"
+              title={`Retourner dans le salon ${activeRoom.invite_code || activeRoom.code || ""}`}
+            >
+              <span>↩</span>
+              <span className="hidden md:inline">
+                Salon {activeRoom.invite_code || activeRoom.code}
+              </span>
+              <span className="md:hidden">Salon</span>
+            </Link>
+          )}
 
           {/* Onglet d'Administration & Modération si l'utilisateur est admin */}
           {role === "admin" && (
@@ -263,10 +305,113 @@ function EvilLayout() {
   const { coins, reloadForCurrentAccount } = useEconomyStore();
   const syncKeybindingsFromServer = useKeybindingsStore((s) => s.syncFromServer);
   const [diplomaTick, setDiplomaTick] = useState(0);
+  const [activeRoom, setActiveRoom] = useState(() => loadRoomSnapshot());
+  const pathnameRef = useRef(location.pathname);
+
+  useEffect(() => {
+    pathnameRef.current = location.pathname;
+  }, [location.pathname]);
 
   useEffect(() => {
     scrollAppToTop();
   }, [location.pathname]);
+
+  useEffect(() => {
+    const onRoomChanged = (event) => {
+      setActiveRoom(event?.detail || loadRoomSnapshot());
+    };
+    window.addEventListener(MULTIPLAYER_ROOM_CHANGED_EVENT, onRoomChanged);
+    return () => {
+      window.removeEventListener(MULTIPLAYER_ROOM_CHANGED_EVENT, onRoomChanged);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!token || isGuest) {
+      clearActiveMultiplayerContext();
+      return undefined;
+    }
+    let active = true;
+    void fetchCurrentMultiplayerSession(token).then((res) => {
+      if (!active || !res?.success) return;
+      const srvSession = res.data?.session || null;
+      if (srvSession) {
+        setActiveRoom(saveRoomSnapshot(srvSession));
+      } else {
+        clearAllMultiplayerStorage();
+        setActiveRoom(null);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [token, isGuest, userId]);
+
+  const displayedActiveRoom = token && !isGuest ? activeRoom : null;
+  const activeRoomSessionId = displayedActiveRoom?.session_id || null;
+
+  useEffect(() => {
+    if (!token || isGuest || !activeRoomSessionId) return undefined;
+    let socket = null;
+    try {
+      socket = connectSocket();
+    } catch {
+      return undefined;
+    }
+
+    const joinRoom = () => {
+      socket.emit("join_room", { session_id: activeRoomSessionId });
+    };
+    const onRoomState = (snapshot) => {
+      if (!snapshot || Number(snapshot.session_id) !== Number(activeRoomSessionId)) {
+        return;
+      }
+      const stillMember =
+        userId == null ||
+        !Array.isArray(snapshot.players) ||
+        snapshot.players.some((p) => Number(p.user_id) === Number(userId));
+      if (snapshot.status === "finished" || !stillMember) {
+        clearAllMultiplayerStorage();
+        if (pathnameRef.current === "/salon") {
+          navigate("/multijoueur", { replace: true });
+        }
+        return;
+      }
+      saveRoomSnapshot(snapshot);
+    };
+    const onGameStarted = (payload) => {
+      if (!payload || Number(payload.session_id) !== Number(activeRoomSessionId)) {
+        return;
+      }
+      if (!payload.route) return;
+      saveActiveMultiplayerContext(payload);
+      if (pathnameRef.current !== payload.route) {
+        navigate(payload.route, { state: { multiplayer: payload } });
+      }
+    };
+    const onReturnedSalon = (payload) => {
+      if (payload?.session_id && Number(payload.session_id) !== Number(activeRoomSessionId)) {
+        return;
+      }
+      clearActiveMultiplayerContext();
+      if (MULTIPLAYER_GAME_ROUTES.has(pathnameRef.current)) {
+        navigate("/salon", { state: { room: loadRoomSnapshot() } });
+      }
+    };
+
+    socket.on("room_state", onRoomState);
+    socket.on("game_started", onGameStarted);
+    socket.on("room_returned_salon", onReturnedSalon);
+    socket.on("connect", joinRoom);
+    if (socket.connected) joinRoom();
+
+    return () => {
+      socket.off("room_state", onRoomState);
+      socket.off("game_started", onGameStarted);
+      socket.off("room_returned_salon", onReturnedSalon);
+      socket.off("connect", joinRoom);
+    };
+  }, [token, isGuest, activeRoomSessionId, userId, navigate]);
 
   const diplomaData = useMemo(
     () => loadDiplomaData(),
@@ -316,6 +461,13 @@ function EvilLayout() {
     });
     if (!confirmed) return;
 
+    const currentSid = activeRoom?.session_id || loadRoomSnapshot()?.session_id;
+    if (currentSid && token) {
+      getSocket()?.emit("leave_room", { session_id: currentSid });
+      await leaveMultiplayerSession(token, currentSid).catch(() => {});
+    }
+    disconnectSocket();
+    clearAllMultiplayerStorage();
     resetStatsToDefaults();
     logout();
     reloadForCurrentAccount();
@@ -364,6 +516,7 @@ function EvilLayout() {
         isGuest={isGuest}
         avatar={avatar}
         graduated={Boolean(diplomaData)}
+        activeRoom={displayedActiveRoom}
         muted={muted}
         toggleMute={toggleMute}
         handleLogout={handleLogout}

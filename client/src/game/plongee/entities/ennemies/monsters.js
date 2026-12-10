@@ -393,6 +393,7 @@ export function spawnBossRequin(k, startX, startY, player) {
     stats.bossDefeated = true;
     stats.isTimerRunning = false;
     stats.finalTime = stats.gameTimer;
+    window.dispatchEvent(new CustomEvent("plongee-boss-killed-local", { detail: { time: stats.finalTime } }));
 
     let destroyed = false;
     const finishDeath = () => {

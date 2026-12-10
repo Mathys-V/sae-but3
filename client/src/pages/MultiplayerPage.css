@@ -154,6 +154,69 @@
   text-shadow: 0 1px 5px #111;
 }
 
+.multiplayer-active-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  padding: 1.1rem 1.35rem;
+  border: 2px solid #f3c45f;
+  border-radius: 0.4rem;
+  background: linear-gradient(145deg, rgb(32 39 62 / 96%), rgb(14 19 34 / 96%));
+  box-shadow: 0 10px 28px rgb(0 0 0 / 45%);
+  color: #f8f3e7;
+}
+
+.multiplayer-active-info h2 {
+  margin: 0.25rem 0;
+  color: #fff;
+  font-family: "Alagard", serif;
+  font-size: 1.35rem;
+}
+
+.multiplayer-active-info h2 strong {
+  color: #ffd879;
+  letter-spacing: 0.08em;
+}
+
+.multiplayer-active-info p {
+  margin: 0;
+  color: #cbd5e1;
+  font-size: 0.85rem;
+}
+
+.multiplayer-active-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.multiplayer-active-actions .multiplayer-primary,
+.multiplayer-secondary,
+.multiplayer-danger {
+  width: auto;
+  margin-top: 0;
+  padding: 0.65rem 1rem;
+  border-radius: 0.25rem;
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.multiplayer-secondary {
+  border: 2px solid #34d399;
+  background: #065f46;
+  color: #ecfdf5;
+}
+
+.multiplayer-danger {
+  border: 2px solid #f87171;
+  background: #450a0a;
+  color: #fee2e2;
+}
+
 @media (max-width: 640px) {
   .multiplayer-options {
     grid-template-columns: 1fr;

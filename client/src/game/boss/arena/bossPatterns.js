@@ -178,17 +178,29 @@ export function launchQualityGateLaser(k, bossState, enraged) {
 /**
  * Pattern 4 : Salve d'orbes 404 + 1 Orbe Doré parable qui étourdit (STUN) Le Doyen 404.
  */
-export function launchBugVolleyWithParry(k, boss, player, bossState, onParryHitBoss, enraged) {
+export function launchBugVolleyWithParry(
+  k,
+  boss,
+  player,
+  bossState,
+  onParryHitBoss,
+  enraged,
+  parryCount = 1,
+) {
   const origin = k.vec2(boss.pos.x, boss.pos.y + 10);
   const target = player?.pos ? k.vec2(player.pos.x, player.pos.y) : k.vec2(ARENA_W / 2, FLOOR_Y - 40);
   const baseAngle = Math.atan2(target.y - origin.y, target.x - origin.x);
-  const offsets = enraged ? [-0.36, -0.18, 0, 0.18, 0.36] : [-0.26, 0, 0.26];
-  const parryIdx = Math.floor(offsets.length / 2);
+  const useWideFan = enraged || parryCount >= 2;
+  const offsets = useWideFan ? [-0.36, -0.18, 0, 0.18, 0.36] : [-0.26, 0, 0.26];
+  const parryIndices =
+    parryCount >= 2 && offsets.length >= 5
+      ? new Set([1, 3])
+      : new Set([Math.floor(offsets.length / 2)]);
   const orbSpeed = enraged ? 310 : 255;
 
   offsets.forEach((deltaAngle, idx) => {
     const ang = baseAngle + deltaAngle;
-    const isParryOrb = idx === parryIdx;
+    const isParryOrb = parryIndices.has(idx);
     const vx = Math.cos(ang) * orbSpeed;
     const vy = Math.sin(ang) * orbSpeed;
 

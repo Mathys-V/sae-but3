@@ -6,10 +6,10 @@ import { QUESTIONS_HARD } from "./questionsHard.js";
 /**
  * Algorithme de tirage aléatoire sans remise (Fisher-Yates shuffle)
  */
-function sampleWithoutReplacement(array, count) {
+function sampleWithoutReplacement(array, count, rng = Math.random) {
   const clone = [...array];
   for (let i = clone.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rng() * (i + 1));
     [clone[i], clone[j]] = [clone[j], clone[i]];
   }
   return clone.slice(0, count);
@@ -19,9 +19,9 @@ function sampleWithoutReplacement(array, count) {
  * Prépare une question en randomisant la position de la bonne réponse (A ou B)
  * pour empêcher toute mémorisation par cœur.
  */
-function prepareQuestion(rawQ, displayIndex) {
+function prepareQuestion(rawQ, displayIndex, rng = Math.random) {
   // 50% de chance d'attribuer la bonne réponse à l'interface A ou B
-  const isATheWinner = Math.random() < 0.5;
+  const isATheWinner = rng() < 0.5;
   const correctOption = isATheWinner ? "A" : "B";
 
   const variantA = isATheWinner
@@ -59,14 +59,15 @@ export function generateSessionQuestions({
   easyCount = 5,
   mediumCount = 10,
   hardCount = 5,
+  rng = Math.random,
 } = {}) {
-  const selectedEasy = sampleWithoutReplacement(QUESTIONS_EASY, easyCount);
-  const selectedMedium = sampleWithoutReplacement(QUESTIONS_MEDIUM, mediumCount);
-  const selectedHard = sampleWithoutReplacement(QUESTIONS_HARD, hardCount);
+  const selectedEasy = sampleWithoutReplacement(QUESTIONS_EASY, easyCount, rng);
+  const selectedMedium = sampleWithoutReplacement(QUESTIONS_MEDIUM, mediumCount, rng);
+  const selectedHard = sampleWithoutReplacement(QUESTIONS_HARD, hardCount, rng);
 
   const rawSession = [...selectedEasy, ...selectedMedium, ...selectedHard];
 
-  return rawSession.map((q, idx) => prepareQuestion(q, idx));
+  return rawSession.map((q, idx) => prepareQuestion(q, idx, rng));
 }
 
 export const THEMATIC_AXES = [

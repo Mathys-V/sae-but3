@@ -1,5 +1,6 @@
 import { setupTerrain } from "../obstacles/terrain.js";
 import { stats } from "../entities/stats.js";
+import { addViewportTiledLayer } from "./viewportTiling.js";
 
 /**
  * Sélecteur de thème d'arrière-plan océanique :
@@ -9,30 +10,41 @@ import { stats } from "../entities/stats.js";
 export const OCEAN_BG_PRESET = "distinct";
 
 function buildLegacyBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2End, oceanDepth) {
+  const halfW = -oceanWidth / 2;
+  const maxX = oceanWidth / 2;
+
   k.add([
     k.rect(oceanWidth, oceanDepth),
-    k.pos(-oceanWidth / 2, waterLevel),
+    k.pos(halfW, waterLevel),
     k.color(15, 35, 60),
     k.z(-100),
   ]);
 
-  k.add([
-    k.sprite("bg-zone2", { width: oceanWidth / 2, height: oceanDepth / 2, tiled: true }),
-    k.scale(2),
-    k.pos(-oceanWidth / 2, waterLevel),
-    k.z(-99),
-  ]);
+  addViewportTiledLayer(k, {
+    sprite: "bg-zone2",
+    xMin: halfW,
+    xMax: maxX,
+    yMin: waterLevel,
+    yMax: oceanDepth,
+    scale: 2,
+    z: -99,
+    tileY: true,
+  });
 
-  k.add([
-    k.sprite("midground-zone2", { width: oceanWidth / 2, height: oceanDepth / 2, tiled: true }),
-    k.scale(2),
-    k.pos(-oceanWidth / 2, waterLevel),
-    k.z(-95),
-  ]);
+  addViewportTiledLayer(k, {
+    sprite: "midground-zone2",
+    xMin: halfW,
+    xMax: maxX,
+    yMin: waterLevel,
+    yMax: oceanDepth,
+    scale: 2,
+    z: -95,
+    tileY: true,
+  });
 
   k.add([
     k.rect(oceanWidth, zone1End),
-    k.pos(-oceanWidth / 2, waterLevel),
+    k.pos(halfW, waterLevel),
     k.color(0, 180, 255),
     k.opacity(0.12),
     k.z(-94),
@@ -40,7 +52,7 @@ function buildLegacyBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2End, o
 
   k.add([
     k.rect(oceanWidth, zone2End - zone1End),
-    k.pos(-oceanWidth / 2, zone1End),
+    k.pos(halfW, zone1End),
     k.color(10, 50, 120),
     k.opacity(0.35),
     k.z(-94),
@@ -48,7 +60,7 @@ function buildLegacyBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2End, o
 
   k.add([
     k.rect(oceanWidth, oceanDepth - zone2End),
-    k.pos(-oceanWidth / 2, zone2End),
+    k.pos(halfW, zone2End),
     k.color(2, 6, 18),
     k.opacity(0.72),
     k.z(-94),
@@ -57,68 +69,68 @@ function buildLegacyBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2End, o
 
 function buildDistinctZoneBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2End, oceanDepth) {
   const halfW = -oceanWidth / 2;
+  const maxX = oceanWidth / 2;
 
   // --- ZONE 1 (0 -> 3 000 m) : PARALLAXE MULTI-COUCHES STYLE TERRARIA + LIGNE D'EAU ---
-  // Dégradé vertical continu de l'eau (0 couture horizontale)
   k.add([
     k.sprite("zone1-water-grad", { width: oceanWidth, height: zone1End }),
     k.pos(halfW, waterLevel),
     k.z(-100),
   ]);
 
-  // Ligne de flottaison / vaguelettes pixel art à cheval sur y = 0 pour une transition naturelle
-  k.add([
-    k.sprite("surface-waterline", { width: oceanWidth / 2, height: 44, tiled: true }),
-    k.scale(2),
-    k.pos(halfW, waterLevel - 16),
-    k.z(5),
-  ]);
+  // Ligne de flottaison / vaguelettes pixel art à cheval sur y = 0 (fenêtrée sans coutures)
+  addViewportTiledLayer(k, {
+    sprite: "surface-waterline",
+    xMin: halfW,
+    xMax: maxX,
+    yMin: waterLevel - 16,
+    stripHeight: 44,
+    scale: 2,
+    z: 5,
+  });
 
-  // Rayons de soleil doux inclinés dans le haut de la Zone 1 (tuilés en X uniquement)
-  k.add([
-    k.sprite("zone1-sunrays", { width: oceanWidth / 3, height: 360, tiled: true }),
-    k.scale(3),
-    k.pos(halfW, waterLevel),
-    k.z(-98),
-  ]);
+  // Rayons de soleil doux inclinés dans le haut de la Zone 1
+  addViewportTiledLayer(k, {
+    sprite: "zone1-sunrays",
+    xMin: halfW,
+    xMax: maxX,
+    yMin: waterLevel,
+    stripHeight: 360,
+    scale: 3,
+    z: -98,
+  });
 
-  // Couches de parallaxe horizontale (largeur élargie pour ne jamais exposer de bord)
+  // Couches de parallaxe horizontale fenêtrées (zéro quad hors-champ, zéro couture sub-pixel)
   const parallaxWidth = oceanWidth + 6000;
-  const parallaxBaseX = -parallaxWidth / 2;
-  const parallaxLayers = [];
+  const parallaxMinX = -parallaxWidth / 2;
+  const parallaxMaxX = parallaxWidth / 2;
 
   const addParallaxBand = (sprite, yPos, spriteH, scaleVal, zIdx, opacityVal, factor) => {
-    const obj = k.add([
-      k.sprite(sprite, { width: parallaxWidth / scaleVal, height: spriteH, tiled: true }),
-      k.scale(scaleVal),
-      k.pos(parallaxBaseX, yPos),
-      k.opacity(opacityVal),
-      k.z(zIdx),
-    ]);
-    parallaxLayers.push({ obj, factor });
+    addViewportTiledLayer(k, {
+      sprite,
+      xMin: parallaxMinX,
+      xMax: parallaxMaxX,
+      yMin: yPos,
+      stripHeight: spriteH,
+      scale: scaleVal,
+      z: zIdx,
+      opacity: opacityVal,
+      parallaxFactor: factor,
+    });
   };
 
-  // Plan 1 (lointain) : montagnes/crêtes sous-marines & bancs de poissons dans la brume
+  // Plan 1 (lointain)
   addParallaxBand("zone1-parallax-far", 220, 360, 3, -99, 0.72, 0.18);
   addParallaxBand("zone1-parallax-far", 1320, 360, 3, -99, 0.65, 0.18);
 
-  // Plan 2 (intermédiaire) : forêts de kelp / algues géantes & reliefs moyens
+  // Plan 2 (intermédiaire)
   addParallaxBand("zone1-parallax-mid", 560, 420, 3, -97, 0.78, 0.34);
   addParallaxBand("zone1-parallax-mid", 1620, 420, 3, -97, 0.78, 0.34);
 
-  // Plan 3 (proche d'arrière-plan) : récifs & statues englouties Ansimuz en bas de Zone 1
+  // Plan 3 (récifs & statues englouties Ansimuz en bas de Zone 1)
   addParallaxBand("bg-zone1-far-soft", zone1End - 720, 192, 3, -96, 0.85, 0.12);
   addParallaxBand("bg-zone1-sand", zone1End - 576, 192, 3, -95, 0.85, 0.08);
   addParallaxBand("bg-zone1-reef", zone1End - 576, 192, 3, -95, 0.9, 0.08);
-
-  // Mise à jour douce de la parallaxe selon la caméra X (arrondie à l'entier : zéro couture sub-pixel)
-  k.onUpdate(() => {
-    const cam = k.camPos?.();
-    if (!cam || !Number.isFinite(cam.x)) return;
-    for (const layer of parallaxLayers) {
-      layer.obj.pos.x = Math.round(parallaxBaseX + cam.x * layer.factor);
-    }
-  });
 
   // --- ZONE 2 (3 000 -> 7 000 m) : CAVERNES & CITÉS CORALLIENNES ---
   const zone2Height = zone2End - zone1End;
@@ -129,20 +141,28 @@ function buildDistinctZoneBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2
     k.z(-100),
   ]);
 
-  k.add([
-    k.sprite("bg-zone2", { width: oceanWidth / 2, height: zone2Height / 2, tiled: true }),
-    k.scale(2),
-    k.pos(halfW, zone1End),
-    k.z(-99),
-  ]);
+  addViewportTiledLayer(k, {
+    sprite: "bg-zone2",
+    xMin: halfW,
+    xMax: maxX,
+    yMin: zone1End,
+    yMax: zone2End,
+    scale: 2,
+    z: -99,
+    tileY: true,
+  });
 
-  k.add([
-    k.sprite("midground-zone2", { width: oceanWidth / 2, height: zone2Height / 2, tiled: true }),
-    k.scale(2),
-    k.pos(halfW, zone1End),
-    k.opacity(0.9),
-    k.z(-96),
-  ]);
+  addViewportTiledLayer(k, {
+    sprite: "midground-zone2",
+    xMin: halfW,
+    xMax: maxX,
+    yMin: zone1End,
+    yMax: zone2End,
+    scale: 2,
+    z: -96,
+    opacity: 0.9,
+    tileY: true,
+  });
 
   k.add([
     k.rect(oceanWidth, zone2Height),
@@ -160,18 +180,17 @@ function buildDistinctZoneBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2
     k.z(-100),
   ]);
 
-  // Grotte abyssale sans couture verticale sur toute la Zone 3 (fini le bateau échoué répété)
-  k.add([
-    k.sprite("bg-zone3-cave-seamless", {
-      width: oceanWidth / 3,
-      height: zone3Height / 3,
-      tiled: true,
-    }),
-    k.scale(3),
-    k.pos(halfW, zone2End),
-    k.opacity(0.68),
-    k.z(-99),
-  ]);
+  addViewportTiledLayer(k, {
+    sprite: "bg-zone3-cave-seamless",
+    xMin: halfW,
+    xMax: maxX,
+    yMin: zone2End,
+    yMax: oceanDepth,
+    scale: 3,
+    z: -99,
+    opacity: 0.68,
+    tileY: true,
+  });
 
   k.add([
     k.rect(oceanWidth, zone3Height),
@@ -181,7 +200,7 @@ function buildDistinctZoneBackgrounds(k, oceanWidth, waterLevel, zone1End, zone2
     k.z(-94),
   ]);
 
-  // --- DÉGRADÉS ALPHA LISSES ENTRE ZONES (1 seul quad étiré : zéro couture verticale et -83 % de charge WebGL) ---
+  // --- DÉGRADÉS ALPHA LISSES ENTRE ZONES ---
   const fadeBands = [
     { sprite: "trans-z1-z2", y: zone1End - 380, h: 760 },
     { sprite: "trans-z2-z3", y: zone2End - 420, h: 840 },
@@ -208,14 +227,18 @@ export function setupOceanBoundaries(k) {
   const ZONE2_END = 7000;
   const OCEAN_DEPTH = 12000;
 
-  // --- 1. LE CIEL ET LA SURFACE ---
-  k.add([
-    k.sprite("bg-surface", { width: OCEAN_WIDTH, height: 1296, tiled: true }),
-    k.pos(-OCEAN_WIDTH / 2, -1296),
-    k.z(-100),
-  ]);
+  // --- 1. LE CIEL ET LA SURFACE (fenêtré sans coutures) ---
+  addViewportTiledLayer(k, {
+    sprite: "bg-surface",
+    xMin: -OCEAN_WIDTH / 2,
+    xMax: OCEAN_WIDTH / 2,
+    yMin: -1296,
+    stripHeight: 1296,
+    scale: 1,
+    z: -100,
+  });
 
-  // --- 2. ARRIÈRE-PLANS SOUS-MARINS (Distincts par zone ou Legacy de secours) ---
+  // --- 2. ARRIÈRE-PLANS SOUS-MARINS ---
   if (OCEAN_BG_PRESET === "legacy") {
     buildLegacyBackgrounds(k, OCEAN_WIDTH, WATER_LEVEL, ZONE1_END, ZONE2_END, OCEAN_DEPTH);
   } else {
@@ -282,6 +305,6 @@ export function setupOceanBoundaries(k) {
   ]);
   fisherman.play("idle");
 
-  // --- 4. LIMITES DU TERRAIN (Bouées, chaînes et murs invisibles) ---
+  // --- 4. LIMITES DU TERRAIN ---
   setupTerrain(k, WATER_LEVEL, OCEAN_DEPTH);
 }

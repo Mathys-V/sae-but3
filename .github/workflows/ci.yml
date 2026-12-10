@@ -39,3 +39,4 @@ jobs:
           cd server
           pip install --no-cache-dir --only-binary :all: --require-hashes -r requirements-lock.txt
           ruff check .
+          python -m unittest test_sessions_multiplayer.py test_multiplayer_integration.py -v

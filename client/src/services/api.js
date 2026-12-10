@@ -424,6 +424,10 @@ export const joinMultiplayerSession = (token, inviteCode) =>
     body: JSON.stringify({ invite_code: inviteCode }),
   });
 
+// Récupérer le salon multijoueur actif du joueur connecté (s'il existe)
+export const fetchCurrentMultiplayerSession = (token) =>
+  sessionRequest("/current", token);
+
 // Récupérer les informations d'un salon
 export const fetchMultiplayerSession = (token, sessionId) =>
   sessionRequest(`/${sessionId}`, token);
@@ -443,4 +447,17 @@ export const selectMultiplayerGame = (token, sessionId, gameId) =>
   sessionRequest(`/${sessionId}/game`, token, {
     method: "PATCH",
     body: JSON.stringify({ game_id: gameId }),
+  });
+
+// Démarrer la partie d'un salon
+export const startMultiplayerSession = (token, sessionId, demoSolo = false) =>
+  sessionRequest(`/${sessionId}/start`, token, {
+    method: "POST",
+    body: JSON.stringify({ demo_solo: demoSolo }),
+  });
+
+// Ramener un salon en attente après une partie
+export const resetMultiplayerSession = (token, sessionId) =>
+  sessionRequest(`/${sessionId}/reset`, token, {
+    method: "POST",
   });

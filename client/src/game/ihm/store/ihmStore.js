@@ -6,11 +6,47 @@ import {
   generateThematicQuestions,
   generateReviewQuestions,
 } from "../data/questionGenerator.js";
+import {
+  IHM_MULTI_HINTS,
+  computeIhmMultiRoundScore,
+  generateSeededMultiDeck,
+} from "../utils/ihmMultiRules.js";
 
 const ROUND_TIME_LIMIT_MS = 15000; // 15 secondes par round en solo
 const BASE_POINTS = 100;
 const STREAK_BONUS = 25;
 const MAX_SPEED_BONUS = 50;
+
+function computeRoundOutcome(state, isCorrect, timeRemainingMs) {
+  if (state.sessionMode === "multi") {
+    const multiRes = computeIhmMultiRoundScore({
+      isCorrect,
+      timeRemainingMs,
+      streak: state.streak,
+      usedHint: state.hintUsedThisRound,
+      roundIndex: state.currentRoundIndex,
+    });
+    return {
+      pointsEarned: multiRes.scoreDelta,
+      timeBonus: multiRes.timeBonus,
+      newStreak: multiRes.newStreak,
+    };
+  }
+  if (!isCorrect) {
+    return { pointsEarned: 0, timeBonus: 0, newStreak: 0 };
+  }
+  const newStreak = state.streak + 1;
+  const speedRatio = Math.max(0, Math.min(1, timeRemainingMs / ROUND_TIME_LIMIT_MS));
+  let timeBonus = Math.round(speedRatio * MAX_SPEED_BONUS);
+  if (state.hintUsedThisRound) {
+    timeBonus = Math.round(timeBonus * 0.5);
+  }
+  return {
+    pointsEarned: BASE_POINTS + (newStreak - 1) * STREAK_BONUS + timeBonus,
+    timeBonus,
+    newStreak,
+  };
+}
 
 function buildHistoryEntry({
   round,
@@ -84,6 +120,32 @@ export const useIhmStore = create((set, get) => ({
     });
   },
 
+  startSeededMultiGame: (worldSeed) => {
+    const seededQuestions = generateSeededMultiDeck(worldSeed);
+    set({
+      questions: seededQuestions,
+      currentRoundIndex: 0,
+      score: 0,
+      streak: 0,
+      maxStreak: 0,
+      history: [],
+      selectedOption: null,
+      roundFeedback: null,
+      isGameOver: false,
+      isReviewMode: false,
+      sessionMode: "multi",
+      sessionThemeLabel: null,
+      hintsRemaining: IHM_MULTI_HINTS,
+      hintUsedThisRound: false,
+      coinsEarned: 0,
+      viewportMode: "desktop",
+    });
+  },
+
+  applyAuthoritativeScore: (score) => {
+    set({ score: Math.max(0, Number(score) || 0) });
+  },
+
   startThematicTraining: (axisId) => {
     const axis = THEMATIC_AXES.find((a) => a.id === axisId);
     const thematicQuestions = generateThematicQuestions(axisId, 10);
@@ -149,27 +211,19 @@ export const useIhmStore = create((set, get) => ({
 
   submitAnswer: (chosenOption, timeRemainingMs) => {
     const state = get();
-    if (state.selectedOption !== null || state.isGameOver) return;
+    if (state.selectedOption !== null || state.isGameOver) return null;
 
     const currentQuestion = state.questions[state.currentRoundIndex];
-    if (!currentQuestion) return;
+    if (!currentQuestion) return null;
 
     const isCorrect = chosenOption === currentQuestion.correctOption;
-    let pointsEarned = 0;
-    let timeBonus = 0;
-    let newStreak = 0;
+    const { pointsEarned, timeBonus, newStreak } = computeRoundOutcome(
+      state,
+      isCorrect,
+      timeRemainingMs,
+    );
 
-    if (isCorrect) {
-      newStreak = state.streak + 1;
-      const speedRatio = Math.max(0, Math.min(1, timeRemainingMs / ROUND_TIME_LIMIT_MS));
-      timeBonus = Math.round(speedRatio * MAX_SPEED_BONUS);
-      if (state.hintUsedThisRound) {
-        timeBonus = Math.round(timeBonus * 0.5);
-      }
-      pointsEarned = BASE_POINTS + (newStreak - 1) * STREAK_BONUS + timeBonus;
-    }
-
-    const newScore = state.score + pointsEarned;
+    const newScore = Math.max(0, state.score + pointsEarned);
     const newMaxStreak = Math.max(state.maxStreak, newStreak);
 
     const feedback = {
@@ -201,6 +255,13 @@ export const useIhmStore = create((set, get) => ({
       maxStreak: newMaxStreak,
       history: [...state.history, entry],
     });
+    return {
+      isCorrect,
+      pointsEarned,
+      timeBonus,
+      newScore,
+      newStreak,
+    };
   },
 
   submitTimeout: () => {

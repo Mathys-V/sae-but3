@@ -259,13 +259,31 @@ export function startPhase4DoyenBoss(k, state, player, callbacks) {
     applyStun(3.2);
   };
 
+  const parryCount = callbacks.scaling?.phase4GoldOrbsCount || 1;
+  const pickAggroTarget = (cursor) => {
+    const targets = callbacks.getAliveTargets?.() || [];
+    if (targets.length === 0) return player;
+    return targets[cursor % targets.length] || player;
+  };
+
+  callbacks.registerRemoteBossHandler?.((data) => {
+    if (data?.defeated || (typeof data?.hp === "number" && data.hp <= 0)) {
+      triggerDefeatSequence();
+      return;
+    }
+    if (!bossState.firewallTriggered && state.bossHp > 0 && state.bossHp <= state.bossMaxHp * 0.125) {
+      activateFirewall();
+    }
+  });
+
   const dispatchNextPattern = (enraged) => {
     const cursor = bossState.patternCursor;
     bossState.patternCursor += 1;
+    const aggroTarget = pickAggroTarget(cursor);
 
     // Pendant le Pare-Feu, on propose souvent l'Orbe Dorée parable pour que le joueur puisse le briser
     if (bossState.firewallActive && cursor % 2 === 1) {
-      launchBugVolleyWithParry(k, boss, player, bossState, onParryHitBoss, enraged);
+      launchBugVolleyWithParry(k, boss, aggroTarget, bossState, onParryHitBoss, enraged, parryCount);
       return;
     }
 
@@ -277,12 +295,12 @@ export function startPhase4DoyenBoss(k, state, player, callbacks) {
     } else if (idx === 2) {
       launchQualityGateLaser(k, bossState, enraged);
     } else if (idx === 3) {
-      launchBugVolleyWithParry(k, boss, player, bossState, onParryHitBoss, enraged);
+      launchBugVolleyWithParry(k, boss, aggroTarget, bossState, onParryHitBoss, enraged, parryCount);
     } else {
       launchTrackerBugs(
         k,
         boss,
-        player,
+        aggroTarget,
         bossState,
         (pos) => {
           state.score += 35;

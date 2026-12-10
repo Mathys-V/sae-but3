@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ressourcesBUT } from "../data/ressources.js";
 import { fetchMyRecordsSummary } from "../services/api.js";
 import { useAuthStore } from "../store/authStore.js";
+import { clearActiveMultiplayerContext } from "../services/multiplayerSession.js";
 import {
   formatSpeedrunTime,
   loadPersonalRecords,
@@ -120,7 +121,12 @@ function CourseCard({ cours, recordLabel, locked = false, lockReason = "" }) {
             🔒 {lockReason}
           </span>
         ) : (
-          <Link to={cours.path} className="pixel-btn-rpg-gold text-xs sm:text-sm py-1.5 px-3.5">
+          <Link
+            to={cours.path}
+            state={{ solo: true }}
+            onClick={() => clearActiveMultiplayerContext()}
+            className="pixel-btn-rpg-gold text-xs sm:text-sm py-1.5 px-3.5"
+          >
             <span>▶</span>
             <span>Lancer</span>
           </Link>
@@ -216,7 +222,12 @@ function FinalExamBossSection({
 
         <div className="shrink-0">
           {unlockStatus.unlocked ? (
-            <Link to="/evil/jeux/boss-final" className="pixel-btn-rpg-gold px-5 py-2.5 text-sm">
+            <Link
+              to="/evil/jeux/boss-final"
+              state={{ solo: true }}
+              onClick={() => clearActiveMultiplayerContext()}
+              className="pixel-btn-rpg-gold px-5 py-2.5 text-sm"
+            >
               <span>⚔️</span>
               <span>Affronter le Boss</span>
             </Link>

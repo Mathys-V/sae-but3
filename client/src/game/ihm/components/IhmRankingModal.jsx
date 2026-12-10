@@ -6,7 +6,13 @@ function rankingRowClass(isWinner, isMe) {
   return "bg-gray-950/70 border-gray-800";
 }
 
-export default function IhmRankingModal({ rankings, onPlayAgain, onBackToGames }) {
+export default function IhmRankingModal({
+  rankings,
+  onPlayAgain,
+  onBackToGames,
+  playAgainLabel = "NOUVELLE PARTIE",
+  backLabel = "RETOUR AUX JEUX",
+}) {
   // rankings: [{ rank, pseudo, avatar, score, avgTimeMs, coinsWon, isMe }]
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in font-sans">
@@ -77,14 +83,14 @@ export default function IhmRankingModal({ rankings, onPlayAgain, onBackToGames }
             onClick={onPlayAgain}
             className="pixel-btn w-full !bg-amber-700 hover:!bg-amber-600 !text-white !font-sans font-bold"
           >
-            NOUVELLE PARTIE
+            {playAgainLabel}
           </button>
           <button
             type="button"
             onClick={onBackToGames}
             className="pixel-btn w-full !font-sans font-bold"
           >
-            RETOUR AUX JEUX
+            {backLabel}
           </button>
         </div>
       </div>
