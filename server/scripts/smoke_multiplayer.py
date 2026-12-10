@@ -2,7 +2,7 @@
 """Smoke test multijoueur temps réel (REST + Socket.IO WebSocket).
 
 Peut être exécuté en local sur Docker (`http://localhost:8000`) ou contre une VM
-distante (`https://10.1.136.53 --insecure`), et expose `SioWsClient` / `http_json`
+configurée (`SMOKE_ALLOWED_HOSTS` + `--ca-bundle`), et expose `SioWsClient` / `http_json`
 pour la suite de tests d'intégration CI.
 """
 
@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import secrets
 import ssl
 import sys
@@ -23,25 +24,49 @@ from urllib.parse import urlparse, urlunparse
 
 import websockets
 
+_DEFAULT_ASYNC_TIMEOUT_SEC = 5.0
+_DEFAULT_ALLOWED_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "evil-mescours.test"})
 
-def build_ssl_context(insecure: bool = False) -> ssl.SSLContext | None:
-    """Construit un contexte SSL optionnellement permissif pour certificats auto-signés."""
-    if not insecure:
+
+def _get_allowed_hosts() -> set[str]:
+    extra = {
+        h.strip().lower()
+        for h in os.getenv("SMOKE_ALLOWED_HOSTS", "").split(",")
+        if h.strip()
+    }
+    return set(_DEFAULT_ALLOWED_HOSTS) | extra
+
+
+def _validate_target_url(base_url: str, path: str) -> str:
+    """Valide le schéma, l'hôte autorisé et le chemin d'API pour prévenir tout SSRF."""
+    parsed = urlparse(base_url.strip())
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError(f"Schéma URL non autorisé: {parsed.scheme!r}")
+    host = (parsed.hostname or "").lower()
+    if host not in _get_allowed_hosts():
+        raise ValueError(
+            f"Hôte non autorisé pour le smoke test: {host!r} "
+            "(ajoute-le via SMOKE_ALLOWED_HOSTS si nécessaire)."
+        )
+    if not path.startswith("/") or "://" in path or ".." in path:
+        raise ValueError(f"Chemin API invalide: {path!r}")
+    base_path = parsed.path.rstrip("/")
+    return urlunparse((parsed.scheme, parsed.netloc, f"{base_path}{path}", "", "", ""))
+
+
+def build_ssl_context(ca_bundle: str | None = None) -> ssl.SSLContext | None:
+    """Construit un contexte SSL vérifié (optionnellement avec un fichier CA dédié)."""
+    if not ca_bundle:
         return None
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-    return ctx
+    return ssl.create_default_context(cafile=ca_bundle)
 
 
 def http_to_ws_url(base_url: str, socketio_path: str = "/socket.io/") -> str:
     """Convertit une URL HTTP(S) de base en URL WebSocket Engine.IO v4."""
-    parsed = urlparse(base_url.rstrip("/"))
+    validated = _validate_target_url(base_url, "/" + socketio_path.strip("/") + "/")
+    parsed = urlparse(validated)
     ws_scheme = "wss" if parsed.scheme == "https" else "ws"
-    clean_path = "/" + socketio_path.strip("/") + "/"
-    base_path = parsed.path.rstrip("/")
-    full_path = f"{base_path}{clean_path}" if base_path else clean_path
-    return urlunparse((ws_scheme, parsed.netloc, full_path, "", "EIO=4&transport=websocket", ""))
+    return urlunparse((ws_scheme, parsed.netloc, parsed.path, "", "EIO=4&transport=websocket", ""))
 
 
 def http_json(
@@ -54,7 +79,7 @@ def http_json(
     timeout: float = 10.0,
 ) -> tuple[int, Any]:
     """Exécute une requête HTTP JSON avec la bibliothèque standard."""
-    url = base_url.rstrip("/") + path
+    url = _validate_target_url(base_url, path)
     headers = {"Accept": "application/json"}
     data_bytes: bytes | None = None
     if body is not None:
@@ -99,14 +124,18 @@ class SioWsClient:
         self._connect_future: asyncio.Future[dict[str, Any]] | None = None
         self._closed = False
 
-    async def connect(self, token: str | None = None, timeout: float = 5.0) -> dict[str, Any]:
+    async def connect(self, token: str | None = None) -> dict[str, Any]:
         """Ouvre le WebSocket, effectue le handshake Engine.IO puis Socket.IO."""
-        connect_kwargs: dict[str, Any] = {"open_timeout": timeout, "ping_interval": None}
+        connect_kwargs: dict[str, Any] = {
+            "open_timeout": _DEFAULT_ASYNC_TIMEOUT_SEC,
+            "ping_interval": None,
+        }
         if self.ws_url.startswith("wss://") and self.ssl_ctx is not None:
             connect_kwargs["ssl"] = self.ssl_ctx
 
         self._ws = await websockets.connect(self.ws_url, **connect_kwargs)
-        raw_open = await asyncio.wait_for(self._ws.recv(), timeout=timeout)
+        async with asyncio.timeout(_DEFAULT_ASYNC_TIMEOUT_SEC):
+            raw_open = await self._ws.recv()
         if not isinstance(raw_open, str) or not raw_open.startswith("0"):
             raise RuntimeError(f"Handshake Engine.IO inattendu: {raw_open!r}")
 
@@ -117,7 +146,8 @@ class SioWsClient:
 
         auth_payload = {"token": token} if token else {}
         await self._ws.send(f"40{json.dumps(auth_payload)}")
-        return await asyncio.wait_for(self._connect_future, timeout=timeout)
+        async with asyncio.timeout(_DEFAULT_ASYNC_TIMEOUT_SEC):
+            return await self._connect_future
 
     async def _read_loop(self) -> None:
         try:
@@ -181,7 +211,7 @@ class SioWsClient:
         frame = json.dumps([event] if data is None else [event, data])
         await self._ws.send(f"42{frame}")
 
-    async def call(self, event: str, data: Any = None, timeout: float = 5.0) -> Any:
+    async def call(self, event: str, data: Any = None) -> Any:
         """Émet un événement Socket.IO avec accusé de réception (`42<id>...`)."""
         ack_id = self._ack_counter
         self._ack_counter += 1
@@ -190,7 +220,8 @@ class SioWsClient:
         self._pending_acks[ack_id] = fut
         frame = json.dumps([event] if data is None else [event, data])
         await self._ws.send(f"42{ack_id}{frame}")
-        return await asyncio.wait_for(fut, timeout=timeout)
+        async with asyncio.timeout(_DEFAULT_ASYNC_TIMEOUT_SEC):
+            return await fut
 
     def _pop_matching_event(
         self,
@@ -209,25 +240,20 @@ class SioWsClient:
         self,
         event: str,
         predicate: Callable[[Any], bool] | None = None,
-        timeout: float = 5.0,
     ) -> Any:
         """Attend un événement Socket.IO correspondant (sans perdre les autres messages)."""
-        loop = asyncio.get_running_loop()
-        deadline = loop.time() + timeout
-        async with self._event_notify:
-            while True:
-                found, payload = self._pop_matching_event(event, predicate)
-                if found:
-                    return payload
-                if self._closed:
-                    raise TimeoutError(f"Socket fermé en attendant l'événement {event!r}")
-                remaining = deadline - loop.time()
-                if remaining <= 0:
-                    raise TimeoutError(f"Timeout en attendant l'événement {event!r}")
-                try:
-                    await asyncio.wait_for(self._event_notify.wait(), timeout=remaining)
-                except asyncio.TimeoutError as exc:
-                    raise TimeoutError(f"Timeout en attendant l'événement {event!r}") from exc
+        try:
+            async with asyncio.timeout(_DEFAULT_ASYNC_TIMEOUT_SEC):
+                async with self._event_notify:
+                    while True:
+                        found, payload = self._pop_matching_event(event, predicate)
+                        if found:
+                            return payload
+                        if self._closed:
+                            raise TimeoutError(f"Socket fermé en attendant l'événement {event!r}")
+                        await self._event_notify.wait()
+        except TimeoutError as exc:
+            raise TimeoutError(f"Timeout en attendant l'événement {event!r}") from exc
 
     async def close(self) -> None:
         """Ferme proprement la connexion WebSocket."""
@@ -240,10 +266,7 @@ class SioWsClient:
             await self._ws.close()
         if self._reader_task is not None:
             self._reader_task.cancel()
-            try:
-                await self._reader_task
-            except asyncio.CancelledError:
-                pass
+            await asyncio.gather(self._reader_task, return_exceptions=True)
 
 
 @dataclass
@@ -397,8 +420,8 @@ async def _verify_boss_smoke(
     print("[SMOKE] 7/7 Relais Boss Final (spec, adware, échec collectif) OK")
 
 
-async def _run_smoke_async(base_url: str, insecure: bool) -> None:
-    ssl_ctx = build_ssl_context(insecure)
+async def _run_smoke_async(base_url: str, ca_bundle: str | None) -> None:
+    ssl_ctx = build_ssl_context(ca_bundle)
     print(f"[SMOKE] Cible : {base_url}")
 
     host_acc = register_and_login(base_url, "smk_host", ssl_ctx)
@@ -482,11 +505,11 @@ async def _run_smoke_async(base_url: str, insecure: bool) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Smoke test multijoueur REST + Socket.IO")
     parser.add_argument("--url", default="http://localhost:8000", help="URL de base du backend/reverse-proxy")
-    parser.add_argument("--insecure", action="store_true", help="Ignore la vérification TLS (certificat auto-signé)")
+    parser.add_argument("--ca-bundle", default=None, help="Chemin vers un certificat CA de confiance pour HTTPS")
     args = parser.parse_args(argv)
 
     try:
-        asyncio.run(_run_smoke_async(args.url, args.insecure))
+        asyncio.run(_run_smoke_async(args.url, args.ca_bundle))
         return 0
     except Exception as exc:
         print(f"[SMOKE] ÉCHEC : {exc}", file=sys.stderr)

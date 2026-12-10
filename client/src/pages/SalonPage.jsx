@@ -52,6 +52,44 @@ function isSalonGameUnlocked(slug, cursusStatus, salonDemoAll) {
   return true;
 }
 
+function getPlayerStatusLabel(isPlayerHost, readyFlag) {
+  if (isPlayerHost) return "Hôte";
+  return readyFlag ? "✓ Prêt" : "En attente";
+}
+
+function SalonPlayerSeat({ player, index, players, userId, avatar, role }) {
+  const isPlayerHost = player.role === "host";
+  const studentIndex = players
+    .slice(0, index)
+    .filter((previous) => previous.role !== "host").length;
+  const playerPositionClass = isPlayerHost
+    ? "salon-player-teacher"
+    : `salon-player-student salon-seat-${studentIndex % 3}`;
+  const isMe = Number(player.user_id) === Number(userId);
+  const rawAvatar = player.avatar || (isMe ? avatar : null);
+  const effectiveRole = isMe ? role : player.role;
+  const avatarSrc = resolveAvatarSrc(rawAvatar, effectiveRole);
+  const fallbackSrc = resolveAvatarSrc(null, effectiveRole);
+
+  return (
+    <div className={`salon-player ${playerPositionClass}`}>
+      <img
+        src={avatarSrc}
+        alt=""
+        onError={(e) => {
+          if (e.currentTarget.dataset.fallbackApplied) return;
+          e.currentTarget.dataset.fallbackApplied = "1";
+          e.currentTarget.src = fallbackSrc;
+        }}
+      />
+      <div className="salon-player-name">
+        <strong>{player.pseudo}</strong>
+        <span>{getPlayerStatusLabel(isPlayerHost, player.ready_flag)}</span>
+      </div>
+    </div>
+  );
+}
+
 function SalonPage() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -602,7 +640,7 @@ function SalonPage() {
         )}
 
         {isOngoingMatch && (
-          <div className="salon-ongoing-banner" role="status">
+          <output className="salon-ongoing-banner">
             <span>
               ⚔️ Partie en cours :{" "}
               <strong>{commonGame?.name || sessionData?.game_name || "Mini-jeu"}</strong>
@@ -629,46 +667,20 @@ function SalonPage() {
                 </button>
               )}
             </div>
-          </div>
+          </output>
         )}
 
-        {players.map((player, index) => {
-          const isPlayerHost = player.role === "host";
-          const studentIndex = players
-            .slice(0, index)
-            .filter((previous) => previous.role !== "host").length;
-          const playerPositionClass = isPlayerHost
-            ? "salon-player-teacher"
-            : `salon-player-student salon-seat-${studentIndex % 3}`;
-          const isMe = Number(player.user_id) === Number(userId);
-          const rawAvatar = player.avatar || (isMe ? avatar : null);
-          const effectiveRole = isMe ? role : player.role;
-          const avatarSrc = resolveAvatarSrc(rawAvatar, effectiveRole);
-          const fallbackSrc = resolveAvatarSrc(null, effectiveRole);
-
-          return (
-            <div
-              className={`salon-player ${playerPositionClass}`}
-              key={player.user_id}
-            >
-              <img
-                src={avatarSrc}
-                alt=""
-                onError={(e) => {
-                  if (e.currentTarget.dataset.fallbackApplied) return;
-                  e.currentTarget.dataset.fallbackApplied = "1";
-                  e.currentTarget.src = fallbackSrc;
-                }}
-              />
-              <div className="salon-player-name">
-                <strong>{player.pseudo}</strong>
-                <span>
-                  {isPlayerHost ? "Hôte" : player.ready_flag ? "✓ Prêt" : "En attente"}
-                </span>
-              </div>
-            </div>
-          );
-        })}
+        {players.map((player, index) => (
+          <SalonPlayerSeat
+            key={player.user_id}
+            player={player}
+            index={index}
+            players={players}
+            userId={userId}
+            avatar={avatar}
+            role={role}
+          />
+        ))}
 
         {/* Chat multijoueur temps réel */}
         <SalonChatPanel

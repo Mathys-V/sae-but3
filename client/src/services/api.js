@@ -438,11 +438,28 @@ export const deleteGameProgress = async (token, gameKey) => {
 
 //multijoueur gestion des salons
 
+const ALLOWED_SESSION_PATH_RE =
+  /^(\/(join|current|games|\d+(\/(leave|game|start|reset))?))?$/;
+
+const parsePositiveSessionId = (sessionId) => {
+  const numericId = Number(sessionId);
+  if (!Number.isInteger(numericId) || numericId <= 0) {
+    return null;
+  }
+  return String(numericId);
+};
+
 const sessionRequest = async (path, token, options = {}) => {
   if (!token) {
     return {
       success: false,
       error: "Tu dois être connecté avec un compte pour jouer en multijoueur.",
+    };
+  }
+  if (typeof path !== "string" || !ALLOWED_SESSION_PATH_RE.test(path)) {
+    return {
+      success: false,
+      error: "Chemin de session multijoueur invalide.",
     };
   }
 
@@ -475,6 +492,17 @@ const sessionRequest = async (path, token, options = {}) => {
   }
 };
 
+const sessionByIdRequest = (sessionId, suffix, token, options = {}) => {
+  const safeId = parsePositiveSessionId(sessionId);
+  if (!safeId) {
+    return Promise.resolve({
+      success: false,
+      error: "Identifiant de salon invalide.",
+    });
+  }
+  return sessionRequest(`/${safeId}${suffix}`, token, options);
+};
+
 // Créer un salon
 export const createMultiplayerSession = (token, maxPlayers = 4) =>
   sessionRequest("", token, {
@@ -497,34 +525,34 @@ export const fetchCurrentMultiplayerSession = (token) =>
 
 // Récupérer les informations d'un salon
 export const fetchMultiplayerSession = (token, sessionId) =>
-  sessionRequest(`/${sessionId}`, token);
+  sessionByIdRequest(sessionId, "", token);
 
 // Quitter un salon
 export const leaveMultiplayerSession = (token, sessionId) =>
-  sessionRequest(`/${sessionId}/leave`, token, {
+  sessionByIdRequest(sessionId, "/leave", token, {
     method: "POST",
   });
 
-  // Récupérer les jeux disponibles en multijoueur
+// Récupérer les jeux disponibles en multijoueur
 export const fetchMultiplayerGames = (token) =>
   sessionRequest("/games", token);
 
 // Choisir le jeu du salon
 export const selectMultiplayerGame = (token, sessionId, gameId) =>
-  sessionRequest(`/${sessionId}/game`, token, {
+  sessionByIdRequest(sessionId, "/game", token, {
     method: "PATCH",
     body: JSON.stringify({ game_id: gameId }),
   });
 
 // Démarrer la partie d'un salon
 export const startMultiplayerSession = (token, sessionId, demoSolo = false) =>
-  sessionRequest(`/${sessionId}/start`, token, {
+  sessionByIdRequest(sessionId, "/start", token, {
     method: "POST",
     body: JSON.stringify({ demo_solo: demoSolo }),
   });
 
 // Ramener un salon en attente après une partie
 export const resetMultiplayerSession = (token, sessionId) =>
-  sessionRequest(`/${sessionId}/reset`, token, {
+  sessionByIdRequest(sessionId, "/reset", token, {
     method: "POST",
   });

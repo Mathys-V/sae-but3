@@ -121,40 +121,49 @@ export function collectNearbyEnemiesSnapshot(anchorPositions = [], radius = 1800
   return snapshot;
 }
 
+function syncEnemyPosition(k, entity, item) {
+  const tx = Number(item.x);
+  const ty = Number(item.y);
+  if (Number.isFinite(tx) && Number.isFinite(ty)) {
+    if (entity.pos && Math.hypot(entity.pos.x - tx, entity.pos.y - ty) > 350) {
+      entity.pos.x = tx;
+      entity.pos.y = ty;
+    }
+    entity._netTargetPos = k.vec2 ? k.vec2(tx, ty) : { x: tx, y: ty };
+  }
+  if (item.flipX !== undefined) {
+    entity.flipX = Boolean(item.flipX);
+  }
+}
+
+function syncEnemyHp(k, entity, item) {
+  const remoteHp = Number(item.hp);
+  if (!Number.isFinite(remoteHp)) return;
+  if (remoteHp <= 0) {
+    if (typeof entity.hurt === "function" && typeof entity.hp === "function") {
+      entity.hurt(Math.max(1, entity.hp() + 10));
+    } else {
+      k.destroy?.(entity);
+    }
+    return;
+  }
+  if (
+    typeof entity.setHP === "function" &&
+    typeof entity.hp === "function" &&
+    Math.round(entity.hp()) !== Math.round(remoteHp)
+  ) {
+    entity.setHP(remoteHp);
+  }
+}
+
 export function applyHostEnemiesSnapshot(k, enemiesList) {
   if (!Array.isArray(enemiesList)) return;
   for (const item of enemiesList) {
     if (!item?.id) continue;
     const entity = enemyRegistry.get(item.id);
     if (!entity?.exists?.()) continue;
-
-    const tx = Number(item.x);
-    const ty = Number(item.y);
-    if (Number.isFinite(tx) && Number.isFinite(ty)) {
-      if (entity.pos && Math.hypot(entity.pos.x - tx, entity.pos.y - ty) > 350) {
-        entity.pos.x = tx;
-        entity.pos.y = ty;
-      }
-      entity._netTargetPos = k.vec2 ? k.vec2(tx, ty) : { x: tx, y: ty };
-    }
-    if (item.flipX !== undefined) {
-      entity.flipX = Boolean(item.flipX);
-    }
-
-    const remoteHp = Number(item.hp);
-    if (Number.isFinite(remoteHp)) {
-      if (remoteHp <= 0) {
-        if (typeof entity.hurt === "function" && typeof entity.hp === "function") {
-          entity.hurt(Math.max(1, entity.hp() + 10));
-        } else {
-          k.destroy?.(entity);
-        }
-      } else if (typeof entity.setHP === "function" && typeof entity.hp === "function") {
-        if (Math.round(entity.hp()) !== Math.round(remoteHp)) {
-          entity.setHP(remoteHp);
-        }
-      }
-    }
+    syncEnemyPosition(k, entity, item);
+    syncEnemyHp(k, entity, item);
   }
 }
 

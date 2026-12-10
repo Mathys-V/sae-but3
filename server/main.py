@@ -204,7 +204,6 @@ _DEFAULT_CORS_ORIGINS = [
     "http://localhost",
     "http://localhost:80",
     "https://evil-mescours.test",
-    "https://10.1.136.53",
 ]
 _env_cors = os.getenv("CORS_ORIGINS", "")
 origins = (

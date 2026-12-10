@@ -750,7 +750,15 @@ def reset_session_in_db(db: Session, session_id: int, user_id: int) -> dict:
     return _session_response(db, session)
 
 
-@router.post("/{session_id}/start")
+@router.post(
+    "/{session_id}/start",
+    responses={
+        400: {"description": "Aucun jeu sélectionné ou capacité insuffisante."},
+        403: {"description": "Seul l'hôte peut démarrer la partie."},
+        404: {"description": SESSION_NOT_FOUND},
+        409: {"description": "Salon déjà démarré ou nombre de joueurs insuffisant."},
+    },
+)
 def start_session(
     session_id: int,
     req: StartSessionRequest | None = Body(default=None),
@@ -762,7 +770,14 @@ def start_session(
     return start_session_in_db(db, session_id, current_user.user_id, demo_solo=demo_solo)
 
 
-@router.post("/{session_id}/reset")
+@router.post(
+    "/{session_id}/reset",
+    responses={
+        403: {"description": "Seul l'hôte peut réinitialiser le salon."},
+        404: {"description": SESSION_NOT_FOUND},
+        409: {"description": "Ce salon est terminé."},
+    },
+)
 def reset_session(
     session_id: int,
     db: Session = Depends(get_db),

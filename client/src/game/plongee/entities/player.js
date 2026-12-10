@@ -250,19 +250,22 @@ export function setupPlayer(k, startX, startY) {
     });
   };
 
+  const handleFatalHp = () => {
+    if (stats.hp > 0) return;
+    if (stats.isMultiplayer && player.pos.y > WATER_LEVEL) {
+      enterSosBubble();
+    } else {
+      player.die();
+    }
+  };
+
   // SYSTÈME DE DÉGÂTS ET DE MORT CENTRALISÉ (Avec 1.0s d'invulnérabilité / i-frames)
   player.takeDamage = (amount, isSuffocation = false) => {
     if (isDying || stats.isSosDowned) return;
 
     if (isSuffocation) {
       stats.hp = Math.max(0, stats.hp - amount);
-      if (stats.hp <= 0) {
-        if (stats.isMultiplayer && player.pos.y > WATER_LEVEL) {
-          enterSosBubble();
-        } else {
-          player.die();
-        }
-      }
+      handleFatalHp();
       return;
     }
 
@@ -285,13 +288,7 @@ export function setupPlayer(k, startX, startY) {
       player.color = k.rgb(tint[0], tint[1], tint[2]);
     });
 
-    if (stats.hp <= 0) {
-      if (stats.isMultiplayer && player.pos.y > WATER_LEVEL) {
-        enterSosBubble();
-      } else {
-        player.die();
-      }
-    }
+    handleFatalHp();
   };
 
   player.die = () => {
@@ -436,48 +433,53 @@ export function setupPlayer(k, startX, startY) {
     return null;
   };
 
+  const updateSosBubble = (dt) => {
+    player.gravityScale = 0;
+    player.pos.y = Math.max(WATER_LEVEL + 16, player.pos.y - 26 * dt);
+    player.opacity = 0.58 + 0.25 * Math.sin(k.time() * 7);
+    if (stats.sosBeingRevived && k.time() - lastRevivePingTime > 0.65) {
+      stats.sosBeingRevived = false;
+      stats.sosReviveProgress = 0;
+      stats.sosReviverPseudo = "";
+    }
+    if (!stats.sosBeingRevived) {
+      stats.sosRemainingSec = Math.max(0, stats.sosRemainingSec - dt);
+    }
+    if (stats.sosRemainingSec <= 0) {
+      stats.isSosDowned = false;
+      stats.sosBeingRevived = false;
+      stats.sosReviveProgress = 0;
+      player.die();
+    }
+  };
+
+  const applyDirectionalInputs = () => {
+    if (isActionHeld("moveLeft")) handleMovement(-stats.speed, 0);
+    if (isActionHeld("moveRight")) handleMovement(stats.speed, 0);
+    if (isActionHeld("moveDown")) handleMovement(0, stats.speed);
+    if (!isActionHeld("moveUp")) return;
+    handleMovement(0, -stats.speed);
+    if (player.pos.y > WATER_LEVEL && player.pos.y < WATER_LEVEL + 40) {
+      player.jump(650);
+    }
+    if (player.isGrounded()) {
+      player.jump(500);
+    }
+  };
+
   // GESTION DE LA PHYSIQUE, DES DÉPLACEMENTS DYNAMIQUES, DE LA SURVIE ET DES INTERACTIONS
   k.onUpdate(() => {
     if (isDying) return;
     const dt = k.dt();
 
     if (stats.isSosDowned) {
-      player.gravityScale = 0;
-      player.pos.y = Math.max(WATER_LEVEL + 16, player.pos.y - 26 * dt);
-      player.opacity = 0.58 + 0.25 * Math.sin(k.time() * 7);
-      if (stats.sosBeingRevived && k.time() - lastRevivePingTime > 0.65) {
-        stats.sosBeingRevived = false;
-        stats.sosReviveProgress = 0;
-        stats.sosReviverPseudo = "";
-      }
-      if (!stats.sosBeingRevived) {
-        stats.sosRemainingSec = Math.max(0, stats.sosRemainingSec - dt);
-      }
-      if (stats.sosRemainingSec <= 0) {
-        stats.isSosDowned = false;
-        stats.sosBeingRevived = false;
-        stats.sosReviveProgress = 0;
-        player.die();
-      }
+      updateSosBubble(dt);
       return;
     }
 
     updateInvulnerability(dt);
     updateDash(dt);
-
-    // Déplacements lus dynamiquement depuis le cache keybindingsStore (2 colonnes configurables)
-    if (isActionHeld("moveLeft")) handleMovement(-stats.speed, 0);
-    if (isActionHeld("moveRight")) handleMovement(stats.speed, 0);
-    if (isActionHeld("moveDown")) handleMovement(0, stats.speed);
-    if (isActionHeld("moveUp")) {
-      handleMovement(0, -stats.speed);
-      if (player.pos.y > WATER_LEVEL && player.pos.y < WATER_LEVEL + 40) {
-        player.jump(650);
-      }
-      if (player.isGrounded()) {
-        player.jump(500);
-      }
-    }
+    applyDirectionalInputs();
 
     const isOnBoat = player.pos.y <= WATER_LEVEL + 40 && Math.abs(player.pos.x) < 250;
     stats.isPlayerOnBoat = isOnBoat;

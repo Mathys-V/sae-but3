@@ -167,12 +167,12 @@ function MultiplayerPage() {
       </header>
 
       {!canUseMultiplayer && (
-        <div className="multiplayer-error" role="status">
+        <output className="multiplayer-error block">
           Le multijoueur en temps réel nécessite un compte connecté (mode invité non autorisé).{" "}
           <Link to="/connexionMCJV" className="underline text-amber-300 font-bold">
             Se connecter / Créer un compte
           </Link>
-        </div>
+        </output>
       )}
 
       {canUseMultiplayer && visibleActiveRoom?.session_id && (

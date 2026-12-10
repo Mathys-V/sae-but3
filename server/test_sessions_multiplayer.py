@@ -145,7 +145,7 @@ class TestSessionsAndMultiplayer(unittest.TestCase):
         started = start_session_in_db(self.db, sid, self.host.user_id)
         self.assertEqual(started["status"], "in_progress")
         self.assertEqual(started["game_slug"], "boss-final")
-        self.assertTrue(isinstance(started["world_seed"], int))
+        self.assertIsInstance(started["world_seed"], int)
 
         db_session = self.db.query(SessionGame).filter(SessionGame.session_id == sid).first()
         self.assertEqual(db_session.status, "in_progress")
