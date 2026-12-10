@@ -114,6 +114,41 @@ def _session_response(db: Session, session: SessionGame):
     }
 
 
+def _socket_snapshot(payload: dict) -> dict:
+    return {
+        **payload,
+        "players": [
+            {
+                **player,
+                "joined_at": (
+                    player["joined_at"].isoformat()
+                    if hasattr(player.get("joined_at"), "isoformat")
+                    else player.get("joined_at")
+                ),
+            }
+            for player in payload.get("players", [])
+        ],
+    }
+
+
+def _notify_session_from_rest(
+    session_id: int,
+    snapshot: dict | None,
+    system_messages: list[str] | None = None,
+    *,
+    session_finished: bool = False,
+) -> None:
+    """Import différé pour éviter toute dépendance circulaire avec socket_handlers."""
+    from socket_handlers import notify_session_from_rest
+
+    notify_session_from_rest(
+        session_id,
+        snapshot,
+        system_messages,
+        session_finished=session_finished,
+    )
+
+
 def _leave_other_active_sessions(
     db: Session,
     user_id: int,
@@ -318,7 +353,13 @@ def join_session(
     db.commit()
     db.refresh(session)
 
-    return _session_response(db, session)
+    response_payload = _session_response(db, session)
+    _notify_session_from_rest(
+        session.session_id,
+        _socket_snapshot(response_payload),
+        [f"{current_user.pseudo} a rejoint le salon."],
+    )
+    return response_payload
 
 @router.get("/games")
 def get_multiplayer_games(
@@ -465,6 +506,7 @@ def leave_session(
         .all()
     )
 
+    new_host_pseudo = None
     # Transfert de l'hôte au joueur présent depuis le plus de temps dans le salon
     if session.host_id == current_user.user_id:
         member.role = "player"
@@ -473,6 +515,8 @@ def leave_session(
             new_host = remaining_members[0]
             new_host.role = "host"
             session.host_id = new_host.user_id
+            new_host_user = db.query(User).filter(User.user_id == new_host.user_id).first()
+            new_host_pseudo = new_host_user.pseudo if new_host_user else None
 
     # Fermeture automatique si le salon est vide
     if not remaining_members:
@@ -481,12 +525,24 @@ def leave_session(
 
     db.commit()
 
+    response_payload = _session_response(db, session)
+    system_messages = [f"{current_user.pseudo} a quitté le salon."]
+    if new_host_pseudo:
+        system_messages.append(f"{new_host_pseudo} est maintenant l'hôte du salon.")
+
+    _notify_session_from_rest(
+        session.session_id,
+        _socket_snapshot(response_payload) if session.status != "finished" else None,
+        system_messages,
+        session_finished=(session.status == "finished"),
+    )
+
     return {
         "success": True,
         "session_id": session.session_id,
         "status": session.status,
         "new_host_id": session.host_id,
-        "players": _get_players(db, session_id),
+        "players": response_payload["players"],
     }
 
 
@@ -573,7 +629,13 @@ def select_session_game(
     db.commit()
     db.refresh(session)
 
-    return _session_response(db, session)
+    response_payload = _session_response(db, session)
+    _notify_session_from_rest(
+        session.session_id,
+        _socket_snapshot(response_payload),
+        [f"{current_user.pseudo} a choisi le jeu : {game.name}."],
+    )
+    return response_payload
 
 
 def _count_active_members(db: Session, session_id: int) -> int:

@@ -1,15 +1,21 @@
 import json
+import re
 from datetime import datetime, timezone
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from database import get_db
-from models.user import User, UserSetting
+from models.user import User, UserProfile, UserSetting
 from schemas.user import (
+    AvatarUpdate,
+    PseudoUpdate,
     TokenResponse,
     UserLogin,
+    UserProfileResponse,
+    UserProfileUpdate,
     UserRegister,
     UserResponse,
     UserSettingsResponse,
@@ -23,6 +29,17 @@ from security import (
 )
 
 router = APIRouter(prefix="/api/auth", tags=["Authentification"])
+_AVATAR_URL_PATTERN = re.compile(
+    r"^/assets/ui/Barre-de-Navigation/Icones_profil/(Icon(?:[1-9]|[1-3]\d|4[0-8]))\.png$"
+)
+
+
+def _get_user_avatar(user: User) -> str:
+    profile = user.profile
+    match = _AVATAR_URL_PATTERN.fullmatch(profile.avatar_url or "") if profile else None
+    if match:
+        return match.group(1)
+    return "Icon48" if user.role == "admin" else "Icon1"
 
 
 @router.post(
@@ -135,6 +152,7 @@ def login(credentials: UserLogin, db: Session = Depends(get_db)):
         pseudo=user.pseudo,
         email=user.email,
         role=user.role,
+        avatar=_get_user_avatar(user),
     )
 
 
@@ -147,10 +165,89 @@ def get_me(current_user: User = Depends(get_current_user)):
         email=current_user.email,
         role=current_user.role,
         banned_flag=current_user.banned_flag,
+        avatar=_get_user_avatar(current_user),
         created_at=current_user.created_at,
         last_login=current_user.last_login,
         message="Utilisateur authentifié",
     )
+
+
+@router.patch("/me/pseudo", response_model=PseudoUpdate)
+def update_pseudo(
+    payload: PseudoUpdate,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Session = Depends(get_db),
+):
+    """Met à jour le pseudo du compte authentifié."""
+    existing = (
+        db.query(User)
+        .filter(User.pseudo == payload.pseudo, User.user_id != current_user.user_id)
+        .first()
+    )
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ce pseudo est déjà utilisé.",
+        )
+
+    current_user.pseudo = payload.pseudo
+    db.commit()
+    db.refresh(current_user)
+    return PseudoUpdate(pseudo=current_user.pseudo)
+
+
+@router.patch("/me/avatar", response_model=AvatarUpdate)
+def update_avatar(
+    payload: AvatarUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Enregistre l'avatar choisi dans le profil du compte."""
+    profile = db.query(UserProfile).filter_by(user_id=current_user.user_id).first()
+    if profile is None:
+        profile = UserProfile(user_id=current_user.user_id)
+        db.add(profile)
+
+    profile.avatar_url = (
+        f"/assets/ui/Barre-de-Navigation/Icones_profil/{payload.avatar}.png"
+    )
+    db.commit()
+    return payload
+
+
+@router.get("/profile", response_model=UserProfileResponse)
+def get_user_profile(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Renvoie les réponses au questionnaire de profil du compte connecté."""
+    profile = db.query(UserProfile).filter_by(user_id=current_user.user_id).first()
+    if profile is None:
+        return UserProfileResponse()
+    return profile
+
+
+@router.put("/profile", response_model=UserProfileResponse)
+def update_user_profile(
+    payload: UserProfileUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Crée ou met à jour les réponses de profil du compte connecté."""
+    profile = db.query(UserProfile).filter_by(user_id=current_user.user_id).first()
+    if profile is None:
+        profile = UserProfile(user_id=current_user.user_id)
+        db.add(profile)
+
+    profile.totem_animal = payload.totem_animal
+    profile.totem_object = payload.totem_object
+    profile.totem_city = payload.totem_city
+    profile.totem_dish = payload.totem_dish
+    profile.totem_monument = payload.totem_monument
+
+    db.commit()
+    db.refresh(profile)
+    return profile
 
 
 def _get_or_create_settings(db: Session, user_id: int) -> UserSetting:

@@ -7,6 +7,8 @@ import EvilGames from "./pages/EvilGames.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
 import MiniGameTuto from "./pages/MiniGameTuto.jsx";
 import EvilSettings from "./pages/EvilSettings.jsx";
+import PlayerProfilePage from "./pages/PlayerProfilePage.jsx";
+import QuestionnairePage from "./pages/QuestionnairePage.jsx";
 import DivingGame from "./pages/DivingGame.jsx";
 import CasinoGame from "./pages/CasinoGame.jsx";
 import EvilAdminPanel from "./pages/EvilAdminPanel.jsx";
@@ -31,6 +33,11 @@ function AppRoutes() {
         <Route path="evil" element={<EvilDashboard />} />
         <Route path="evil/jeux" element={<EvilGames />} />
         <Route path="evil/succes" element={<SuccessPage />} />
+        <Route path="evil/profil" element={<PlayerProfilePage />} />
+        <Route
+          path="evil/profil/questionnaire"
+          element={<QuestionnairePage />}
+        />
         <Route path="evil/jeux/tutoriel" element={<MiniGameTuto />} />
         <Route path="evil/jeux/plongee" element={<DivingGame />} />
         <Route path="evil/jeux/ihm-clash" element={<IhmClashGame />} />

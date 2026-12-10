@@ -1,5 +1,10 @@
 import asyncio
+import time
+import uuid
+from collections import defaultdict, deque
+from datetime import datetime, timezone
 
+import anyio
 import socketio
 from fastapi import HTTPException
 
@@ -24,7 +29,16 @@ from socket_game_handlers import (
     resolve_target_session,
 )
 
+MAX_CHAT_HISTORY = 50
+MAX_CHAT_MESSAGE_LENGTH = 400
+CHAT_RATE_LIMIT_WINDOW_SEC = 5.0
+CHAT_RATE_LIMIT_MAX_MESSAGES = 5
+
 ROOM_RUNTIME: dict[int, dict] = {}
+_sio_server: socketio.AsyncServer | None = None
+_room_user_sids: dict[int, dict[int, set[str]]] = defaultdict(lambda: defaultdict(set))
+_room_chat_history: dict[int, deque[dict]] = defaultdict(lambda: deque(maxlen=MAX_CHAT_HISTORY))
+_chat_rate_windows: dict[tuple[int, int], deque[float]] = defaultdict(deque)
 
 _RELAY_EVENTS: tuple[tuple[str, str], ...] = (
     ("player_move", "player_moved"),
@@ -51,6 +65,63 @@ _RELAY_EVENTS: tuple[tuple[str, str], ...] = (
 )
 
 
+def reset_socket_runtime_state() -> None:
+    """Réinitialise les structures mémoire Socket.IO (utile pour les tests)."""
+    ROOM_RUNTIME.clear()
+    _room_user_sids.clear()
+    _room_chat_history.clear()
+    _chat_rate_windows.clear()
+
+
+def _room_name(session_id: int) -> str:
+    return f"session:{session_id}"
+
+
+def get_room_chat_history(session_id: int) -> list[dict]:
+    """Retourne la liste des derniers messages du salon."""
+    return list(_room_chat_history.get(session_id, ()))
+
+
+def clear_room_chat_state(session_id: int) -> None:
+    """Purge l'historique, le rate limit et l'état de jeu d'un salon terminé."""
+    ROOM_RUNTIME.pop(session_id, None)
+    _room_chat_history.pop(session_id, None)
+    _room_user_sids.pop(session_id, None)
+    for key in [k for k in _chat_rate_windows if k[0] == session_id]:
+        _chat_rate_windows.pop(key, None)
+
+
+def _check_chat_rate_limit(session_id: int, user_id: int, now: float | None = None) -> bool:
+    """Retourne True si le message est autorisé, False en cas de spam."""
+    current = time.monotonic() if now is None else now
+    window = _chat_rate_windows[(session_id, user_id)]
+    while window and (current - window[0]) > CHAT_RATE_LIMIT_WINDOW_SEC:
+        window.popleft()
+    if len(window) >= CHAT_RATE_LIMIT_MAX_MESSAGES:
+        return False
+    window.append(current)
+    return True
+
+
+def _build_system_message(session_id: int, text: str) -> dict:
+    return {
+        "id": str(uuid.uuid4()),
+        "session_id": session_id,
+        "user_id": None,
+        "author": "Système",
+        "role": "system",
+        "type": "system",
+        "text": text,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def _append_system_message(session_id: int, text: str) -> dict:
+    message = _build_system_message(session_id, text)
+    _room_chat_history[session_id].append(message)
+    return message
+
+
 def _serialize_snapshot_dates(snapshot: dict) -> dict:
     for player in snapshot.get("players", []):
         joined_at = player.get("joined_at")
@@ -59,18 +130,21 @@ def _serialize_snapshot_dates(snapshot: dict) -> dict:
     return snapshot
 
 
-def _get_room_snapshot(session_id: int, user_id: int) -> dict | None:
+def _query_room_snapshot(db, session_id: int) -> dict | None:
+    session = (
+        db.query(SessionGame)
+        .filter(SessionGame.session_id == session_id)
+        .first()
+    )
+    if not session or session.status == "finished":
+        return None
+    return _serialize_snapshot_dates(_session_response(db, session))
+
+
+def _get_room_snapshot(session_id: int, user_id: int, mark_connected: bool = False) -> dict | None:
     """Vérifie l'appartenance au salon et récupère son snapshot complet."""
     db = SessionLocal()
     try:
-        session = (
-            db.query(SessionGame)
-            .filter(SessionGame.session_id == session_id)
-            .first()
-        )
-        if not session or session.status == "finished":
-            return None
-
         membership = (
             db.query(SessionUser)
             .filter(
@@ -83,7 +157,46 @@ def _get_room_snapshot(session_id: int, user_id: int) -> dict | None:
         if not membership:
             return None
 
-        return _serialize_snapshot_dates(_session_response(db, session))
+        if mark_connected and not membership.connected_flag:
+            membership.connected_flag = True
+            db.commit()
+
+        return _query_room_snapshot(db, session_id)
+    finally:
+        db.close()
+
+
+def _get_member_chat_context(session_id: int, user_id: int) -> dict | None:
+    """Vérifie que le joueur peut parler dans le salon et renvoie son pseudo/rôle."""
+    db = SessionLocal()
+    try:
+        session = (
+            db.query(SessionGame)
+            .filter(SessionGame.session_id == session_id)
+            .first()
+        )
+        if not session or session.status == "finished":
+            return None
+
+        row = (
+            db.query(SessionUser, User)
+            .join(User, User.user_id == SessionUser.user_id)
+            .filter(
+                SessionUser.session_id == session_id,
+                SessionUser.user_id == user_id,
+                SessionUser.left_at.is_(None),
+            )
+            .first()
+        )
+        if not row:
+            return None
+
+        member, user = row
+        return {
+            "user_id": user.user_id,
+            "pseudo": user.pseudo,
+            "role": member.role,
+        }
     finally:
         db.close()
 
@@ -112,15 +225,29 @@ def _db_update_member_flags(
         if ready_flag is not None:
             membership.ready_flag = ready_flag
         db.commit()
+        return _query_room_snapshot(db, session_id)
+    finally:
+        db.close()
 
-        session = (
-            db.query(SessionGame)
-            .filter(SessionGame.session_id == session_id)
+
+def _mark_user_disconnected(session_id: int, user_id: int) -> dict | None:
+    """Passe connected_flag à False si le joueur est encore dans le salon et renvoie le snapshot."""
+    db = SessionLocal()
+    try:
+        membership = (
+            db.query(SessionUser)
+            .filter(
+                SessionUser.session_id == session_id,
+                SessionUser.user_id == user_id,
+                SessionUser.left_at.is_(None),
+            )
             .first()
         )
-        if not session or session.status == "finished":
-            return None
-        return _serialize_snapshot_dates(_session_response(db, session))
+        if membership and (membership.connected_flag or membership.ready_flag):
+            membership.connected_flag = False
+            membership.ready_flag = False
+            db.commit()
+        return _query_room_snapshot(db, session_id)
     finally:
         db.close()
 
@@ -145,6 +272,44 @@ def _db_return_salon(session_id: int, user_id: int) -> dict:
         return {"success": False, "error": exc.detail}
     finally:
         db.close()
+
+
+def notify_session_from_rest(
+    session_id: int,
+    snapshot: dict | None,
+    system_messages: list[str] | None = None,
+    *,
+    session_finished: bool = False,
+) -> None:
+    """Relaye une mise à jour REST (join/leave/game) aux clients connectés via Socket.IO."""
+    if _sio_server is None:
+        return
+
+    async def _dispatch():
+        room = _room_name(session_id)
+        for text in system_messages or []:
+            sys_msg = _append_system_message(session_id, text)
+            await _sio_server.emit("chat_message", sys_msg, room=room)
+        if snapshot is not None:
+            await _sio_server.emit("room_state", snapshot, room=room)
+        if session_finished:
+            clear_room_chat_state(session_id)
+
+    try:
+        anyio.from_thread.run(_dispatch)
+    except RuntimeError:
+        # Appel direct hors contexte serveur ASGI (ex: tests unitaires synchrones)
+        pass
+
+
+def _parse_session_id(data) -> int | None:
+    if not isinstance(data, dict):
+        return None
+    try:
+        session_id = int(data.get("session_id"))
+    except (TypeError, ValueError):
+        return None
+    return session_id if session_id > 0 else None
 
 
 async def _get_auth_identity(sio: socketio.AsyncServer, sid: str) -> dict | None:
@@ -178,73 +343,52 @@ async def _maybe_reveal_ihm_on_leave(
             await sio.emit("ihm_round_reveal", reveal_payload, room=room_name)
 
 
-def _db_disconnect_member(session_id: int, user_id: int) -> dict | None:
-    db = SessionLocal()
-    try:
-        membership = (
-            db.query(SessionUser)
-            .filter(
-                SessionUser.session_id == session_id,
-                SessionUser.user_id == user_id,
-                SessionUser.left_at.is_(None),
-            )
-            .first()
-        )
-        if membership:
-            membership.connected_flag = False
-            membership.ready_flag = False
-            db.commit()
-
-        session = (
-            db.query(SessionGame)
-            .filter(SessionGame.session_id == session_id)
-            .first()
-        )
-        if not session or session.status == "finished":
-            return None
-        return _serialize_snapshot_dates(_session_response(db, session))
-    finally:
-        db.close()
-
-
-async def _leave_single_room(
+async def _detach_sid_from_room(
     sio: socketio.AsyncServer,
     sid: str,
     session_id: int,
     identity: dict,
-) -> None:
-    room_name = f"session:{session_id}"
-    await sio.leave_room(sid, room_name)
-    snapshot = await asyncio.to_thread(
-        _db_disconnect_member,
-        session_id,
-        identity["user_id"],
-    )
+    *,
+    leave_sio_room: bool,
+) -> bool:
+    """Retire un sid d'une room et notifie les autres joueurs si c'était son dernier onglet."""
+    room = _room_name(session_id)
+    if leave_sio_room:
+        await sio.leave_room(sid, room)
+
+    user_id = identity["user_id"]
+    user_sids = _room_user_sids[session_id].get(user_id)
+    if user_sids is not None:
+        user_sids.discard(sid)
+        if not user_sids:
+            _room_user_sids[session_id].pop(user_id, None)
+    if not _room_user_sids[session_id]:
+        _room_user_sids.pop(session_id, None)
+
+    still_connected_elsewhere = bool(_room_user_sids.get(session_id, {}).get(user_id))
+    if still_connected_elsewhere:
+        return False
+
+    snapshot = await asyncio.to_thread(_mark_user_disconnected, session_id, user_id)
     await sio.emit(
         "player_left",
-        {
-            "id": str(identity["user_id"]),
-            "user_id": identity["user_id"],
-            "pseudo": identity["pseudo"],
-        },
-        room=room_name,
+        {"id": str(user_id), "user_id": user_id, "pseudo": identity["pseudo"]},
+        room=room,
     )
-    if not snapshot:
+    if snapshot is None:
         ROOM_RUNTIME.pop(session_id, None)
-        return
-    await sio.emit("room_state", snapshot, room=room_name)
-    await _maybe_reveal_ihm_on_leave(sio, session_id, room_name, snapshot)
+        return True
+    await sio.emit("room_state", snapshot, room=room)
+    await _maybe_reveal_ihm_on_leave(sio, session_id, room, snapshot)
+    return True
 
 
 def _register_room_events(sio: socketio.AsyncServer) -> None:
     @sio.event
     async def join_room(sid, data):
         """Autorise uniquement un membre du salon à rejoindre sa room."""
-        try:
-            session_id = int(data.get("session_id"))
-        except (AttributeError, TypeError, ValueError):
-            return {"success": False, "error": "Identifiant de salon invalide."}
-        if session_id <= 0:
+        session_id = _parse_session_id(data)
+        if session_id is None:
             return {"success": False, "error": "Identifiant de salon invalide."}
 
         identity = await _get_auth_identity(sio, sid)
@@ -252,11 +396,10 @@ def _register_room_events(sio: socketio.AsyncServer) -> None:
             return {"success": False, "error": "Connexion non authentifiée."}
 
         snapshot = await asyncio.to_thread(
-            _db_update_member_flags,
+            _get_room_snapshot,
             session_id,
             identity["user_id"],
             True,
-            None,
         )
         if not snapshot:
             return {
@@ -264,35 +407,105 @@ def _register_room_events(sio: socketio.AsyncServer) -> None:
                 "error": "Tu n'es pas autorisé à rejoindre ce salon.",
             }
 
-        room_name = f"session:{session_id}"
+        room_name = _room_name(session_id)
         rooms = list(identity.get("rooms", []))
-        already_joined = session_id in rooms
-        await sio.enter_room(sid, room_name)
+        already_joined_this_sid = session_id in rooms
+        was_active_in_room = bool(_room_user_sids[session_id].get(identity["user_id"]))
 
-        if not already_joined:
+        await sio.enter_room(sid, room_name)
+        _room_user_sids[session_id][identity["user_id"]].add(sid)
+
+        if not already_joined_this_sid:
             rooms.append(session_id)
             await sio.save_session(sid, {**identity, "rooms": rooms})
+
+        if not was_active_in_room:
             player = next(
                 (p for p in snapshot["players"] if p["user_id"] == identity["user_id"]),
                 None,
             )
             await sio.emit("player_joined", player, room=room_name, skip_sid=sid)
+            await sio.emit("room_state", snapshot, room=room_name, skip_sid=sid)
 
-        rt = get_or_create_runtime(ROOM_RUNTIME, session_id)
-        await sio.emit("room_chat_history", {"messages": rt["chat"]}, to=sid)
-        await sio.emit("room_state", snapshot, room=room_name)
-        return {"success": True, "session": snapshot}
+        history = get_room_chat_history(session_id)
+        await sio.emit("room_state", snapshot, to=sid)
+        await sio.emit("chat_history", {"session_id": session_id, "messages": history}, to=sid)
+        return {
+            "success": True,
+            "session": snapshot,
+            "chat_history": history,
+        }
+
+    @sio.event
+    async def send_chat_message(sid, data):
+        """Valide et diffuse un message de chat dans la room du salon."""
+        session_id = _parse_session_id(data)
+        if session_id is None:
+            return {"success": False, "error": "Identifiant de salon invalide."}
+
+        identity = await _get_auth_identity(sio, sid)
+        if not identity:
+            return {"success": False, "error": "Connexion non authentifiée."}
+
+        if session_id not in identity.get("rooms", []):
+            return {"success": False, "error": "Rejoins le salon avant d'envoyer un message."}
+
+        raw_text = data.get("text") if isinstance(data, dict) else None
+        if not isinstance(raw_text, str):
+            return {"success": False, "error": "Format de message invalide."}
+
+        cleaned_text = raw_text.strip()
+        if not cleaned_text:
+            return {"success": False, "error": "Le message ne peut pas être vide."}
+
+        if len(cleaned_text) > MAX_CHAT_MESSAGE_LENGTH:
+            return {
+                "success": False,
+                "error": f"Le message dépasse la limite de {MAX_CHAT_MESSAGE_LENGTH} caractères.",
+            }
+
+        member_ctx = await asyncio.to_thread(
+            _get_member_chat_context,
+            session_id,
+            identity["user_id"],
+        )
+        if not member_ctx:
+            return {
+                "success": False,
+                "error": "Tu ne peux plus envoyer de message dans ce salon.",
+            }
+
+        if not _check_chat_rate_limit(session_id, identity["user_id"]):
+            return {
+                "success": False,
+                "error": "Tu envoies des messages trop rapidement. Patiente quelques secondes.",
+            }
+
+        message = {
+            "id": str(uuid.uuid4()),
+            "session_id": session_id,
+            "user_id": member_ctx["user_id"],
+            "author": member_ctx["pseudo"],
+            "role": member_ctx["role"],
+            "type": "user",
+            "text": cleaned_text,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        _room_chat_history[session_id].append(message)
+
+        await sio.emit("chat_message", message, room=_room_name(session_id))
+        return {"success": True, "message": message}
 
     @sio.event
     async def leave_room(sid, data):
         """Quitte une room Socket.IO."""
-        identity = await _get_auth_identity(sio, sid)
-        try:
-            session_id = int(data.get("session_id"))
-        except (AttributeError, TypeError, ValueError):
+        session_id = _parse_session_id(data)
+        if session_id is None:
             return {"success": False, "error": "Demande invalide."}
+
+        identity = await _get_auth_identity(sio, sid)
         if not identity:
-            return {"success": False, "error": "Connexion non authentifiée."}
+            return {"success": False, "error": "Demande invalide."}
 
         rooms = list(identity.get("rooms", []))
         if session_id not in rooms:
@@ -300,7 +513,7 @@ def _register_room_events(sio: socketio.AsyncServer) -> None:
 
         rooms.remove(session_id)
         await sio.save_session(sid, {**identity, "rooms": rooms})
-        await _leave_single_room(sio, sid, session_id, identity)
+        await _detach_sid_from_room(sio, sid, session_id, identity, leave_sio_room=True)
         return {"success": True}
 
     @sio.event
@@ -319,7 +532,7 @@ def _register_room_events(sio: socketio.AsyncServer) -> None:
         if not msg:
             return {"success": False, "error": "Message vide."}
 
-        await sio.emit("room_chat_message", msg, room=f"session:{session_id}")
+        await sio.emit("room_chat_message", msg, room=_room_name(session_id))
         return {"success": True, "message": msg}
 
     @sio.event
@@ -340,7 +553,7 @@ def _register_room_events(sio: socketio.AsyncServer) -> None:
         if not snapshot:
             return {"success": False, "error": "Impossible de mettre à jour le statut."}
 
-        await sio.emit("room_state", snapshot, room=f"session:{session_id}")
+        await sio.emit("room_state", snapshot, room=_room_name(session_id))
         return {"success": True, "session": snapshot}
 
     @sio.event
@@ -358,7 +571,7 @@ def _register_room_events(sio: socketio.AsyncServer) -> None:
         if not snapshot:
             return {"success": False}
 
-        await sio.emit("room_state", snapshot, room=f"session:{session_id}")
+        await sio.emit("room_state", snapshot, room=_room_name(session_id))
         return {"success": True}
 
     @sio.event
@@ -390,7 +603,7 @@ def _register_room_events(sio: socketio.AsyncServer) -> None:
             "players": snapshot["players"],
             "playerCount": len(snapshot["players"]),
         }
-        room_name = f"session:{session_id}"
+        room_name = _room_name(session_id)
         await sio.emit("room_state", snapshot, room=room_name)
         await sio.emit("game_started", launch_payload, room=room_name)
         return {"success": True, "launch": launch_payload}
@@ -411,7 +624,7 @@ def _register_room_events(sio: socketio.AsyncServer) -> None:
             return result
 
         reset_match_runtime(ROOM_RUNTIME, session_id)
-        room_name = f"session:{session_id}"
+        room_name = _room_name(session_id)
         await sio.emit("room_state", result["snapshot"], room=room_name)
         await sio.emit("room_returned_salon", {"session_id": session_id}, room=room_name)
         return {"success": True}
@@ -433,7 +646,7 @@ def _make_relay_handler(
         await sio.emit(
             target_event,
             payload,
-            room=f"session:{session_id}",
+            room=_room_name(session_id),
             skip_sid=sid,
         )
 
@@ -441,8 +654,9 @@ def _make_relay_handler(
 
 
 def _register_game_events(sio: socketio.AsyncServer) -> None:
-    for incoming_event, outgoing_event in _RELAY_EVENTS:
-        sio.on(incoming_event, _make_relay_handler(sio, outgoing_event))
+    if hasattr(sio, "on"):
+        for incoming_event, outgoing_event in _RELAY_EVENTS:
+            sio.on(incoming_event, _make_relay_handler(sio, outgoing_event))
 
     @sio.event
     async def boss_adware_prank(sid, data):
@@ -471,7 +685,7 @@ def _register_game_events(sio: socketio.AsyncServer) -> None:
                 "fromId": str(identity["user_id"]),
                 "fromPseudo": identity["pseudo"],
             },
-            room=f"session:{session_id}",
+            room=_room_name(session_id),
             skip_sid=sid,
         )
 
@@ -491,7 +705,7 @@ def _register_game_events(sio: socketio.AsyncServer) -> None:
                 "roundIndex": round_index,
                 "deadlineMs": deadline_ms,
             },
-            room=f"session:{session_id}",
+            room=_room_name(session_id),
         )
 
     @sio.event
@@ -523,7 +737,7 @@ def _register_game_events(sio: socketio.AsyncServer) -> None:
         if outcome.get("ignored"):
             return
 
-        room_name = f"session:{session_id}"
+        room_name = _room_name(session_id)
         await sio.emit("ihm_player_voted", outcome["voted_event"], room=room_name)
         if outcome.get("pressure_event"):
             await sio.emit("ihm_audit_pressure", outcome["pressure_event"], room=room_name)
@@ -543,11 +757,13 @@ def _register_game_events(sio: socketio.AsyncServer) -> None:
             await sio.emit(
                 "ihm_round_reveal",
                 reveal_payload,
-                room=f"session:{session_id}",
+                room=_room_name(session_id),
             )
 
 
 def register_socket_handlers(sio: socketio.AsyncServer) -> None:
+    global _sio_server
+    _sio_server = sio
 
     @sio.event
     async def connect(sid, environ, auth=None):
@@ -601,12 +817,12 @@ def register_socket_handlers(sio: socketio.AsyncServer) -> None:
 
     @sio.event
     async def disconnect(sid, *args):
-        """Signale une déconnexion et met à jour les rooms actives."""
+        """Nettoie les rooms actives lors d'une déconnexion."""
         identity = await _get_auth_identity(sio, sid)
         if not identity:
             return
         for session_id in list(identity.get("rooms", [])):
-            await _leave_single_room(sio, sid, session_id, identity)
+            await _detach_sid_from_room(sio, sid, session_id, identity, leave_sio_room=False)
         print(f"[Socket.IO] Déconnexion : {identity.get('pseudo', 'joueur inconnu')}")
 
     _register_room_events(sio)

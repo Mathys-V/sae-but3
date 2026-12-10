@@ -1,12 +1,9 @@
-
 import { io } from "socket.io-client";
-import { useAuthStore } from "../store/authStore";
+import { useAuthStore } from "../store/authStore.js";
 
 let socket = null;
 
-
 // Établit une connexion Socket.IO authentifiée avec le JWT
-
 export function connectSocket() {
   const { token, isGuest } = useAuthStore.getState();
 
@@ -41,17 +38,24 @@ export function connectSocket() {
   return socket;
 }
 
-
 // Retourne la connexion Socket.IO existante
 export function getSocket() {
   return socket;
 }
 
 // Ferme la connexion Socket.IO.
-
 export function disconnectSocket() {
   if (socket) {
     socket.disconnect();
     socket = null;
   }
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("evil-account-changed", () => {
+    const { token, isGuest } = useAuthStore.getState();
+    if (!token || isGuest || socket?.auth?.token !== token) {
+      disconnectSocket();
+    }
+  });
 }

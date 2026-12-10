@@ -54,6 +54,18 @@ export const useAuthStore = create((set) => ({
   avatar: initial.avatar || (initial.role === 'admin' ? 'Icon48' : 'Icon1'),
   unlockedAvatars: initial.unlockedAvatars || DEFAULT_UNLOCKED,
 
+  updatePseudo: (pseudo) => {
+    set((state) => {
+      const updated = { ...state, user: pseudo };
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      } catch (e) {
+        console.warn("Erreur lors de la sauvegarde locale du pseudo :", e);
+      }
+      return { user: pseudo };
+    });
+  },
+
   // Changement d'avatar actif
   setAvatar: (avatarName) => {
     set((state) => {
