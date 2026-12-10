@@ -1,3 +1,5 @@
+import { addViewportTiledLayer } from "../world/viewportTiling.js";
+
 /**
  * Construit les obstacles physiques et visuels de délimitation du terrain :
  * bouées flottantes, chaîne d'ancre acier haute lisibilité, murs invisibles
@@ -25,18 +27,19 @@ export function setupTerrain(k, waterLevel, oceanDepth) {
   const wallHeight = oceanDepth - WALL_TOP + 1000;
 
   const buildBorder = (x, side) => {
-    // 1. Grosse chaîne d'ancre acier pixel art partant directement sous la bouée jusqu'au fond
-    k.add([
-      k.sprite("chain-heavy", {
-        width: 24,
-        height: (oceanDepth + 50) / CHAIN_SCALE,
-        tiled: true,
-      }),
-      k.scale(CHAIN_SCALE),
-      k.pos(x, waterLevel + BUOY_Y_OFFSET + CHAIN_Y_OFFSET),
-      k.anchor("top"),
-      k.z(6),
-    ]);
+    // 1. Grosse chaîne d'ancre acier pixel art (tuilée verticalement uniquement près de la caméra)
+    const chainTopY = waterLevel + BUOY_Y_OFFSET + CHAIN_Y_OFFSET;
+    const chainHalfW = (24 * CHAIN_SCALE) / 2;
+    addViewportTiledLayer(k, {
+      sprite: "chain-heavy",
+      xMin: x - chainHalfW,
+      xMax: x + chainHalfW,
+      yMin: chainTopY,
+      yMax: chainTopY + oceanDepth + 50,
+      scale: CHAIN_SCALE,
+      z: 6,
+      tileY: true,
+    });
 
     // 2. Bouée flottante en surface
     k.add([
@@ -123,20 +126,19 @@ function setupSeabed(k, oceanDepth) {
     k.z(-50),
   ]);
 
-  // 2. Unique couche de sous-sol rocheux organique (tuilée en X uniquement, aucune jonction verticale)
+  // 2. Unique couche de sous-sol rocheux organique (fenêtrée et anti-coutures)
   const SUBSOIL_SCALE = 1.6;
-  k.add([
-    k.sprite("seabed-subsoil", {
-      width: SEABED_WIDTH / SUBSOIL_SCALE,
-      height: 280,
-      tiled: true,
-    }),
-    k.scale(SUBSOIL_SCALE),
-    k.pos(left, oceanDepth - 10),
-    k.z(-49),
-  ]);
+  addViewportTiledLayer(k, {
+    sprite: "seabed-subsoil",
+    xMin: left,
+    xMax: left + SEABED_WIDTH,
+    yMin: oceanDepth - 10,
+    stripHeight: 280,
+    scale: SUBSOIL_SCALE,
+    z: -49,
+  });
 
-  // 3. Bordure supérieure de rochers organiques (déterministe, légère variation verticale)
+  // 3. Bordure supérieure de rochers organiques (cullés hors écran)
   let seed = 1234;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
@@ -152,6 +154,7 @@ function setupSeabed(k, oceanDepth) {
       k.scale(SCALE),
       k.pos(x, oceanDepth + ROCK_SINK + yJitter),
       k.anchor("botleft"),
+      k.offscreen({ hide: true, distance: 320 }),
       k.z(-48),
     ]);
     x += rock.w * SCALE - ROCK_OVERLAP;

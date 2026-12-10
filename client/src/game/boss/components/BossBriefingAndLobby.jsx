@@ -1,129 +1,87 @@
 import { useState } from "react";
-import Leaderboard from "../../../components/Leaderboard.jsx";
+import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../../store/authStore.js";
+import Leaderboard from "../../../components/Leaderboard.jsx";
 import BossSpriteAvatar from "./BossSpriteAvatar.jsx";
-
-function buildInitialPlayers(user, avatar) {
-  return [
-    {
-      id: "local",
-      pseudo: user || "Vous",
-      avatar: avatar || "Icon1",
-      isHost: true,
-      isMe: true,
-    },
-  ];
-}
 
 function SoloSetupPanel({ user, avatar, onStartSolo }) {
   return (
-    <div className="text-center pt-1">
+    <div className="bg-[#1b2236] border-2 border-[#b58c3c] p-5 text-center space-y-4">
+      <div className="flex items-center justify-center gap-3">
+        <img
+          src={`/assets/ui/Barre-de-Navigation/Icones_profil/${avatar || "Icon1"}.png`}
+          alt="Avatar joueur"
+          className="w-11 h-11 pixelated border-2 border-[#d4a74a] bg-[#121726]"
+        />
+        <div className="text-left">
+          <p className="font-vcr text-xs text-amber-300 uppercase">Candidat</p>
+          <p className="font-bold text-sm text-white">{user || "Étudiant"}</p>
+        </div>
+      </div>
+
+      <p className="text-xs text-slate-300 leading-relaxed max-w-lg mx-auto">
+        Affrontez les 4 phases du Doyen 404 (<strong>2 400 PV</strong>) : Blackjack B.U.T. 1, Audit sous Sabotage B.U.T. 2, Amphi Inondé B.U.T. 3, puis Duel Finale de Soutenance.
+      </p>
+
       <button
         type="button"
-        onClick={() =>
-          onStartSolo({
-            players: buildInitialPlayers(user, avatar),
-          })
-        }
-        className="pixel-btn-rpg-gold w-full sm:w-auto px-8 py-3 text-base"
+        onClick={() => onStartSolo()}
+        className="pixel-btn-rpg-gold w-full sm:w-auto px-8 py-3 text-sm"
       >
-        ⚔️ ENTRER DANS L&apos;AMPHITHÉÂTRE
+        ⚔️ COMMENCER LA SOUTENANCE SOLO !
       </button>
     </div>
   );
 }
 
-function CoopRoomSetupPanel({
-  roomCode,
-  onRoomCodeChange,
-  onCreateRoom,
-  onJoinRoom,
-}) {
+function CoopRedirectPanel({ canJoin }) {
+  const navigate = useNavigate();
+
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-      <div className="bg-[#1b2236] border-2 border-[#9e7b36]/80 p-4 flex flex-col justify-between gap-3 text-center">
-        <div className="space-y-1">
-          <span className="text-2xl">👑</span>
-          <h3 className="font-vcr text-sm text-amber-200 font-bold">CRÉER UN SALON CO-OP</h3>
-          <p className="text-xs text-slate-300">
-            Affrontez Le Doyen 404 en équipe (PV du Boss adaptés + réanimation possible).
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onCreateRoom}
-          className="pixel-btn-rpg-gold w-full text-xs"
-        >
-          GÉNÉRER UN SALON
-        </button>
+    <div className="bg-[#1b2236] border-2 border-[#9e7b36]/80 p-5 text-center space-y-4">
+      <div className="space-y-1">
+        <span className="text-2xl">🎓</span>
+        <h3 className="font-vcr text-sm text-amber-200 font-bold">
+          SOUTENANCE CO-OP EN SALON (2 À 4 ÉTUDIANTS)
+        </h3>
+        <p className="text-xs text-slate-300 max-w-lg mx-auto leading-relaxed">
+          Lancez l&apos;examen final en équipe depuis un salon temps réel : PV du Doyen scalés jusqu&apos;à <strong>5 700 PV</strong>, Sceaux &amp; Audits collectifs, sabotage Adware croisé, ciblage alterné et réanimation Co-op <strong>[E]</strong> !
+        </p>
       </div>
 
-      <form
-        onSubmit={onJoinRoom}
-        className="bg-[#1b2236] border-2 border-[#9e7b36]/80 p-4 flex flex-col justify-between gap-3 text-center"
-      >
-        <div className="space-y-1">
-          <span className="text-2xl">🚪</span>
-          <h3 className="font-vcr text-sm text-amber-200 font-bold">REJOINDRE UN SALON</h3>
-          <p className="text-xs text-slate-300">
-            Entrez le code partagé par l&apos;hôte du salon.
+      {canJoin ? (
+        <button
+          type="button"
+          onClick={() => navigate("/multijoueur")}
+          className="pixel-btn-rpg-gold px-8 py-3 text-sm"
+        >
+          🚪 CRÉER OU REJOINDRE UN SALON →
+        </button>
+      ) : (
+        <div className="space-y-2.5">
+          <p className="text-xs text-amber-300 font-vcr">
+            Un compte connecté (hors invité) est requis pour jouer en Co-op.
           </p>
-        </div>
-        <div className="flex gap-2">
-          <input
-            type="text"
-            maxLength={8}
-            placeholder="EX: DOY42"
-            value={roomCode}
-            onChange={(e) => onRoomCodeChange(e.target.value.toUpperCase())}
-            className="flex-1 text-center py-1.5 px-2 bg-[#121726] border border-[#64748b] font-vcr text-sm text-amber-200 uppercase outline-none"
-          />
-          <button type="submit" className="pixel-btn-rpg text-xs">
-            OK
+          <button
+            type="button"
+            onClick={() => navigate("/connexionMCJV")}
+            className="pixel-btn-rpg px-6 py-2.5 text-xs"
+          >
+            SE CONNECTER / CRÉER UN COMPTE
           </button>
         </div>
-      </form>
+      )}
     </div>
   );
 }
 
 export default function BossBriefingAndLobby({
   onStartSolo,
-  onStartMulti,
   leaderboardRefreshKey,
-  externalSocket = null,
 }) {
-  const { user, avatar } = useAuthStore();
+  const { user, avatar, token, isGuest } = useAuthStore();
   const [modeTab, setModeTab] = useState("solo");
-
-  // Salon Co-op prêt pour le branchement Socket.IO du Pôle Réseau
-  const [roomCode, setRoomCode] = useState("");
-  const [activeCode, setActiveCode] = useState("");
-  const [isInRoom, setIsInRoom] = useState(false);
-  const [lobbyPlayers, setLobbyPlayers] = useState([]);
-
-  const handleCreateCoopRoom = () => {
-    const code = `DOY${Math.floor(10 + Math.random() * 89)}`;
-    setActiveCode(code);
-    setIsInRoom(true);
-    setLobbyPlayers([
-      { id: "local", pseudo: user || "Hôte", avatar: avatar || "Icon1", isHost: true, isMe: true },
-      { id: "coop_2", pseudo: "Julie_UI", avatar: "Icon12", isHost: false, isMe: false },
-      { id: "coop_3", pseudo: "Lucas_Reseau", avatar: "Icon22", isHost: false, isMe: false },
-    ]);
-  };
-
-  const handleJoinCoopRoom = (e) => {
-    e.preventDefault();
-    const cleaned = roomCode.trim().toUpperCase();
-    if (!cleaned) return;
-    setActiveCode(cleaned);
-    setIsInRoom(true);
-    setLobbyPlayers([
-      { id: "host_1", pseudo: "Chef_Promo", avatar: "Icon18", isHost: true, isMe: false },
-      { id: "local", pseudo: user || "Vous", avatar: avatar || "Icon1", isHost: false, isMe: true },
-    ]);
-  };
+  const canJoin = Boolean(token) && !isGuest;
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto animate-fade-in">
@@ -145,7 +103,6 @@ export default function BossBriefingAndLobby({
           quote="Vous croyez mériter le diplôme du B.U.T. ? Entrez dans l'Amphithéâtre et prouvez-le !"
         />
 
-        {/* Choix Solo / Multijoueur Co-op */}
         <div className="pt-2 border-t border-[#b58c3c]/45 space-y-4">
           <div className="flex justify-center gap-2">
             <button
@@ -166,92 +123,10 @@ export default function BossBriefingAndLobby({
             </button>
           </div>
 
-          {modeTab === "solo" && (
-            <SoloSetupPanel
-              user={user}
-              avatar={avatar}
-              onStartSolo={onStartSolo}
-            />
-          )}
-
-          {modeTab === "multi" && !isInRoom && (
-            <CoopRoomSetupPanel
-              roomCode={roomCode}
-              onRoomCodeChange={setRoomCode}
-              onCreateRoom={handleCreateCoopRoom}
-              onJoinRoom={handleJoinCoopRoom}
-            />
-          )}
-
-          {modeTab === "multi" && isInRoom && (
-            <div className="bg-[#1b2236] border-2 border-[#d4a74a] p-4 space-y-4">
-              <div className="flex items-center justify-between border-b border-[#b58c3c]/40 pb-2">
-                <div>
-                  <span className="font-vcr text-[11px] text-slate-300 uppercase">Code Salon</span>
-                  <p className="font-vcr text-lg text-amber-200 font-bold tracking-widest">
-                    {activeCode}
-                  </p>
-                </div>
-                <span className="font-vcr text-xs px-2.5 py-1 bg-[#2b2214] border border-[#d4a74a] text-amber-200">
-                  {lobbyPlayers.length} / 4 Étudiants
-                </span>
-              </div>
-
-              <div className="space-y-2">
-                {lobbyPlayers.map((p) => (
-                  <div
-                    key={p.id || p.pseudo}
-                    className="flex items-center justify-between bg-[#141a2b] border border-[#475569] px-3 py-2"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <img
-                        src={`/assets/ui/Barre-de-Navigation/Icones_profil/${p.avatar || "Icon1"}.png`}
-                        alt={p.pseudo}
-                        className="w-8 h-8 pixelated border border-[#d4a74a]"
-                      />
-                      <div>
-                        <p className="text-xs font-bold text-white">
-                          {p.pseudo} {p.isMe ? "(Vous)" : ""}
-                        </p>
-                        <p className="text-[11px] text-slate-300">
-                          {p.isHost ? "👑 Hôte du salon" : "Coéquipier prêt"}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="font-vcr text-[11px] text-emerald-300">PRÊT</span>
-                  </div>
-                ))}
-              </div>
-
-              <p className="text-[11px] text-slate-300 font-mono bg-[#131826] px-2.5 py-1.5 border border-[#33415c]">
-                {externalSocket
-                  ? "🌐 Socket.IO connecté au salon réseau."
-                  : "ℹ️ Mode salon prêt pour Socket.IO — utilise des coéquipiers de démonstration en local."}
-              </p>
-
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsInRoom(false)}
-                  className="pixel-btn-rpg text-xs"
-                >
-                  Quitter le salon
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onStartMulti({
-                      sessionId: activeCode,
-                      players: lobbyPlayers,
-                      mockTeammate: true,
-                    })
-                  }
-                  className="pixel-btn-rpg-gold flex-1 text-sm"
-                >
-                  ⚔️ LANCER L&apos;EXAMEN CO-OP !
-                </button>
-              </div>
-            </div>
+          {modeTab === "solo" ? (
+            <SoloSetupPanel user={user} avatar={avatar} onStartSolo={onStartSolo} />
+          ) : (
+            <CoopRedirectPanel canJoin={canJoin} />
           )}
         </div>
       </div>

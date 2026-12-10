@@ -11,7 +11,7 @@ COPY requirements.txt requirements-lock.txt ./
 
 RUN pip install --no-cache-dir --only-binary :all: --require-hashes -r requirements-lock.txt
 
-COPY database.py security.py main.py socket_handlers.py ./
+COPY database.py security.py main.py socket_handlers.py socket_game_handlers.py ./
 COPY models/ ./models/
 COPY routers/ ./routers/
 COPY schemas/ ./schemas/

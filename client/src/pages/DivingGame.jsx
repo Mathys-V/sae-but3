@@ -1,6 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { initDivingGame } from "../game/plongee/core/init.js";
+import { connectSocket } from "../services/socket.js";
+import {
+  clearActiveMultiplayerContext,
+  resolveGameMultiplayerContext,
+} from "../services/multiplayerSession.js";
 import DivingShopModal from "../components/DivingShopModal.jsx";
 import DivingIntroModal from "../components/DivingIntroModal.jsx";
 import DivingBestiaryModal from "../components/DivingBestiaryModal.jsx";
@@ -77,8 +82,52 @@ function DivingGame({
   isMultiplayer = false,
   enableMockTeammate = false,
 } = {}) {
+  const location = useLocation();
   const navigate = useNavigate();
   const { token, userId, isGuest, guestSessionId } = useAuthStore();
+
+  const multiCtx = useMemo(
+    () =>
+      resolveGameMultiplayerContext(
+        location.state,
+        { socket, sessionId, playerList, isMultiplayer },
+        "plongee",
+      ),
+    [location.state, socket, sessionId, playerList, isMultiplayer],
+  );
+  const resolvedIsMulti = multiCtx.isMultiplayer;
+  const resolvedSessionId = multiCtx.sessionId ?? sessionId;
+  const resolvedPlayers = multiCtx.players.length > 0 ? multiCtx.players : playerList;
+  const resolvedSocket = useMemo(() => {
+    if (socket) return socket;
+    if (!resolvedIsMulti) return null;
+    try {
+      return connectSocket();
+    } catch {
+      return null;
+    }
+  }, [socket, resolvedIsMulti]);
+
+  useEffect(() => {
+    if (!resolvedIsMulti || !resolvedSocket || !resolvedSessionId) return undefined;
+    const rejoin = () => {
+      resolvedSocket.emit("join_room", { session_id: resolvedSessionId });
+    };
+    const onReturnedSalon = (payload) => {
+      if (payload?.session_id && Number(payload.session_id) !== Number(resolvedSessionId)) {
+        return;
+      }
+      clearActiveMultiplayerContext();
+      navigate("/salon");
+    };
+    resolvedSocket.on("connect", rejoin);
+    resolvedSocket.on("room_returned_salon", onReturnedSalon);
+    if (resolvedSocket.connected) rejoin();
+    return () => {
+      resolvedSocket.off("connect", rejoin);
+      resolvedSocket.off("room_returned_salon", onReturnedSalon);
+    };
+  }, [resolvedIsMulti, resolvedSocket, resolvedSessionId, navigate]);
   const bindings = useKeybindingsStore((s) => s.bindings);
   const toggleMute = useAudioSettingsStore((s) => s.toggleMute);
 
@@ -170,8 +219,12 @@ function DivingGame({
       clearAllRunProgress();
       resetStatsToDefaults();
     }
-    navigate("/evil/jeux");
-  }, [victoryData, navigate]);
+    if (multiCtx.fromSalon && multiCtx.isHost) {
+      resolvedSocket?.emit?.("room_return_salon", { session_id: resolvedSessionId });
+    }
+    clearActiveMultiplayerContext();
+    navigate(multiCtx.fromSalon ? "/salon" : "/evil/jeux");
+  }, [victoryData, navigate, multiCtx.fromSalon, multiCtx.isHost, resolvedSocket, resolvedSessionId]);
 
   const handleCloseShop = useCallback(() => {
     setIsShopOpen(false);
@@ -198,30 +251,47 @@ function DivingGame({
 
   // En solo : met le monde en pause quand une modale est ouverte. En multijoueur : le monde continue.
   useEffect(() => {
-    const shouldFreezeWorld = !isMultiplayer && hasAnyModalOpen;
+    const shouldFreezeWorld = !resolvedIsMulti && hasAnyModalOpen;
     window.dispatchEvent(new CustomEvent("plongee-set-paused", { detail: shouldFreezeWorld }));
     if (!hasAnyModalOpen) {
       refocusCanvas();
     }
-  }, [hasAnyModalOpen, isMultiplayer, refocusCanvas]);
+  }, [hasAnyModalOpen, resolvedIsMulti, refocusCanvas]);
 
   const optionsRef = useRef({
-    socket,
-    sessionId,
-    initialPlayers: playerList,
-    isMultiplayer,
+    socket: resolvedSocket,
+    sessionId: resolvedSessionId,
+    initialPlayers: resolvedPlayers,
+    playerList: resolvedPlayers,
+    worldSeed: multiCtx.worldSeed,
+    isHost: multiCtx.isHost,
+    myId: multiCtx.myId,
+    isMultiplayer: resolvedIsMulti,
     mock: enableMockTeammate,
   });
 
   useEffect(() => {
     optionsRef.current = {
-      socket,
-      sessionId,
-      initialPlayers: playerList,
-      isMultiplayer,
+      socket: resolvedSocket,
+      sessionId: resolvedSessionId,
+      initialPlayers: resolvedPlayers,
+      playerList: resolvedPlayers,
+      worldSeed: multiCtx.worldSeed,
+      isHost: multiCtx.isHost,
+      myId: multiCtx.myId,
+      isMultiplayer: resolvedIsMulti,
       mock: enableMockTeammate,
     };
-  }, [socket, sessionId, playerList, isMultiplayer, enableMockTeammate]);
+  }, [
+    resolvedSocket,
+    resolvedSessionId,
+    resolvedPlayers,
+    multiCtx.worldSeed,
+    multiCtx.isHost,
+    multiCtx.myId,
+    resolvedIsMulti,
+    enableMockTeammate,
+  ]);
 
   useEffect(() => {
     let quitGame = null;
@@ -490,10 +560,10 @@ function DivingGame({
                   type="button"
                   onClick={() => setIsPaused(true)}
                   className="diving-tool-btn"
-                  title={isMultiplayer ? "Ouvrir le menu (sans pause en multijoueur)" : "Mettre en pause (P ou Échap)"}
+                  title={resolvedIsMulti ? "Ouvrir le menu (sans pause en multijoueur)" : "Mettre en pause (P ou Échap)"}
                 >
-                  <span aria-hidden="true">{isMultiplayer ? "☰" : "⏸"}</span>
-                  <span className="hidden sm:inline">{isMultiplayer ? "Menu" : "Pause"}</span>
+                  <span aria-hidden="true">{resolvedIsMulti ? "☰" : "⏸"}</span>
+                  <span className="hidden sm:inline">{resolvedIsMulti ? "Menu" : "Pause"}</span>
                 </button>
               </div>
 
@@ -609,7 +679,7 @@ function DivingGame({
       <DivingKeybindingsModal isOpen={isKeysOpen} onClose={handleCloseKeys} />
       <DivingPauseModal
         isOpen={isPaused}
-        isMultiplayer={isMultiplayer}
+        isMultiplayer={resolvedIsMulti}
         onResume={handleClosePause}
         onOpenShop={() => {
           setIsPaused(false);
@@ -701,7 +771,7 @@ function DivingGame({
                 onClick={handleReturnToMenu}
                 className="stone-plaque-btn w-full justify-center py-3 text-xs sm:text-sm font-bold"
               >
-                🏠 Retour au menu
+                {multiCtx.fromSalon ? "🚪 Retour au salon" : "🏠 Retour au menu"}
               </button>
             </div>
           </div>

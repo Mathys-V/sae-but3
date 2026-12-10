@@ -34,6 +34,7 @@ function spawnShipwreckDebris(k, x, y, spriteName, scaleVal, angleDeg) {
     k.rotate(angleDeg),
     k.anchor("center"),
     k.area({ scale: 0.68 }),
+    k.offscreen({ hide: true, distance: 450 }),
     k.z(2),
     "solid",
     "obstacle-debris",
@@ -52,6 +53,7 @@ function spawnHazardObstacle(k, x, y, spriteName, damage, label) {
     k.scale(1.15),
     k.anchor("center"),
     k.area({ scale: 0.66 }),
+    k.offscreen({ hide: true, pause: true, distance: 450 }),
     k.z(4),
     "hazard",
     "indestructible",
@@ -103,6 +105,7 @@ function spawnBreakableCargo(k, player, x, y, spriteName, zoneIndex) {
     k.scale(1.1),
     k.anchor("center"),
     k.area({ scale: 0.78 }),
+    k.offscreen({ hide: true, pause: true, distance: 450 }),
     k.z(5),
     "solid",
     "breakable",
@@ -150,6 +153,7 @@ function spawnAirGeyser(k, player, x, y) {
     k.scale(1.25),
     k.anchor("center"),
     k.area({ shape: new k.Rect(k.vec2(0, -42), 54, 96) }),
+    k.offscreen({ hide: true, distance: 450 }),
     k.z(4),
     "air-geyser",
     "indestructible",
@@ -163,6 +167,7 @@ function spawnAirGeyser(k, player, x, y) {
     k.scale(1.6),
     k.anchor("center"),
     k.opacity(0.9),
+    k.offscreen({ hide: true, pause: true, distance: 450 }),
     k.z(5),
   ]);
   bubblesLow.play("rise");
@@ -173,6 +178,7 @@ function spawnAirGeyser(k, player, x, y) {
     k.scale(1.35),
     k.anchor("center"),
     k.opacity(0.75),
+    k.offscreen({ hide: true, pause: true, distance: 450 }),
     k.z(5),
   ]);
   bubblesHigh.play("rise");
@@ -215,6 +221,7 @@ function spawnTreasureChest(k, player, x, y, zoneIndex) {
     k.scale(1.15),
     k.anchor("center"),
     k.area({ scale: 0.85 }),
+    k.offscreen({ hide: true, pause: true, distance: 450 }),
     k.z(5),
     "treasure-chest",
   ]);

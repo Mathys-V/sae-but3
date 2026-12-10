@@ -5,20 +5,24 @@ import {
   scoreHand,
   settleHand,
 } from "../../casino/blackjackLogic.js";
+import { createSeededRng, seededShuffle } from "../../../utils/seededRandom.js";
+import { getBossMultiScaling } from "../bossMultiConfig.js";
 import { playBossSfx } from "../bossAudio.js";
 import BossSpriteAvatar from "./BossSpriteAvatar.jsx";
 
-const REQUIRED_SEALS = 4;
 const BASE_TURN_SECONDS = 12;
 
 const ROUND_QUOTES = [
-  "Brisez mes 4 Sceaux Statistiques pour ouvrir l'Audit ! Pas d'avancée sur défaite.",
+  "Brisez mes Sceaux Statistiques pour ouvrir l'Audit ! Pas d'avancée sur défaite.",
   "Attention : les probabilités de BUT 1 ne pardonnent pas un dépassement > 21.",
   "Doublez l'attaque ou touchez un Blackjack pour briser 2 Sceaux d'un coup !",
 ];
 
-function dealFreshHandState() {
-  const shoe = createDeck();
+function dealFreshHandState(worldSeed = null, handNumber = 1) {
+  let shoe = createDeck();
+  if (worldSeed) {
+    shoe = seededShuffle(shoe, createSeededRng(Number(worldSeed) + handNumber * 97));
+  }
   const playerCards = [shoe.shift(), shoe.shift()];
   const bossCards = [shoe.shift(), shoe.shift()];
   return { shoe, playerCards, bossCards };
@@ -29,8 +33,8 @@ function getModifierForNextHand(sealsBroken, handNumber) {
   return handNumber % 2 === 0 ? "fog" : "overclock";
 }
 
-function buildOutcomeEffect(outcome, doubled, bossMaxHp, modifier) {
-  const unitDamage = Math.round(bossMaxHp * 0.0625);
+function buildOutcomeEffect(outcome, doubled, bossMaxHp, modifier, requiredSeals) {
+  const unitDamage = Math.round((bossMaxHp * 0.25) / Math.max(1, requiredSeals));
   const extraOverclock = modifier === "overclock" ? 1 : 0;
 
   if (outcome.result === "blackjack") {
@@ -123,22 +127,49 @@ export default function BossPhaseCasino({
   isMultiplayer = false,
   teammates = [],
   paused = false,
+  socket = null,
+  sessionId = null,
+  worldSeed = null,
+  playerCount = 1,
   onDamageBoss,
   onDamagePlayer,
   onAddScore,
   onPhaseComplete,
 }) {
+  const requiredSeals = getBossMultiScaling(isMultiplayer ? playerCount : 1).phase1RequiredSeals;
+
   const [handNumber, setHandNumber] = useState(1);
   const [sealsBroken, setSealsBroken] = useState(0);
   const [modifier, setModifier] = useState("none");
-  const [handState, setHandState] = useState(dealFreshHandState);
+  const [handState, setHandState] = useState(() => dealFreshHandState(worldSeed, 1));
   const [phaseState, setPhaseState] = useState("acting"); // "acting" | "resolved"
   const [timeLeft, setTimeLeft] = useState(BASE_TURN_SECONDS);
   const [roundFeedback, setRoundFeedback] = useState(null);
+  const [allySealsFeed, setAllySealsFeed] = useState("");
 
   const playerScoreInfo = scoreHand(handState.playerCards);
   const bossScoreInfo = scoreHand(handState.bossCards);
   const bossVisibleScore = scoreHand([handState.bossCards[0]]).total;
+
+  useEffect(() => {
+    if (!isMultiplayer || !socket) return undefined;
+    const onAllyP1Result = (data) => {
+      const sealsDelta = Number(data?.sealsDelta || 0);
+      const bossDmg = Number(data?.bossDmg || 0);
+      if (sealsDelta > 0) {
+        setSealsBroken((prev) => Math.min(requiredSeals, prev + sealsDelta));
+        setAllySealsFeed(`${data.pseudo || "Un allié"} a brisé +${sealsDelta} Sceau(x) !`);
+        playBossSfx("correct", 0.55);
+      }
+      if (bossDmg > 0) {
+        onDamageBoss(bossDmg);
+      }
+    };
+    socket.on("boss_p1_result", onAllyP1Result);
+    return () => {
+      socket.off("boss_p1_result", onAllyP1Result);
+    };
+  }, [isMultiplayer, socket, requiredSeals, onDamageBoss]);
 
   const finalizeHand = useCallback(
     (playerCards, bossCards, shoe, doubled) => {
@@ -153,21 +184,39 @@ export default function BossPhaseCasino({
       }
 
       const outcome = settleHand(playerCards, finalBossCards, 20);
-      const effect = buildOutcomeEffect(outcome, doubled, bossMaxHp, modifier);
+      const effect = buildOutcomeEffect(outcome, doubled, bossMaxHp, modifier, requiredSeals);
 
       setHandState({ shoe: nextShoe, playerCards, bossCards: finalBossCards });
       setPhaseState("resolved");
       setRoundFeedback(effect);
 
       if (effect.seals > 0) {
-        setSealsBroken((prev) => Math.min(REQUIRED_SEALS, prev + effect.seals));
+        setSealsBroken((prev) => Math.min(requiredSeals, prev + effect.seals));
+        if (isMultiplayer && socket) {
+          socket.emit("boss_p1_result", {
+            session_id: sessionId,
+            sealsDelta: effect.seals,
+            bossDmg: effect.bossDmg,
+          });
+        }
       }
       onAddScore(effect.scoreGain);
       if (effect.bossDmg > 0) onDamageBoss(effect.bossDmg);
       if (effect.playerDmg > 0) onDamagePlayer(effect.playerDmg);
       playBossSfx(effect.won ? "correct" : "hurt");
     },
-    [bossMaxHp, modifier, onAddScore, onDamageBoss, onDamagePlayer, phaseState],
+    [
+      bossMaxHp,
+      isMultiplayer,
+      modifier,
+      onAddScore,
+      onDamageBoss,
+      onDamagePlayer,
+      phaseState,
+      requiredSeals,
+      sessionId,
+      socket,
+    ],
   );
 
   useEffect(() => {
@@ -225,7 +274,7 @@ export default function BossPhaseCasino({
 
   const handleNext = () => {
     playBossSfx("click");
-    if (sealsBroken >= REQUIRED_SEALS) {
+    if (sealsBroken >= requiredSeals) {
       onPhaseComplete();
       return;
     }
@@ -233,7 +282,7 @@ export default function BossPhaseCasino({
     const nextModifier = getModifierForNextHand(sealsBroken, nextHandNum);
     setHandNumber(nextHandNum);
     setModifier(nextModifier);
-    setHandState(dealFreshHandState());
+    setHandState(dealFreshHandState(worldSeed, nextHandNum));
     setPhaseState("acting");
     setTimeLeft(nextModifier === "overclock" ? 9 : BASE_TURN_SECONDS);
     setRoundFeedback(null);
@@ -257,13 +306,13 @@ export default function BossPhaseCasino({
             Épreuve B.U.T. 1 (R1.06 — Blackjack Probabiliste)
           </span>
           <h2 className="font-alagard text-2xl sm:text-3xl text-amber-200 leading-tight">
-            Sceaux brisés : {sealsBroken} / {REQUIRED_SEALS} (Donne #{handNumber})
+            Sceaux brisés : {sealsBroken} / {requiredSeals} (Donne #{handNumber})
           </h2>
         </div>
 
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1 px-2 py-1 bg-[#141a2b] border border-[#64748b]">
-            {[0, 1, 2, 3].map((idx) => (
+            {Array.from({ length: requiredSeals }, (_, idx) => (
               <span
                 key={idx}
                 className={`w-3 h-3 border ${
@@ -302,13 +351,16 @@ export default function BossPhaseCasino({
       />
 
       {isMultiplayer && teammates.length > 0 && (
-        <div className="bg-[#151c2e] border border-[#475569] px-3 py-2 flex flex-wrap items-center gap-2 text-xs font-vcr">
-          <span className="text-amber-300">Co-op Promo :</span>
-          {teammates.map((m) => (
-            <span key={m.id || m.pseudo} className="px-2 py-0.5 bg-[#222c46] text-slate-100 border border-[#64748b]">
-              {m.pseudo} : {phaseState === "resolved" ? "✓ Attaque combinée" : "🃏 En jeu"}
-            </span>
-          ))}
+        <div className="bg-[#151c2e] border border-[#475569] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-vcr">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-amber-300">Co-op Promo :</span>
+            {teammates.map((m) => (
+              <span key={m.id || m.pseudo} className="px-2 py-0.5 bg-[#222c46] text-slate-100 border border-[#64748b]">
+                {m.pseudo} : {phaseState === "resolved" ? "✓ En jeu" : "🃏 Mise en cours"}
+              </span>
+            ))}
+          </div>
+          {allySealsFeed && <span className="text-emerald-300">{allySealsFeed}</span>}
         </div>
       )}
 
@@ -389,9 +441,9 @@ export default function BossPhaseCasino({
             onClick={handleNext}
             className="pixel-btn-rpg-gold px-8 py-3 text-sm"
           >
-            {sealsBroken >= REQUIRED_SEALS
+            {sealsBroken >= requiredSeals
               ? "⚔️ PASSER À L'ÉPREUVE SUIVANTE →"
-              : `DONNE SUIVANTE (${sealsBroken}/${REQUIRED_SEALS} Sceaux) →`}
+              : `DONNE SUIVANTE (${sealsBroken}/${requiredSeals} Sceaux) →`}
           </button>
         </div>
       )}

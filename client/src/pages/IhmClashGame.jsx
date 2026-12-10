@@ -1,18 +1,26 @@
 // client/src/pages/IhmClashGame.jsx
-import { useEffect, useState, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { useEconomyStore } from "../game/casino/economyStore";
+import { connectSocket } from "../services/socket";
+import {
+  clearActiveMultiplayerContext,
+  resolveGameMultiplayerContext,
+} from "../services/multiplayerSession";
 import {
   useIhmStore,
   THEMATIC_AXES,
   IhmViewportSimulator,
   IhmCardViewer,
   IhmMultiLobby,
+  IhmMultiArenaBar,
   IhmRankingModal,
   IhmAudioToggle,
-  IhmRoundDots,
   IhmSkillsReport,
+  IHM_MULTI_ROUNDS,
+  IHM_MULTI_TIME_MS,
+  buildRealMultiRankings,
   playIhmSfx,
   useIhmAudioEffects,
   useIhmKeyboardShortcuts,
@@ -49,43 +57,20 @@ const DIFFICULTY_STYLES = {
   medium: { badge: "bg-amber-950 text-amber-300 border-amber-700", label: "🟡 Moyen" },
 };
 
-const VIEWPORT_STYLES = {
-  mobile: { badge: "bg-purple-950 text-purple-300 border-purple-700", label: "📱 Mobile 375px" },
-  tablet: { badge: "bg-blue-950 text-blue-300 border-blue-700", label: "💻 Tablette 768px" },
-  desktop: { badge: "bg-emerald-950 text-emerald-300 border-emerald-700", label: "🖥️ Desktop" },
+const VIEWPORT_LABELS = {
+  mobile: "Mobile 375px",
+  tablet: "Tablette 768px",
+  desktop: "Desktop",
 };
 
-function timerBarClass(ratio) {
-  if (ratio > 0.5) return "bg-gradient-to-r from-emerald-600 to-emerald-400";
-  if (ratio > 0.25) return "bg-gradient-to-r from-amber-600 to-amber-400";
-  return "bg-gradient-to-r from-red-700 to-red-500";
+function timerBarClass(ratio, isUrgent) {
+  if (isUrgent) return "bg-rose-500";
+  if (ratio <= 0.3) return "bg-amber-400";
+  return "bg-slate-400";
 }
 
 function modeTabClass(isActive) {
   return `pixel-tab !font-sans font-bold ${isActive ? "active" : ""}`;
-}
-
-function buildMultiRankings(players, score, myAvgTimeMs) {
-  const simulatedScores = players.map((p) =>
-    p.isMe
-      ? { pseudo: p.pseudo, avatar: p.avatar, score, avgTimeMs: myAvgTimeMs, isMe: true }
-      : {
-          pseudo: p.pseudo,
-          avatar: p.avatar,
-          score: Math.floor(650 + Math.random() * 450),
-          avgTimeMs: Math.floor(1800 + Math.random() * 1200),
-          isMe: false,
-        },
-  );
-
-  simulatedScores.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.avgTimeMs - b.avgTimeMs));
-
-  const coinRewards = [100, 60, 40, 20];
-  return simulatedScores.map((item, idx) => ({
-    ...item,
-    rank: idx + 1,
-    coinsWon: coinRewards[idx] || 10,
-  }));
 }
 
 function awardMultiResult(myResult, totalTimeMs, earnCoins, addWinnings, token) {
@@ -95,7 +80,7 @@ function awardMultiResult(myResult, totalTimeMs, earnCoins, addWinnings, token) 
   if (typeof awardCoins === "function") {
     awardCoins(myResult.coinsWon);
   }
-  const timeSeconds = Math.round(totalTimeMs / 1000);
+  const timeSeconds = Math.max(10, Math.round(totalTimeMs / 1000));
   recordPersonalBest("ihm-clash", {
     score: myResult.score,
     timeSeconds,
@@ -246,7 +231,6 @@ function ReviewHistoryCard({ item, totalQuestions, isExpanded, onToggleExpand })
                     isSelected={item.chosenOption === "A"}
                     showResult
                     isCorrect={item.correctOption === "A"}
-                    showXRay
                   />
                   <IhmCardViewer
                     variant={item.variantB}
@@ -256,7 +240,6 @@ function ReviewHistoryCard({ item, totalQuestions, isExpanded, onToggleExpand })
                     isSelected={item.chosenOption === "B"}
                     showResult
                     isCorrect={item.correctOption === "B"}
-                    showXRay
                   />
                 </div>
               </IhmViewportSimulator>
@@ -277,18 +260,6 @@ function buildFeedbackHeadline(roundFeedback) {
     return `⏱️ TEMPS ÉCOULÉ ! (0 PT — Bonne réponse : Interface ${roundFeedback.correctOption})`;
   }
   return `PIÈGE ERGONOMIQUE DÉTECTÉ (Bonne réponse : Interface ${roundFeedback.correctOption})`;
-}
-
-function getHintButtonClass(hintUsedThisRound, hintsRemaining) {
-  if (hintUsedThisRound) return "!border-cyan-400 !text-cyan-200";
-  if (hintsRemaining > 0) return "!border-amber-500/70 !text-amber-200";
-  return "opacity-45 cursor-not-allowed";
-}
-
-function getTimerTextClass(isKeysOpen, isUrgent) {
-  if (isKeysOpen) return "text-cyan-300";
-  if (isUrgent) return "text-red-400 font-black animate-pulse";
-  return "text-amber-400";
 }
 
 function getFeedbackIcon(roundFeedback) {
@@ -429,63 +400,68 @@ function IhmRoundHeader({
   timeRemainingMs,
   timerRatio,
   currentQ,
-  history,
+  showScore = true,
 }) {
-  const diffStyle = DIFFICULTY_STYLES[currentQ.difficulty] || DIFFICULTY_STYLES.medium;
-  const vpStyle = VIEWPORT_STYLES[currentQ.targetViewport] || VIEWPORT_STYLES.desktop;
+  const viewportLabel = VIEWPORT_LABELS[currentQ.targetViewport] || VIEWPORT_LABELS.desktop;
   const timerLabel = isKeysOpen ? "PAUSE" : `${(timeRemainingMs / 1000).toFixed(1)}s`;
+  let timerTextClass = "text-slate-200";
+  if (isKeysOpen) timerTextClass = "text-slate-400";
+  else if (isUrgent) timerTextClass = "text-rose-400 animate-pulse";
 
   return (
-    <div className="pixel-panel p-3.5 space-y-2.5 border-2 border-amber-600/70 shadow-md">
+    <div className="rounded-lg border border-slate-800 bg-slate-900/90 px-4 py-2.5 space-y-2 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="text-xs font-mono font-bold px-2.5 py-1 rounded bg-gray-900 border border-gray-700 text-amber-300">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-xs font-mono font-semibold text-slate-300">
             MANCHE {currentRoundIndex + 1} / {totalRounds}
           </span>
           {sessionMode === "training" && sessionThemeLabel && (
-            <span className="text-[11px] font-mono font-bold px-2 py-1 rounded bg-cyan-950 border border-cyan-700 text-cyan-200">
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300">
               {sessionThemeLabel}
             </span>
           )}
-          <div className="flex items-center gap-1.5 font-mono">
-            <span className="text-xs text-gray-400 uppercase">SCORE :</span>
-            <span className="text-sm font-bold text-emerald-400">{score} PTS</span>
-          </div>
+          {showScore && (
+            <span className="text-xs font-mono text-slate-300">
+              Score : <strong className="text-white">{score} pts</strong>
+            </span>
+          )}
           {streak > 1 && (
-            <span className="text-xs font-bold text-amber-300 bg-amber-950 px-2 py-0.5 rounded border border-amber-600 animate-pulse font-mono">
-              🔥 COMBO x{streak}
+            <span className="text-xs font-mono text-amber-300/90">
+              🔥 ×{streak}
             </span>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           {selectedOption === null && (
             <button
               type="button"
               onClick={onUseHint}
               disabled={hintsRemaining <= 0 || hintUsedThisRound}
-              className={`pixel-btn !px-2.5 !py-1 text-xs !font-sans font-bold ${getHintButtonClass(hintUsedThisRound, hintsRemaining)}`}
+              className={`px-2.5 py-1 rounded border text-xs font-medium transition ${
+                hintUsedThisRound
+                  ? "bg-slate-800 border-slate-500 text-slate-200"
+                  : "bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-500 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed"
+              }`}
               title="Afficher un indice UX (divise par 2 le bonus de rapidité sur cette manche)"
             >
-              💡 Indice UX ({hintsRemaining})
+              💡 Indice ({hintsRemaining})
             </button>
           )}
 
           <div
-            className={`flex items-center gap-3 px-3 py-1 rounded transition-all duration-200 ${
+            className={`flex items-center gap-2.5 px-2.5 py-1 rounded border ${
               isUrgent
-                ? "bg-red-950/80 border border-red-500 shadow-[0_0_12px_rgba(239,68,68,0.6)] animate-pulse"
-                : "bg-gray-900/90 border border-gray-700/80"
+                ? "bg-rose-950/70 border-rose-500/80"
+                : "bg-slate-950/70 border-slate-800"
             }`}
           >
-            <span
-              className={`text-sm sm:text-base font-mono font-black min-w-[54px] text-right ${getTimerTextClass(isKeysOpen, isUrgent)}`}
-            >
+            <span className={`text-sm font-mono font-bold tabular-nums min-w-[48px] text-right ${timerTextClass}`}>
               {timerLabel}
             </span>
-            <div className="w-36 sm:w-56 md:w-72 h-3.5 bg-gray-950 border border-gray-700 rounded overflow-hidden shadow-inner">
+            <div className="w-28 sm:w-44 h-2 bg-slate-800 rounded-full overflow-hidden">
               <div
-                className={`h-full transition-all duration-100 ${timerBarClass(timerRatio)}`}
+                className={`h-full transition-all duration-100 ${timerBarClass(timerRatio, isUrgent)}`}
                 style={{ width: `${timerRatio * 100}%` }}
               />
             </div>
@@ -493,49 +469,35 @@ function IhmRoundHeader({
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-gray-800 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono font-bold px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-700 uppercase">
-            {currentQ.categoryLabel}
-          </span>
-          <span className={`font-mono text-[11px] font-bold px-2 py-0.5 rounded border uppercase ${diffStyle.badge}`}>
-            {diffStyle.label}
-          </span>
-          <span className={`font-mono font-bold px-2 py-0.5 rounded border ${vpStyle.badge}`}>
-            {vpStyle.label}
-          </span>
-          <span className="text-gray-300">
-            Composant : <strong className="text-white">{currentQ.title}</strong>
-          </span>
-        </div>
-
-        <span className="text-gray-300 font-medium italic sm:text-right">
-          Identifiez l'interface conforme aux standards ergonomiques
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 pt-2 border-t border-slate-800/80">
+        <h2 className="text-sm sm:text-base font-semibold text-white leading-snug">
+          {currentQ.title}
+        </h2>
+        <span className="text-xs text-slate-400 font-medium shrink-0">
+          {currentQ.categoryLabel} · {viewportLabel}
         </span>
       </div>
-
-      <IhmRoundDots
-        totalRounds={totalRounds}
-        currentRoundIndex={currentRoundIndex}
-        history={history}
-      />
     </div>
   );
 }
 
 function IhmRoundFeedbackCard({
   roundFeedback,
-  showXRay,
-  onToggleXRay,
   onAdvanceRound,
   isLastRound,
-  xrayLabel,
   nextRoundLabel,
+  waitingForSalon = false,
+  canAdvance = true,
 }) {
   const headline = buildFeedbackHeadline(roundFeedback);
-  const nextLabel = isLastRound
+  let nextLabel = isLastRound
     ? "VOIR LES RÉSULTATS →"
     : `MANCHE SUIVANTE [${nextRoundLabel}] →`;
+  if (waitingForSalon) {
+    nextLabel = "⏳ EN ATTENTE DES AUTRES JOUEURS...";
+  } else if (!canAdvance) {
+    nextLabel = "⏳ L'HÔTE LANCE LA SUITE...";
+  }
 
   return (
     <div
@@ -558,25 +520,14 @@ function IhmRoundFeedbackCard({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onToggleXRay}
-            className={`pixel-btn !px-3 !py-2 text-xs !font-sans font-bold whitespace-nowrap ${
-              showXRay ? "!border-cyan-500 !text-cyan-300" : "!border-gray-700 !text-gray-400"
-            }`}
-            title="Afficher ou masquer les diagnostics Rayon X sur les maquettes"
-          >
-            🔬 X-Ray {showXRay ? "ON" : "OFF"} [{xrayLabel}]
-          </button>
-          <button
-            type="button"
-            onClick={onAdvanceRound}
-            className="pixel-btn !bg-red-700 hover:!bg-red-600 !text-white text-sm font-bold !font-sans whitespace-nowrap"
-          >
-            {nextLabel}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onAdvanceRound}
+          disabled={waitingForSalon || !canAdvance}
+          className="pixel-btn !bg-red-700 hover:!bg-red-600 disabled:opacity-50 disabled:cursor-wait !text-white text-sm font-bold !font-sans whitespace-nowrap"
+        >
+          {nextLabel}
+        </button>
       </div>
 
       <div className="text-xs sm:text-sm text-gray-200 leading-relaxed font-sans bg-gray-950/90 p-3.5 border border-gray-800 rounded">
@@ -605,24 +556,25 @@ function IhmPlayingScreen({
   timeRemainingMs,
   timerRatio,
   currentQ,
-  history,
   selectALabel,
   selectBLabel,
-  xrayLabel,
   nextRoundLabel,
-  showXRay,
-  onToggleXRay,
   onSelectOption,
   roundFeedback,
   onAdvanceRound,
   isLastRound,
+  multiBar = null,
+  waitingForSalon = false,
+  canAdvance = true,
+  isMulti = false,
 }) {
   const targetViewport = currentQ.targetViewport || "mobile";
   const hasVoted = selectedOption !== null;
   const fallbackHint = `comparez la lisibilité, les contrastes et la zone d'interaction sur ${currentQ.viewportLabel || "cet écran"}`;
 
   return (
-    <div className="space-y-4 animate-fade-in font-sans">
+    <div className="space-y-3 animate-fade-in font-sans">
+      {multiBar}
       <IhmRoundHeader
         currentRoundIndex={currentRoundIndex}
         totalRounds={totalRounds}
@@ -639,12 +591,12 @@ function IhmPlayingScreen({
         timeRemainingMs={timeRemainingMs}
         timerRatio={timerRatio}
         currentQ={currentQ}
-        history={history}
+        showScore={!isMulti}
       />
 
       {hintUsedThisRound && !hasVoted && (
-        <div className="p-3 rounded-lg bg-cyan-950/85 border border-cyan-500/70 text-xs sm:text-sm text-cyan-100 animate-fade-in">
-          <strong className="text-cyan-300">💡 Indice UX :</strong> vérifiez attentivement{" "}
+        <div className="p-2.5 rounded-lg bg-slate-900/95 border border-slate-700 text-xs sm:text-sm text-slate-200 animate-fade-in">
+          <strong className="text-amber-300">💡 Indice UX :</strong> vérifiez attentivement{" "}
           <span className="font-semibold text-white">[{currentQ.categoryLabel}]</span> —{" "}
           {currentQ.instruction || fallbackHint}.
         </div>
@@ -662,7 +614,6 @@ function IhmPlayingScreen({
               isSelected={selectedOption === "A"}
               showResult={hasVoted}
               isCorrect={currentQ.correctOption === "A"}
-              showXRay={showXRay}
             />
 
             <IhmCardViewer
@@ -674,7 +625,6 @@ function IhmPlayingScreen({
               isSelected={selectedOption === "B"}
               showResult={hasVoted}
               isCorrect={currentQ.correctOption === "B"}
-              showXRay={showXRay}
             />
           </div>
         </IhmViewportSimulator>
@@ -683,12 +633,11 @@ function IhmPlayingScreen({
       {roundFeedback && (
         <IhmRoundFeedbackCard
           roundFeedback={roundFeedback}
-          showXRay={showXRay}
-          onToggleXRay={onToggleXRay}
           onAdvanceRound={onAdvanceRound}
           isLastRound={isLastRound}
-          xrayLabel={xrayLabel}
           nextRoundLabel={nextRoundLabel}
+          waitingForSalon={waitingForSalon}
+          canAdvance={canAdvance}
         />
       )}
     </div>
@@ -906,10 +855,15 @@ function useEscapeToClose(isOpen, setIsOpen) {
   }, [isOpen, setIsOpen]);
 }
 
-function useRoundCountdown(active, roundKey, onTimeout) {
-  const [timeRemainingMs, setTimeRemainingMs] = useState(TIMER_TOTAL_MS);
+function useRoundCountdown(active, roundKey, onTimeout, roundTotalMs = TIMER_TOTAL_MS) {
+  const [timeRemainingMs, setTimeRemainingMs] = useState(roundTotalMs);
   const timerRef = useRef(null);
   const elapsedBeforePauseRef = useRef(0);
+  const totalMsRef = useRef(roundTotalMs);
+
+  useEffect(() => {
+    totalMsRef.current = roundTotalMs;
+  }, [roundTotalMs]);
 
   useEffect(() => {
     if (!active) {
@@ -923,7 +877,7 @@ function useRoundCountdown(active, roundKey, onTimeout) {
     timerRef.current = setInterval(() => {
       const totalElapsed = initialElapsed + (Date.now() - startTime);
       elapsedBeforePauseRef.current = totalElapsed;
-      const remaining = Math.max(0, TIMER_TOTAL_MS - totalElapsed);
+      const remaining = Math.max(0, totalMsRef.current - totalElapsed);
       setTimeRemainingMs(remaining);
 
       if (remaining <= 0) {
@@ -937,12 +891,22 @@ function useRoundCountdown(active, roundKey, onTimeout) {
     };
   }, [active, roundKey, onTimeout]);
 
-  const resetRoundTimer = () => {
+  const resetRoundTimer = useCallback((customMs) => {
+    const nextMs = customMs ?? totalMsRef.current;
     elapsedBeforePauseRef.current = 0;
-    setTimeRemainingMs(TIMER_TOTAL_MS);
-  };
+    setTimeRemainingMs(nextMs);
+  }, []);
 
-  return { timeRemainingMs, resetRoundTimer };
+  const clampRemainingMs = useCallback((capMs) => {
+    const currentElapsed = elapsedBeforePauseRef.current;
+    const currentRemaining = Math.max(0, totalMsRef.current - currentElapsed);
+    if (currentRemaining > capMs) {
+      elapsedBeforePauseRef.current = Math.max(0, totalMsRef.current - capMs);
+      setTimeRemainingMs(capMs);
+    }
+  }, []);
+
+  return { timeRemainingMs, resetRoundTimer, clampRemainingMs };
 }
 
 function persistSoloGameFinish({
@@ -988,11 +952,32 @@ function IhmStageView({ gameState, isGameOver, briefingProps, playingProps, endP
   return <IhmPlayingScreen {...playingProps} />;
 }
 
-export default function IhmClashGame() {
+export default function IhmClashGame({
+  socket: propSocket = null,
+  sessionId: propSessionId = null,
+  playerList: propPlayerList = [],
+  isMultiplayer: propIsMultiplayer = false,
+} = {}) {
+  const location = useLocation();
   const navigate = useNavigate();
   const { token, isGuest } = useAuthStore();
-  const { coins, addWinnings, earnCoins = addWinnings } = useEconomyStore();
+  const { addWinnings, earnCoins = addWinnings } = useEconomyStore();
   const ihmBindings = useKeybindingsStore((s) => s.bindings.ihm);
+
+  const multiCtx = useMemo(
+    () =>
+      resolveGameMultiplayerContext(
+        location.state,
+        {
+          socket: propSocket,
+          sessionId: propSessionId,
+          playerList: propPlayerList,
+          isMultiplayer: propIsMultiplayer,
+        },
+        "ihm-clash",
+      ),
+    [location.state, propSocket, propSessionId, propPlayerList, propIsMultiplayer],
+  );
 
   const {
     questions,
@@ -1011,6 +996,8 @@ export default function IhmClashGame() {
     hintUsedThisRound,
     coinsEarned,
     startSoloGame,
+    startSeededMultiGame,
+    applyAuthoritativeScore,
     startThematicTraining,
     startReviewMistakes,
     useHint,
@@ -1024,8 +1011,11 @@ export default function IhmClashGame() {
   const [gameMode, setGameMode] = useState("solo"); // "solo" | "multi"
   const [inMultiBattle, setInMultiBattle] = useState(false);
   const [multiPlayers, setMultiPlayers] = useState([]);
+  const [multiVotedIds, setMultiVotedIds] = useState([]);
+  const [multiScoresMap, setMultiScoresMap] = useState({});
+  const [pressureAlert, setPressureAlert] = useState(null);
+  const [revealedRound, setRevealedRound] = useState(null);
   const [multiRankings, setMultiRankings] = useState(null);
-  const [showXRay, setShowXRay] = useState(true);
   const [isKeysOpen, setIsKeysOpen] = useState(false);
   const [isNewRecord, setIsNewRecord] = useState(false);
   const [leaderboardRefreshKey, setLeaderboardRefreshKey] = useState(0);
@@ -1034,24 +1024,188 @@ export default function IhmClashGame() {
 
   const sessionStartTimeRef = useRef(0);
   const hasRecordedRef = useRef(false);
+  const salonBootedRef = useRef(false);
+  const currentRoundRef = useRef(0);
+  useEffect(() => {
+    currentRoundRef.current = currentRoundIndex;
+  }, [currentRoundIndex]);
 
-  const totalRounds = gameMode === "multi" ? 10 : questions.length;
+  const isSalonMulti = multiCtx.fromSalon && gameMode === "multi";
+  const roundTotalMs = gameMode === "multi" ? IHM_MULTI_TIME_MS : TIMER_TOTAL_MS;
+  const totalRounds = gameMode === "multi" ? IHM_MULTI_ROUNDS : questions.length;
   const isLastRound = currentRoundIndex + 1 >= totalRounds;
   const isActivelyPlaying = gameState === "playing" && !isGameOver;
   const isMultiReady = gameMode !== "multi" || inMultiBattle;
   const isCountdownActive =
     isActivelyPlaying && selectedOption === null && !isKeysOpen && isMultiReady;
 
-  const { timeRemainingMs, resetRoundTimer } = useRoundCountdown(
+  const socketRef = useRef(null);
+
+  const handleRoundTimeout = useCallback(() => {
+    submitTimeout();
+    if (!isSalonMulti || !socketRef.current) return;
+    socketRef.current.emit("ihm_submit_answer", {
+      session_id: multiCtx.sessionId,
+      roundIndex: currentRoundRef.current,
+      choice: "TIMEOUT",
+      isCorrect: false,
+      isTimeout: true,
+      elapsedMs: roundTotalMs,
+      usedHint: false,
+      scoreDelta: 0,
+      newStreak: 0,
+    });
+    if (multiCtx.isHost) {
+      window.setTimeout(() => {
+        socketRef.current?.emit("ihm_round_timeout", {
+          session_id: multiCtx.sessionId,
+        });
+      }, 650);
+    }
+  }, [isSalonMulti, multiCtx.isHost, multiCtx.sessionId, roundTotalMs, submitTimeout]);
+
+  const { timeRemainingMs, resetRoundTimer, clampRemainingMs } = useRoundCountdown(
     isCountdownActive,
     currentRoundIndex,
-    submitTimeout,
+    handleRoundTimeout,
+    roundTotalMs,
   );
   const isUrgent = timeRemainingMs <= 3000 && selectedOption === null && !isKeysOpen;
 
   useEffect(() => {
     document.title = "EvilJV | L'Oeil Critique - Développement Web";
   }, []);
+
+  // Démarrage automatique depuis /salon en mode multijoueur réel
+  useEffect(() => {
+    if (!multiCtx.fromSalon || salonBootedRef.current) return;
+    salonBootedRef.current = true;
+    markGamePlayed("ihm-clash");
+    setGameMode("multi");
+    setMultiPlayers(multiCtx.players);
+    setInMultiBattle(true);
+    setMultiVotedIds([]);
+    setPressureAlert(null);
+    setRevealedRound(null);
+    startSeededMultiGame(multiCtx.worldSeed);
+    resetRoundTimer(IHM_MULTI_TIME_MS);
+    sessionStartTimeRef.current = Date.now();
+    hasRecordedRef.current = false;
+    setGameState("playing");
+  }, [multiCtx, resetRoundTimer, startSeededMultiGame]);
+
+  // Listeners Socket.IO multijoueur temps réel
+  useEffect(() => {
+    if (!isSalonMulti || !multiCtx.sessionId) return undefined;
+
+    let socket = propSocket || null;
+    if (!socket) {
+      try {
+        socket = connectSocket();
+      } catch {
+        return undefined;
+      }
+    }
+    socketRef.current = socket;
+
+    const ensureJoinedAndStart = () => {
+      socket.emit("join_room", { session_id: multiCtx.sessionId }, () => {
+        if (multiCtx.isHost && currentRoundRef.current === 0) {
+          socket.emit("ihm_start_round", {
+            session_id: multiCtx.sessionId,
+            roundIndex: 0,
+            deadlineMs: IHM_MULTI_TIME_MS,
+          });
+        }
+      });
+    };
+
+    const onPlayerVoted = (data) => {
+      if (Number(data?.roundIndex) !== currentRoundRef.current) return;
+      const uid = String(data.id ?? data.user_id ?? "");
+      if (uid) {
+        setMultiVotedIds((prev) => (prev.includes(uid) ? prev : [...prev, uid]));
+      }
+    };
+
+    const onAuditPressure = (data) => {
+      if (Number(data?.roundIndex) !== currentRoundRef.current) return;
+      setPressureAlert(data);
+      clampRemainingMs(data.remainingMs || 6000);
+      playIhmSfx("urgent");
+    };
+
+    const onRoundReveal = (payload) => {
+      setRevealedRound(payload);
+      const nextScores = {};
+      for (const st of payload?.standings || []) {
+        nextScores[String(st.id ?? st.user_id)] = st.score;
+        if (String(st.id ?? st.user_id) === multiCtx.myId) {
+          applyAuthoritativeScore(st.score);
+        }
+      }
+      setMultiScoresMap(nextScores);
+
+      if (payload?.roundIndex >= IHM_MULTI_ROUNDS - 1 && !hasRecordedRef.current) {
+        hasRecordedRef.current = true;
+        const finalRankings = buildRealMultiRankings(payload.standings, multiCtx.myId);
+        const totalTimeMs = Date.now() - sessionStartTimeRef.current;
+        awardMultiResult(
+          finalRankings.find((r) => r.isMe),
+          totalTimeMs,
+          earnCoins,
+          addWinnings,
+          token,
+        );
+        setMultiRankings(finalRankings);
+      }
+    };
+
+    const onRoundStarted = (payload) => {
+      const targetIdx = Number(payload?.roundIndex ?? 0);
+      if (targetIdx > currentRoundRef.current && targetIdx < IHM_MULTI_ROUNDS) {
+        setMultiVotedIds([]);
+        setPressureAlert(null);
+        setRevealedRound(null);
+        resetRoundTimer(IHM_MULTI_TIME_MS);
+        nextRound();
+      }
+    };
+
+    const onReturnedSalon = () => {
+      clearActiveMultiplayerContext();
+      navigate("/salon");
+    };
+
+    socket.on("ihm_player_voted", onPlayerVoted);
+    socket.on("ihm_audit_pressure", onAuditPressure);
+    socket.on("ihm_round_reveal", onRoundReveal);
+    socket.on("ihm_round_started", onRoundStarted);
+    socket.on("room_returned_salon", onReturnedSalon);
+    socket.on("connect", ensureJoinedAndStart);
+    if (socket.connected) ensureJoinedAndStart();
+
+    return () => {
+      socket.off("ihm_player_voted", onPlayerVoted);
+      socket.off("ihm_audit_pressure", onAuditPressure);
+      socket.off("ihm_round_reveal", onRoundReveal);
+      socket.off("ihm_round_started", onRoundStarted);
+      socket.off("room_returned_salon", onReturnedSalon);
+      socket.off("connect", ensureJoinedAndStart);
+    };
+  }, [
+    isSalonMulti,
+    multiCtx,
+    propSocket,
+    clampRemainingMs,
+    applyAuthoritativeScore,
+    earnCoins,
+    addWinnings,
+    token,
+    resetRoundTimer,
+    nextRound,
+    navigate,
+  ]);
 
   useIhmAudioEffects({
     gameState,
@@ -1066,7 +1220,7 @@ export default function IhmClashGame() {
 
   // Enregistrement fin de partie solo (coins pour classic/training, classement mondial en classic uniquement)
   useEffect(() => {
-    if (!isGameOver || sessionMode === "review" || coinsEarned <= 0 || hasRecordedRef.current) {
+    if (!isGameOver || sessionMode === "review" || sessionMode === "multi" || coinsEarned <= 0 || hasRecordedRef.current) {
       return;
     }
     hasRecordedRef.current = true;
@@ -1084,14 +1238,14 @@ export default function IhmClashGame() {
   }, [isGameOver, sessionMode, coinsEarned, earnCoins, addWinnings, score, token]);
 
   const currentQ = questions[currentRoundIndex] || questions[0];
-  const timerRatio = Math.max(0, timeRemainingMs / TIMER_TOTAL_MS);
+  const timerRatio = Math.max(0, timeRemainingMs / roundTotalMs);
 
   const beginRoundSession = (recordedFlag) => {
     hasRecordedRef.current = recordedFlag;
     setIsNewRecord(false);
     setExpandedRounds({});
     setReviewFilter("all");
-    resetRoundTimer();
+    resetRoundTimer(TIMER_TOTAL_MS);
     sessionStartTimeRef.current = Date.now();
     setGameState("playing");
   };
@@ -1099,6 +1253,7 @@ export default function IhmClashGame() {
   const handleStartSolo = () => {
     playIhmSfx("click");
     markGamePlayed("ihm-clash");
+    setGameMode("solo");
     startSoloGame();
     beginRoundSession(false);
   };
@@ -1106,38 +1261,61 @@ export default function IhmClashGame() {
   const handleStartThematic = (axisId) => {
     playIhmSfx("click");
     markGamePlayed("ihm-clash");
+    setGameMode("solo");
     startThematicTraining(axisId);
     beginRoundSession(false);
   };
 
   const handleSelectOption = (opt) => {
     if (selectedOption !== null || isKeysOpen) return;
-    submitAnswer(opt, timeRemainingMs);
-  };
+    const outcome = submitAnswer(opt, timeRemainingMs);
+    if (!isSalonMulti || !socketRef.current || !outcome) return;
 
-  const handleFinishMultiBattle = () => {
-    const totalTimeMs = Date.now() - sessionStartTimeRef.current;
-    const finalRankings = buildMultiRankings(multiPlayers, score, Math.round(totalTimeMs / 10));
-
-    awardMultiResult(
-      finalRankings.find((r) => r.isMe),
-      totalTimeMs,
-      earnCoins,
-      addWinnings,
-      token,
-    );
-
-    setMultiRankings(finalRankings);
+    socketRef.current.emit("ihm_submit_answer", {
+      session_id: multiCtx.sessionId,
+      roundIndex: currentRoundIndex,
+      choice: opt,
+      isCorrect: outcome.isCorrect,
+      isTimeout: false,
+      elapsedMs: Math.max(50, roundTotalMs - timeRemainingMs),
+      usedHint: hintUsedThisRound,
+      scoreDelta: outcome.pointsEarned,
+      newStreak: outcome.newStreak,
+    });
   };
 
   const handleAdvanceRound = () => {
-    playIhmSfx("click");
-    resetRoundTimer();
-    if (gameMode === "multi" && currentRoundIndex >= 9) {
-      handleFinishMultiBattle();
+    if (isSalonMulti) {
+      if (!revealedRound) return;
+      if (!multiCtx.isHost || isLastRound) return;
+      playIhmSfx("click");
+      const nextIdx = currentRoundIndex + 1;
+      setMultiVotedIds([]);
+      setPressureAlert(null);
+      setRevealedRound(null);
+      resetRoundTimer(IHM_MULTI_TIME_MS);
+      nextRound();
+      socketRef.current?.emit("ihm_start_round", {
+        session_id: multiCtx.sessionId,
+        roundIndex: nextIdx,
+        deadlineMs: IHM_MULTI_TIME_MS,
+      });
       return;
     }
+
+    playIhmSfx("click");
+    resetRoundTimer(TIMER_TOTAL_MS);
     nextRound();
+  };
+
+  const handleReturnToSalon = () => {
+    if (multiCtx.isHost && socketRef.current && multiCtx.sessionId) {
+      socketRef.current.emit("room_return_salon", {
+        session_id: multiCtx.sessionId,
+      });
+    }
+    clearActiveMultiplayerContext();
+    navigate("/salon");
   };
 
   const handleReviewMistakes = (failedSourceIds) => {
@@ -1153,22 +1331,15 @@ export default function IhmClashGame() {
     onSelectA: () => handleSelectOption("A"),
     onSelectB: () => handleSelectOption("B"),
     onNext: handleAdvanceRound,
-    onToggleXRay: () => setShowXRay((prev) => !prev),
   });
-
-  const handleStartMultiBattle = (players) => {
-    markGamePlayed("ihm-clash");
-    setMultiPlayers(players);
-    setInMultiBattle(true);
-    startSoloGame();
-    beginRoundSession(false);
-  };
 
   const handleBackNavigation = async () => {
     if (isActivelyPlaying) {
       const ok = await confirmDialog({
         title: "Quitter L'Œil Critique ?",
-        message: "Voulez-vous vraiment quitter la partie en cours et revenir au menu ?",
+        message: isSalonMulti
+          ? "Voulez-vous vraiment quitter la partie multijoueur et revenir au salon ?"
+          : "Voulez-vous vraiment quitter la partie en cours et revenir au menu ?",
         consequences: [
           "Votre série en cours sera annulée et non comptabilisée.",
           getAccountPersistenceNote(isGuest),
@@ -1178,13 +1349,22 @@ export default function IhmClashGame() {
         danger: true,
       });
       if (ok) {
-        setGameState("briefing");
-        resetGame();
+        if (isSalonMulti) {
+          handleReturnToSalon();
+        } else {
+          setGameState("briefing");
+          resetGame();
+        }
       }
       return;
     }
     if (isGameOver) resetGame();
-    navigate("/evil/jeux");
+    if (isSalonMulti) {
+      handleReturnToSalon();
+    } else {
+      clearActiveMultiplayerContext();
+      navigate("/evil/jeux");
+    }
   };
 
   const handleRestartBriefing = () => {
@@ -1199,42 +1379,39 @@ export default function IhmClashGame() {
   const selectALabel = formatKeyLabel(ihmBindings?.selectA?.primary);
   const selectBLabel = formatKeyLabel(ihmBindings?.selectB?.primary);
   const nextRoundLabel = formatKeyLabel(ihmBindings?.nextRound?.primary);
-  const xrayLabel = formatKeyLabel(ihmBindings?.toggleXRay?.primary);
-  const toggleXRayMode = () => setShowXRay((prev) => !prev);
-  const backToGamesCatalogue = () => navigate("/evil/jeux");
+  const backToGamesCatalogue = () => {
+    clearActiveMultiplayerContext();
+    navigate("/evil/jeux");
+  };
 
   return (
-    <div className="-m-6 p-4 sm:p-6 min-h-[calc(100vh-64px)] font-sans text-gray-100">
-      <main className="max-w-5xl mx-auto space-y-4">
-        {/* Barre supérieure : Retour, Touches, Audio & Coins */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <div
+      className={`-m-6 p-4 sm:p-6 min-h-[calc(100vh-64px)] font-sans text-gray-100 transition-colors duration-200 ${
+        isActivelyPlaying ? "bg-slate-950/82 backdrop-blur-[2px]" : ""
+      }`}
+    >
+      <main className={`max-w-5xl mx-auto ${isActivelyPlaying ? "space-y-3" : "space-y-4"}`}>
+        {/* Barre supérieure : Retour, Touches & Audio */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
             onClick={handleBackNavigation}
-            className="pixel-btn !font-sans font-bold"
+            className="pixel-btn !px-3 !py-1.5 text-xs !bg-slate-900/90 !border-slate-700/80 !text-slate-300 hover:!text-white hover:!border-slate-500 !font-sans font-semibold"
             title="Revenir au menu précédent"
           >
-            <span>← {isActivelyPlaying ? "QUITTER LE JEU" : "RETOUR AUX JEUX"}</span>
+            <span>← {isActivelyPlaying ? "Quitter" : "Retour aux jeux"}</span>
           </button>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setIsKeysOpen(true)}
-              className="pixel-btn !font-sans font-bold text-xs"
+              className="pixel-btn !px-2.5 !py-1.5 text-xs !bg-slate-900/90 !border-slate-700/80 !text-slate-300 hover:!text-white hover:!border-slate-500 !font-sans font-semibold"
               title="Configurer les touches du jeu (met le chrono en pause)"
             >
               <span>⌨️ Touches</span>
             </button>
             <IhmAudioToggle />
-            <div className="pixel-pill !font-sans font-bold" title="Pièces démoniaques récoltées">
-              <img
-                src="/assets/ui/Barre-de-Navigation/sprites/coin-32.png"
-                alt="Coins"
-                className="w-5 h-5 pixelated animate-pulse"
-              />
-              <span className="font-mono">{coins} COINS</span>
-            </div>
           </div>
         </div>
 
@@ -1246,7 +1423,6 @@ export default function IhmClashGame() {
             onChangeMode: setGameMode,
             onStartSolo: handleStartSolo,
             onStartThematic: handleStartThematic,
-            onStartMultiBattle: handleStartMultiBattle,
             leaderboardRefreshKey,
           }}
           playingProps={{
@@ -1265,17 +1441,27 @@ export default function IhmClashGame() {
             timeRemainingMs,
             timerRatio,
             currentQ,
-            history,
             selectALabel,
             selectBLabel,
-            xrayLabel,
             nextRoundLabel,
-            showXRay,
-            onToggleXRay: toggleXRayMode,
             onSelectOption: handleSelectOption,
             roundFeedback,
             onAdvanceRound: handleAdvanceRound,
             isLastRound,
+            waitingForSalon: isSalonMulti && !revealedRound,
+            canAdvance: !isSalonMulti || (Boolean(revealedRound) && multiCtx.isHost),
+            isMulti: isSalonMulti,
+            multiBar: isSalonMulti ? (
+              <IhmMultiArenaBar
+                players={multiPlayers}
+                votedIds={multiVotedIds}
+                scoresMap={multiScoresMap}
+                pressureAlert={pressureAlert}
+                revealedRound={revealedRound}
+                currentRoundIndex={currentRoundIndex}
+                myId={multiCtx.myId}
+              />
+            ) : null,
           }}
           endProps={{
             isNewRecord,
@@ -1301,7 +1487,13 @@ export default function IhmClashGame() {
         {multiRankings && (
           <IhmRankingModal
             rankings={multiRankings}
+            playAgainLabel={isSalonMulti ? "RETOUR AU SALON" : "NOUVELLE PARTIE"}
+            backLabel="CATALOGUE DES JEUX"
             onPlayAgain={() => {
+              if (isSalonMulti) {
+                handleReturnToSalon();
+                return;
+              }
               setMultiRankings(null);
               setInMultiBattle(false);
               setGameState("briefing");

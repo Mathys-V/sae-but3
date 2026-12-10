@@ -6,6 +6,7 @@ export default function BossDefeatModal({
   onRetryPhase4,
   onRestartFull,
   onBackToGames,
+  backLabel = "← Retour à Mes jeux",
 }) {
   const canRetryPhase4 = failedPhase === 4;
 
@@ -66,7 +67,7 @@ export default function BossDefeatModal({
           onClick={onBackToGames}
           className="pixel-btn-rpg px-5 py-3 text-sm"
         >
-          ← Retour à Mes jeux
+          {backLabel}
         </button>
       </div>
     </div>

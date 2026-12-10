@@ -73,7 +73,7 @@ class UserSetting(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "control_scheme IN ('arrows', 'letters', 'zqsd')",
+            "control_scheme IN ('arrows', 'letters', 'zqsd', 'custom')",
             name="user_settings_control_scheme_check"
         ),
     )

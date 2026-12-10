@@ -1,5 +1,6 @@
 import { stats } from "../entities/stats.js";
 import { spawnFloatingText, triggerScreenShake } from "./effects.js";
+import { notifyLocalEnemyHit } from "./enemySyncRegistry.js";
 
 /**
  * Affiche une traînée lumineuse d'estoc devant le harpon pour rendre la portée lisible et nerveuse.
@@ -175,6 +176,7 @@ export function applyEnemyImpactFeedback(k, target, dirX, dmg, isCrit) {
   }
 
   target.hurt(dmg);
+  notifyLocalEnemyHit(target, dmg);
   applyHitFlashAndKnockback(k, target, dirX, isCrit);
 
   // Texte de dégâts flottant + onde + secousse calibrée (zéro pause moteur)

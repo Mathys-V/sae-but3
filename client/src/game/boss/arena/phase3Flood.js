@@ -110,7 +110,7 @@ function spawnBeaconWithHpBar(k, posCfg, state, opts) {
     k.z(38),
     "phase3-beacon",
     "phase3-prop",
-    { hp: opts.hp, maxHp: opts.hp },
+    { beaconId: opts.beaconId, hp: opts.hp, maxHp: opts.hp },
   ]);
 
   const barBg = k.add([
@@ -152,6 +152,34 @@ function spawnBeaconWithHpBar(k, posCfg, state, opts) {
     }
   });
 
+  const destroyBeacon = () => {
+    if (!beacon.exists()) return;
+    const hitPos = k.vec2(beacon.pos.x, beacon.pos.y);
+    if (barBg.exists()) k.destroy(barBg);
+    if (barFill.exists()) k.destroy(barFill);
+    if (guard?.exists?.()) k.destroy(guard);
+    k.destroy(beacon);
+
+    state.bossHp = Math.max(
+      Math.round(state.bossMaxHp * 0.25),
+      state.bossHp - opts.bossDamageChunk,
+    );
+    state.score += 220;
+    playBossSfx("special", 0.75);
+    spawnImpactRing(k, hitPos, [103, 232, 249]);
+    spawnFloatingText(k, hitPos, "BALISE DÉTRUITE !", [253, 224, 71], 16);
+    opts.syncHud();
+    opts.onDestroyed();
+  };
+
+  beacon.applyRemoteHit = (newHp, destroyed) => {
+    if (opts.p3State.finished || !beacon.exists()) return;
+    beacon.hp = Math.max(0, Number(newHp) || 0);
+    if (destroyed || beacon.hp <= 0) {
+      destroyBeacon();
+    }
+  };
+
   beacon.hitBeacon = (dmg) => {
     if (opts.p3State.finished || !beacon.exists()) return;
     beacon.hp -= dmg;
@@ -161,25 +189,14 @@ function spawnBeaconWithHpBar(k, posCfg, state, opts) {
       if (beacon.exists()) beacon.color = k.rgb(255, 255, 255);
     });
 
-    if (beacon.hp <= 0) {
-      const hitPos = k.vec2(beacon.pos.x, beacon.pos.y);
-      if (barBg.exists()) k.destroy(barBg);
-      if (barFill.exists()) k.destroy(barFill);
-      if (guard?.exists?.()) k.destroy(guard);
-      k.destroy(beacon);
-
-      state.bossHp = Math.max(
-        Math.round(state.bossMaxHp * 0.25),
-        state.bossHp - opts.bossDamageChunk,
-      );
-      state.score += 220;
-      playBossSfx("special", 0.75);
-      spawnImpactRing(k, hitPos, [103, 232, 249]);
-      spawnFloatingText(k, hitPos, "BALISE DÉTRUITE !", [253, 224, 71], 16);
-      opts.syncHud();
-      opts.onDestroyed();
+    const destroyed = beacon.hp <= 0;
+    opts.onBeaconHit?.(opts.beaconId, dmg, Math.max(0, beacon.hp), destroyed);
+    if (destroyed) {
+      destroyBeacon();
     }
   };
+
+  opts.beaconRegistry?.set(opts.beaconId, beacon);
 }
 
 function fireSonarFanOrRing(k, shieldBoss, player, patternIdx) {
@@ -279,6 +296,24 @@ export function startPhase3Flood(k, state, player, callbacks) {
   spawnSwimHazard(k, 460, 290, 150);
   spawnSwimHazard(k, 580, 560, -145);
 
+  const extraHazards = callbacks.scaling?.phase3ExtraHazards || 0;
+  const extraHazardSpawns = [
+    [240, 260, 160],
+    [760, 340, -165],
+    [500, 440, 175],
+  ];
+  for (let i = 0; i < Math.min(extraHazards, extraHazardSpawns.length); i += 1) {
+    const [hx, hy, hs] = extraHazardSpawns[i];
+    spawnSwimHazard(k, hx, hy, hs);
+  }
+
+  const beaconHpMult = callbacks.scaling?.phase3BeaconHpMult || 1.0;
+  const beaconRegistry = new Map();
+  callbacks.onRemoteBeaconRegister?.((data) => {
+    const target = beaconRegistry.get(data?.beaconId);
+    target?.applyRemoteHit?.(data.newHp, data.destroyed);
+  });
+
   const totalBeacons = PHASE3_WAVE1_BEACONS.length + PHASE3_WAVE2_BEACONS.length;
   const bossDamageChunk = Math.max(1, Math.round((state.bossMaxHp * 0.25) / totalBeacons));
 
@@ -315,37 +350,43 @@ export function startPhase3Flood(k, state, player, callbacks) {
       18,
     );
 
-    for (const posCfg of PHASE3_WAVE2_BEACONS) {
+    PHASE3_WAVE2_BEACONS.forEach((posCfg, idx) => {
       spawnBeaconWithHpBar(k, posCfg, state, {
-        hp: 155,
+        beaconId: `w2_${idx}`,
+        hp: Math.round(155 * beaconHpMult),
         oscillate: true,
         withGuard: true,
         bossDamageChunk,
         p3State,
+        beaconRegistry,
+        onBeaconHit: callbacks.onBeaconHit,
         syncHud: callbacks.syncHud,
         onDestroyed: () => {
           wave2Left -= 1;
           if (wave2Left <= 0) completePhase3();
         },
       });
-    }
+    });
   };
 
   let wave1Left = PHASE3_WAVE1_BEACONS.length;
-  for (const posCfg of PHASE3_WAVE1_BEACONS) {
+  PHASE3_WAVE1_BEACONS.forEach((posCfg, idx) => {
     spawnBeaconWithHpBar(k, posCfg, state, {
-      hp: 135,
+      beaconId: `w1_${idx}`,
+      hp: Math.round(135 * beaconHpMult),
       oscillate: false,
       withGuard: false,
       bossDamageChunk,
       p3State,
+      beaconRegistry,
+      onBeaconHit: callbacks.onBeaconHit,
       syncHud: callbacks.syncHud,
       onDestroyed: () => {
         wave1Left -= 1;
         if (wave1Left <= 0) spawnWave2();
       },
     });
-  }
+  });
 
   waterOverlay.onUpdate(() => {
     if (p3State.finished || state.paused) return;

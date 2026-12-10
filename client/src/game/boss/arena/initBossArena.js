@@ -9,6 +9,7 @@ import { setupArenaPlayer } from "./arenaPlayer.js";
 import { startPhase3Flood } from "./phase3Flood.js";
 import { startPhase4DoyenBoss } from "./doyenBoss2D.js";
 import { setupBossMultiplayer } from "./bossArenaMultiplayer.js";
+import { getBossMultiScaling } from "../bossMultiConfig.js";
 import { spawnOneWayDeskPlatforms } from "./arenaEffects.js";
 import { playBossSfx } from "../bossAudio.js";
 
@@ -174,6 +175,10 @@ export function initBossArena(canvasElement, options = {}) {
       },
     });
 
+    const scaling = getBossMultiScaling(
+      options.isMultiplayer ? Math.max(2, options.players?.length || 2) : 1,
+    );
+
     multiController = setupBossMultiplayer(
       k,
       player,
@@ -181,18 +186,33 @@ export function initBossArena(canvasElement, options = {}) {
       syncHud,
       {
         socket: options.socket || null,
+        sessionId: options.sessionId || null,
         myId: options.myId || "local",
         initialPlayers: options.players || [],
       },
     );
+
+    if (options.isMultiplayer) {
+      k.onUpdate(() => {
+        if (state.playerDowned && !multiController?.hasAliveAlly()) {
+          options.onDefeat?.({
+            phase: state.phase,
+            score: state.score,
+          });
+        }
+      });
+    }
 
     const beginPhase4 = () => {
       state.phase = 4;
       player.setPhysicsMode("platform");
       syncHud();
       startPhase4DoyenBoss(k, state, player, {
+        scaling,
         syncHud,
-        onBossHpNetworkSync: (hp) => multiController?.emitBossHp(hp),
+        getAliveTargets: () => multiController?.getAliveTargets?.() || [player],
+        registerRemoteBossHandler: (fn) => multiController?.registerRemoteBossStateHandler?.(fn),
+        onBossHpNetworkSync: (hp) => multiController?.emitBossHp(hp, { defeated: hp <= 0 }),
         onVictory: () => {
           options.onVictory?.({
             score: state.score,
@@ -204,8 +224,12 @@ export function initBossArena(canvasElement, options = {}) {
 
     if (state.phase === 3) {
       startPhase3Flood(k, state, player, {
+        scaling,
         syncHud,
         syncHudThrottled,
+        onBeaconHit: (beaconId, dmg, newHp, destroyed) =>
+          multiController?.emitBeaconHit?.(beaconId, dmg, newHp, destroyed),
+        onRemoteBeaconRegister: (fn) => multiController?.registerRemoteBeaconHandler?.(fn),
         onPhase3Complete: beginPhase4,
       });
     } else {

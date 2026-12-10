@@ -19,8 +19,8 @@ export default function IhmAudioToggle() {
           toggleMusic();
           playIhmSfx("click");
         }}
-        className={`pixel-btn !px-2.5 !py-1.5 text-xs !font-sans font-bold ${
-          isMusicOn ? "!border-emerald-600/80 !text-emerald-300" : "!border-gray-700 !text-gray-400"
+        className={`pixel-btn !px-2.5 !py-1.5 text-xs !font-sans font-semibold !bg-slate-900/90 !border-slate-700/80 hover:!border-slate-500 ${
+          isMusicOn ? "!text-slate-200" : "!text-slate-500 opacity-75"
         }`}
         title={isMusicOn ? "Couper la musique" : "Activer la musique"}
         aria-label={isMusicOn ? "Couper la musique" : "Activer la musique"}
@@ -35,8 +35,8 @@ export default function IhmAudioToggle() {
           toggleSfx();
           if (!isSfxOn) playIhmSfx("click");
         }}
-        className={`pixel-btn !px-2.5 !py-1.5 text-xs !font-sans font-bold ${
-          isSfxOn ? "!border-amber-600/80 !text-amber-300" : "!border-gray-700 !text-gray-400"
+        className={`pixel-btn !px-2.5 !py-1.5 text-xs !font-sans font-semibold !bg-slate-900/90 !border-slate-700/80 hover:!border-slate-500 ${
+          isSfxOn ? "!text-slate-200" : "!text-slate-500 opacity-75"
         }`}
         title={isSfxOn ? "Couper les effets sonores" : "Activer les effets sonores"}
         aria-label={isSfxOn ? "Couper les effets sonores" : "Activer les effets sonores"}

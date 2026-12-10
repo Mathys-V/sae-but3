@@ -884,3 +884,87 @@
   border-color: #9b514c;
   color: #ffb6a9;
 }
+
+.salon-hud-game-pill {
+  padding: 0.15rem 0.5rem;
+  border: 1px solid #d4a74a;
+  background: rgb(25 32 52 / 90%);
+  color: #ffe39b;
+}
+
+.salon-ready-button {
+  padding: 0.65rem 1rem;
+  border: 2px solid #8a95b0;
+  background: #1a2236;
+  color: #e2e8f0;
+  font-family: "VCR_OSD", monospace;
+  font-size: 0.78rem;
+  cursor: pointer;
+  box-shadow: 3px 3px 0 #090b10;
+}
+
+.salon-ready-button.is-ready {
+  border-color: #34d399;
+  background: #064e3b;
+  color: #d1fae5;
+}
+
+.salon-demo-unlock-btn {
+  padding: 0.45rem 0.75rem;
+  border: 2px solid #d4a74a;
+  background: #1a2236;
+  color: #fde68a;
+  font-family: "VCR_OSD", monospace;
+  font-size: 0.68rem;
+  cursor: pointer;
+}
+
+.salon-demo-unlock-btn.is-active {
+  border-color: #34d399;
+  background: #064e3b;
+  color: #d1fae5;
+}
+
+.salon-ongoing-banner {
+  position: absolute;
+  z-index: 9;
+  top: 4.1rem;
+  left: 50%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: min(680px, calc(100% - 2rem));
+  padding: 0.65rem 0.9rem;
+  transform: translateX(-50%);
+  border: 2px solid #f3c45f;
+  background: rgb(17 24 39 / 94%);
+  color: #fef3c7;
+  font-family: "VCR_OSD", monospace;
+  font-size: 0.74rem;
+  box-shadow: 4px 4px 0 #090b10;
+}
+
+.salon-ongoing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.salon-ongoing-rejoin,
+.salon-ongoing-reset {
+  padding: 0.45rem 0.75rem;
+  border: 2px solid #34d399;
+  background: #065f46;
+  color: #ecfdf5;
+  font-family: "VCR_OSD", monospace;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.salon-ongoing-reset {
+  border-color: #f87171;
+  background: #7f1d1d;
+  color: #fee2e2;
+}

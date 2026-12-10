@@ -4,6 +4,10 @@ import { clearActiveRun, saveProgression } from "../core/statsStorage.js";
 import { spawnFloatingText, triggerScreenShake } from "../core/effects.js";
 import { playDiveSfx } from "../core/audio.js";
 import {
+  SOS_BUBBLE_DURATION_SEC,
+  computeReviveRestoreStats,
+} from "../core/difficultyScaling.js";
+import {
   applyEnemyImpactFeedback,
   rollHarpoonDamage,
   spawnHarpoonSlashFX,
@@ -104,8 +108,38 @@ export function setupPlayer(k, startX, startY) {
   k.canvas?.addEventListener("pointermove", updateCanvasMouseX, { passive: true });
   k.canvas?.addEventListener("pointerdown", updateCanvasMouseX, { passive: true });
 
+  let lastRevivePingTime = -10;
+
+  const handleLocalReviveEvent = () => {
+    if (!stats.isSosDowned || !player.exists()) return;
+    const restored = computeReviveRestoreStats(stats.maxHp, stats.maxO2);
+    stats.isSosDowned = false;
+    stats.sosRemainingSec = 0;
+    stats.sosBeingRevived = false;
+    stats.sosReviveProgress = 0;
+    stats.sosReviverPseudo = "";
+    stats.hp = restored.hp;
+    stats.o2 = restored.o2;
+    isInvincible = true;
+    invulnerableTimer = 2.0;
+    player.opacity = 1;
+    playDiveSfx(k, "sfx-air-bubble", 0.9);
+    spawnFloatingText(k, player.pos.add(0, -26), "REANIME ! (35% PV / 40% AIR)", [110, 231, 183]);
+  };
+  const handleLocalReviveProgress = (e) => {
+    if (!stats.isSosDowned || !player.exists()) return;
+    lastRevivePingTime = k.time();
+    stats.sosBeingRevived = true;
+    stats.sosReviveProgress = Math.max(0, Math.min(1, Number(e?.detail?.progress) || 0));
+    stats.sosReviverPseudo = String(e?.detail?.byPseudo || "Allie");
+  };
+  window.addEventListener("plongee-local-revived", handleLocalReviveEvent);
+  window.addEventListener("plongee-local-revive-progress", handleLocalReviveProgress);
+
   player.onDestroy(() => {
     unsubscribeKeys();
+    window.removeEventListener("plongee-local-revived", handleLocalReviveEvent);
+    window.removeEventListener("plongee-local-revive-progress", handleLocalReviveProgress);
     k.canvas?.removeEventListener("pointermove", updateCanvasMouseX);
     k.canvas?.removeEventListener("pointerdown", updateCanvasMouseX);
   });
@@ -195,15 +229,43 @@ export function setupPlayer(k, startX, startY) {
     player.flipX = facingLeft;
   };
 
+  const enterSosBubble = () => {
+    if (stats.isSosDowned || isDying) return;
+    stats.isSosDowned = true;
+    stats.sosRemainingSec = SOS_BUBBLE_DURATION_SEC;
+    stats.sosBeingRevived = false;
+    stats.sosReviveProgress = 0;
+    stats.sosReviverPseudo = "";
+    isInvincible = true;
+    invulnerableTimer = 0;
+    triggerNotification(
+      `🆘 BULLE SOS (${SOS_BUBBLE_DURATION_SEC}s) ! Un coéquipier doit maintenir (${"E"}) (${10}s) !`,
+      [56, 189, 248],
+      4,
+    );
+    broadcastLocalAction("sos_downed", {
+      hp: 0,
+      x: Math.round(player.pos.x),
+      y: Math.round(player.pos.y),
+    });
+  };
+
+  const handleFatalHp = () => {
+    if (stats.hp > 0) return;
+    if (stats.isMultiplayer && player.pos.y > WATER_LEVEL) {
+      enterSosBubble();
+    } else {
+      player.die();
+    }
+  };
+
   // SYSTÈME DE DÉGÂTS ET DE MORT CENTRALISÉ (Avec 1.0s d'invulnérabilité / i-frames)
   player.takeDamage = (amount, isSuffocation = false) => {
-    if (isDying) return;
+    if (isDying || stats.isSosDowned) return;
 
     if (isSuffocation) {
       stats.hp = Math.max(0, stats.hp - amount);
-      if (stats.hp <= 0) {
-        player.die();
-      }
+      handleFatalHp();
       return;
     }
 
@@ -219,14 +281,14 @@ export function setupPlayer(k, startX, startY) {
     playDiveSfx(k, "sfx-hurt", 0.8);
 
     player.color = k.rgb(255, 80, 80);
+    window.dispatchEvent(new CustomEvent("plongee-local-hurt"));
     broadcastLocalAction("hurt", { hp: stats.hp, amount });
     k.wait(0.15, () => {
-      player.color = k.rgb(255, 255, 255);
+      const tint = player.baseTint || [255, 255, 255];
+      player.color = k.rgb(tint[0], tint[1], tint[2]);
     });
 
-    if (stats.hp <= 0) {
-      player.die();
-    }
+    handleFatalHp();
   };
 
   player.die = () => {
@@ -336,12 +398,27 @@ export function setupPlayer(k, startX, startY) {
     }
   };
 
+  let cachedBarrel = null;
+  let cachedFisherman = null;
+
+  const getCachedBarrel = () => {
+    if (!cachedBarrel?.exists?.()) {
+      cachedBarrel = k.get("inventory-barrel")[0] || null;
+    }
+    return cachedBarrel;
+  };
+
+  const getCachedFisherman = () => {
+    if (!cachedFisherman?.exists?.()) {
+      cachedFisherman = k.get("fisherman")[0] || null;
+    }
+    return cachedFisherman;
+  };
+
   const checkBoatInteractions = (isOnBoat) => {
     if (!isOnBoat) return null;
-    const barrels = k.get("inventory-barrel");
-    const barrel = barrels.length > 0 ? barrels[0] : null;
-    const fishermen = k.get("fisherman");
-    const fisherman = fishermen.length > 0 ? fishermen[0] : null;
+    const barrel = getCachedBarrel();
+    const fisherman = getCachedFisherman();
 
     const distBarrel = barrel ? Math.abs(player.pos.x - barrel.pos.x) : 999;
     const fishermanVisualX = fisherman ? fisherman.pos.x - 25 : 999;
@@ -356,27 +433,53 @@ export function setupPlayer(k, startX, startY) {
     return null;
   };
 
+  const updateSosBubble = (dt) => {
+    player.gravityScale = 0;
+    player.pos.y = Math.max(WATER_LEVEL + 16, player.pos.y - 26 * dt);
+    player.opacity = 0.58 + 0.25 * Math.sin(k.time() * 7);
+    if (stats.sosBeingRevived && k.time() - lastRevivePingTime > 0.65) {
+      stats.sosBeingRevived = false;
+      stats.sosReviveProgress = 0;
+      stats.sosReviverPseudo = "";
+    }
+    if (!stats.sosBeingRevived) {
+      stats.sosRemainingSec = Math.max(0, stats.sosRemainingSec - dt);
+    }
+    if (stats.sosRemainingSec <= 0) {
+      stats.isSosDowned = false;
+      stats.sosBeingRevived = false;
+      stats.sosReviveProgress = 0;
+      player.die();
+    }
+  };
+
+  const applyDirectionalInputs = () => {
+    if (isActionHeld("moveLeft")) handleMovement(-stats.speed, 0);
+    if (isActionHeld("moveRight")) handleMovement(stats.speed, 0);
+    if (isActionHeld("moveDown")) handleMovement(0, stats.speed);
+    if (!isActionHeld("moveUp")) return;
+    handleMovement(0, -stats.speed);
+    if (player.pos.y > WATER_LEVEL && player.pos.y < WATER_LEVEL + 40) {
+      player.jump(650);
+    }
+    if (player.isGrounded()) {
+      player.jump(500);
+    }
+  };
+
   // GESTION DE LA PHYSIQUE, DES DÉPLACEMENTS DYNAMIQUES, DE LA SURVIE ET DES INTERACTIONS
   k.onUpdate(() => {
     if (isDying) return;
     const dt = k.dt();
 
+    if (stats.isSosDowned) {
+      updateSosBubble(dt);
+      return;
+    }
+
     updateInvulnerability(dt);
     updateDash(dt);
-
-    // Déplacements lus dynamiquement depuis le cache keybindingsStore (2 colonnes configurables)
-    if (isActionHeld("moveLeft")) handleMovement(-stats.speed, 0);
-    if (isActionHeld("moveRight")) handleMovement(stats.speed, 0);
-    if (isActionHeld("moveDown")) handleMovement(0, stats.speed);
-    if (isActionHeld("moveUp")) {
-      handleMovement(0, -stats.speed);
-      if (player.pos.y > WATER_LEVEL && player.pos.y < WATER_LEVEL + 40) {
-        player.jump(650);
-      }
-      if (player.isGrounded()) {
-        player.jump(500);
-      }
-    }
+    applyDirectionalInputs();
 
     const isOnBoat = player.pos.y <= WATER_LEVEL + 40 && Math.abs(player.pos.x) < 250;
     stats.isPlayerOnBoat = isOnBoat;
@@ -465,7 +568,7 @@ export function setupPlayer(k, startX, startY) {
 
   // ÉTAPE 1 : COMBAT DE MÊLÉE (COUP DE HARPON / ESTOC — SOURIS OU 100 % CLAVIER)
   const attack = ({ aimWithMouse = false } = {}) => {
-    if (isAttacking || isDying || stats.isUserPaused) return;
+    if (isAttacking || isDying || stats.isSosDowned || stats.isUserPaused) return;
     isAttacking = true;
 
     playDiveSfx(k, "sfx-attack", 0.65);
@@ -603,9 +706,7 @@ export function setupPlayer(k, startX, startY) {
     if (!stats.isPlayerOnBoat) return;
 
     if (stats.currentInteraction === "barrel") {
-      const barrels = k.get("inventory-barrel");
-      const barrel = barrels.length > 0 ? barrels[0] : null;
-      depositBagIntoBarrel(barrel);
+      depositBagIntoBarrel(getCachedBarrel());
     } else if (stats.currentInteraction === "fisherman") {
       window.dispatchEvent(new CustomEvent("plongee-open-shop"));
     }

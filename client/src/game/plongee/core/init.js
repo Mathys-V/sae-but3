@@ -257,8 +257,12 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
     musicController.startInitial(startY);
 
     // Fait apparaître les obstacles interactifs & toute la faune de l'océan (Zones 1, 2, 3)
+    stats.isMultiplayer = Boolean(multiplayerOptions?.isMultiplayer);
+    stats.playerCount = stats.isMultiplayer
+      ? Math.max(2, multiplayerOptions?.playerList?.length || 2)
+      : 1;
     setupInteractiveObstacles(k, localPlayer);
-    populateOcean(k, localPlayer);
+    populateOcean(k, localPlayer, multiplayerOptions);
     setupUI(k, localPlayer);
     setupAtmosphereFX(k, localPlayer);
     setupSolids(k, localPlayer); // doit être appelé APRÈS les obstacles solides et AVANT la caméra

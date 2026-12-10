@@ -10,6 +10,11 @@ const ALLY_COLORS = [
   [215, 140, 255],
 ];
 
+function normalizePlayerId(data) {
+  const raw = data?.id ?? data?.user_id;
+  return raw != null ? String(raw) : "";
+}
+
 function resolveAllySpritePair(mode) {
   if (mode === "swim") return { sprite: "diver-swim", anim: "swim" };
   if (mode === "walk") return { sprite: "diver-walk", anim: "walk" };
@@ -99,20 +104,27 @@ function spawnBossArenaAlly(k, id, pseudo, startX, startY, paletteIndex = 0) {
 }
 
 /**
- * Contrôleur multijoueur Co-op pour les Phases 3 et 4 dans Kaplay :
- * - Branchement Socket.IO natif (player_moved, player_revive, player_move, player_action, sync_boss_state)
- * - Réanimation Co-op avec [E] quand un coéquipier est au sol
+ * Contrôleur multijoueur Co-op pour les Phases 3 et 4 dans Kaplay.
  */
 export function setupBossMultiplayer(k, localPlayer, state, onHudSync, options = {}) {
   const socket = options.socket || null;
-  const localId = options.myId || "local";
+  const sessionId = options.sessionId || null;
+  const localId = String(options.myId ?? "local");
   const remoteMap = new Map();
+  const boundListeners = [];
+  let beaconRemoteHandler = null;
+  let bossStateRemoteHandler = null;
   let lastBroadcast = 0;
 
+  const listen = (event, handler) => {
+    socket.on(event, handler);
+    boundListeners.push([event, handler]);
+  };
+
   const ensureTeammateRecord = (id, pseudo) => {
-    const existing = state.teammates.find((m) => m.id === id);
+    const existing = state.teammates.find((m) => String(m.id) === String(id));
     if (existing) return existing;
-    const rec = { id, pseudo, hp: 100, downed: false };
+    const rec = { id: String(id), pseudo, hp: 100, downed: false };
     state.teammates.push(rec);
     return rec;
   };
@@ -120,8 +132,8 @@ export function setupBossMultiplayer(k, localPlayer, state, onHudSync, options =
   if (Array.isArray(options.initialPlayers)) {
     let idx = 0;
     for (const p of options.initialPlayers) {
-      const pId = p.id || p.pseudo;
-      if (pId === localId || p.isMe) continue;
+      const pId = normalizePlayerId(p);
+      if (!pId || pId === localId || p.isMe) continue;
       const spawnX = ARENA_W * 0.35 + idx * 80;
       const ally = spawnBossArenaAlly(k, pId, p.pseudo, spawnX, FLOOR_Y - 34, idx++);
       remoteMap.set(pId, { entity: ally, pseudo: p.pseudo, hp: 100, downed: false });
@@ -130,9 +142,10 @@ export function setupBossMultiplayer(k, localPlayer, state, onHudSync, options =
   }
 
   if (socket) {
-    socket.on("player_moved", (data) => {
-      if (!data?.id || data.id === localId) return;
-      const entry = remoteMap.get(data.id);
+    listen("player_moved", (data) => {
+      const pid = normalizePlayerId(data);
+      if (!pid || pid === localId) return;
+      const entry = remoteMap.get(pid);
       if (entry?.entity?.syncState) {
         entry.entity.syncState({
           ...data,
@@ -140,34 +153,77 @@ export function setupBossMultiplayer(k, localPlayer, state, onHudSync, options =
         });
         entry.hp = typeof data.hp === "number" ? data.hp : entry.hp;
         entry.downed = Boolean(data.downed);
-        const rec = ensureTeammateRecord(data.id, entry.pseudo);
+        const rec = ensureTeammateRecord(pid, entry.pseudo);
         rec.hp = entry.hp;
         rec.downed = entry.downed;
       }
     });
 
-    socket.on("player_revive", (data) => {
-      if (data?.targetId === localId && state.playerDowned) {
+    listen("player_revive", (data) => {
+      const targetId = String(data?.targetId ?? "");
+      if (targetId === localId && state.playerDowned) {
         state.playerDowned = false;
         state.playerHp = 45;
         localPlayer.setDownedState(false);
         spawnFloatingText(k, localPlayer.pos.add(0, -30), "RÉANIMÉ (+45 PV) !", [110, 231, 183], 18);
         onHudSync?.();
+      } else {
+        const entry = remoteMap.get(targetId);
+        if (entry) {
+          entry.downed = false;
+          entry.hp = 45;
+          const rec = ensureTeammateRecord(targetId, entry.pseudo);
+          rec.downed = false;
+          rec.hp = 45;
+        }
       }
+    });
+
+    listen("boss_beacon_hit", (data) => {
+      const pid = normalizePlayerId(data);
+      if (pid === localId) return;
+      beaconRemoteHandler?.(data);
+    });
+
+    listen("sync_boss_state", (data) => {
+      const pid = normalizePlayerId(data);
+      if (!data || pid === localId) return;
+      if (typeof data.hp === "number") {
+        state.bossHp = Math.min(state.bossHp, Math.max(0, data.hp));
+        bossStateRemoteHandler?.(data);
+        onHudSync?.();
+      }
+    });
+
+    listen("player_left", (data) => {
+      const pid = normalizePlayerId(data);
+      if (!pid || pid === localId) return;
+      const entry = remoteMap.get(pid);
+      if (entry) {
+        entry.entity?.cleanup?.();
+        remoteMap.delete(pid);
+      }
+      state.teammates = state.teammates.filter((m) => String(m.id) !== pid);
+      onHudSync?.();
     });
   }
 
   const checkLocalReviveTeammate = () => {
+    if (state.playerDowned) return;
     const bindings = useKeybindingsStore.getState().bindings;
     const specialKeys = getActionKaplayKeys(bindings, "boss", "special");
     if (!specialKeys.some((key) => k.isKeyDown(key))) return;
 
     for (const [id, entry] of remoteMap) {
       if (!entry.downed || !entry.entity?.pos) continue;
-      if (localPlayer.pos.dist(entry.entity.pos) <= 70) {
+      if (localPlayer.pos.dist(entry.entity.pos) <= 75) {
         entry.downed = false;
         entry.hp = 45;
-        socket?.emit?.("player_revive", { targetId: id, by: localId });
+        socket?.emit?.("player_revive", {
+          session_id: sessionId,
+          targetId: id,
+          by: localId,
+        });
         playBossSfx("correct", 0.7);
         spawnFloatingText(k, entry.entity.pos.add(0, -26), "ALLIÉ RÉANIMÉ !", [110, 231, 183], 15);
         onHudSync?.();
@@ -182,6 +238,7 @@ export function setupBossMultiplayer(k, localPlayer, state, onHudSync, options =
     if (k.time() - lastBroadcast >= 0.05) {
       lastBroadcast = k.time();
       socket?.emit?.("player_move", {
+        session_id: sessionId,
         id: localId,
         x: Math.round(localPlayer.pos.x),
         y: Math.round(localPlayer.pos.y),
@@ -193,12 +250,49 @@ export function setupBossMultiplayer(k, localPlayer, state, onHudSync, options =
   });
 
   return {
-    emitShoot: (payload) => socket?.emit?.("player_action", { id: localId, type: "shoot", ...payload }),
-    emitBossHp: (hp) => socket?.emit?.("sync_boss_state", { hp }),
+    emitShoot: (payload) =>
+      socket?.emit?.("player_action", {
+        session_id: sessionId,
+        id: localId,
+        type: "shoot",
+        ...payload,
+      }),
+    emitBossHp: (hp, extra = {}) =>
+      socket?.emit?.("sync_boss_state", { session_id: sessionId, hp, ...extra }),
+    emitBeaconHit: (beaconId, damage, newHp, destroyed) =>
+      socket?.emit?.("boss_beacon_hit", {
+        session_id: sessionId,
+        beaconId,
+        damage,
+        newHp,
+        destroyed,
+      }),
+    registerRemoteBeaconHandler: (fn) => {
+      beaconRemoteHandler = fn;
+    },
+    registerRemoteBossStateHandler: (fn) => {
+      bossStateRemoteHandler = fn;
+    },
+    getAliveTargets: () => {
+      const list = [];
+      if (!state.playerDowned && localPlayer?.exists?.()) list.push(localPlayer);
+      for (const [, entry] of remoteMap) {
+        if (!entry.downed && entry.entity?.exists?.()) {
+          list.push(entry.entity);
+        }
+      }
+      return list.length > 0 ? list : [localPlayer];
+    },
     hasAliveAlly: () => Array.from(remoteMap.values()).some((m) => !m.downed && m.hp > 0),
     cleanup: () => {
       if (typeof unreg === "function") unreg();
       else unreg?.cancel?.();
+      if (socket) {
+        for (const [ev, fn] of boundListeners) {
+          socket.off?.(ev, fn);
+        }
+      }
+      boundListeners.length = 0;
       for (const [, entry] of remoteMap) {
         entry.entity?.cleanup?.();
       }

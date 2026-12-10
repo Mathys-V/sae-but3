@@ -39,12 +39,11 @@ export const KEYBINDING_SCHEMA = [
   {
     category: "ihm",
     title: "L'Œil Critique (IHM Clash)",
-    subtitle: "Raccourcis de vote et d'inspection ergonomique",
+    subtitle: "Raccourcis de vote et navigation des manches",
     actions: [
       { id: "selectA", label: "Choisir l'Interface A" },
       { id: "selectB", label: "Choisir l'Interface B" },
       { id: "nextRound", label: "Manche suivante" },
-      { id: "toggleXRay", label: "Afficher / Masquer X-Ray" },
     ],
   },
   {

@@ -1,3 +1,6 @@
+import { createSeededRng } from "../../../utils/seededRandom.js";
+import { getPlongeeMultiScaling } from "../core/difficultyScaling.js";
+import { clearEnemySyncRegistry, setEnemySyncRole } from "../core/enemySyncRegistry.js";
 import { populateZone1 } from "./zone1.js";
 import { populateZone2 } from "./zone2.js";
 import { populateZone3 } from "./zone3.js";
@@ -5,17 +8,22 @@ import { populateZone3 } from "./zone3.js";
 /**
  * Coordonne la génération procédurale et la répartition des créatures marines, monstres
  * et dangers sur l'intégralité des trois strates de profondeur de l'océan.
- *
- * @param {import("kaplay").KaplayCtx} k - Instance du contexte Kaplay.
- * @param {import("kaplay").GameObj} player - Référence du joueur cible.
  */
-export function populateOcean(k, player) {
-  // Limites de la zone jouable (Marge de 200px avant les murs invisibles de 3000px)
+export function populateOcean(k, player, options = {}) {
   const BORDER_LEFT = -7800;
   const BORDER_RIGHT = 7800;
 
-  // --- GÉNÉRATION DES ZONES ---
-  populateZone1(k, BORDER_LEFT, BORDER_RIGHT, player);
-  populateZone2(k, BORDER_LEFT, BORDER_RIGHT, player);
-  populateZone3(k, BORDER_LEFT, BORDER_RIGHT, player);
+  clearEnemySyncRegistry();
+  const isMulti = Boolean(options?.isMultiplayer);
+  const isHost = isMulti ? Boolean(options?.isHost) : true;
+  setEnemySyncRole({ isMultiplayer: isMulti, isHost });
+
+  const playerCount = isMulti ? Math.max(2, options?.playerList?.length || 2) : 1;
+  const scaling = getPlongeeMultiScaling(playerCount);
+  const rng = options?.worldSeed ? createSeededRng(options.worldSeed) : null;
+  const genContext = { rng, scaling, isMultiplayer: isMulti, isHost };
+
+  populateZone1(k, BORDER_LEFT, BORDER_RIGHT, player, genContext);
+  populateZone2(k, BORDER_LEFT, BORDER_RIGHT, player, genContext);
+  populateZone3(k, BORDER_LEFT, BORDER_RIGHT, player, genContext);
 }

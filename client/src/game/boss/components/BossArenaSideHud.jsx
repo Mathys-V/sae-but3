@@ -1,12 +1,13 @@
 import { useAudioSettingsStore } from "../../../store/audioSettingsStore.js";
 import { formatKeyLabel, useKeybindingsStore } from "../../../store/keybindingsStore.js";
 import { formatSpeedrunTime } from "../../../utils/personalRecords.js";
+import { getBossMultiScaling } from "../bossMultiConfig.js";
 
 const PHASE_META = {
-  1: { frame: 0, label: "Phase 1/4 • Blackjack", objective: "🃏 Brisez 4 Sceaux Statistiques" },
-  2: { frame: 1, label: "Phase 2/4 • Audit IHM", objective: "👁️ Validez 5 Audits sous Adware" },
-  3: { frame: 2, label: "Phase 3/4 • Amphi Inondé", objective: "" },
-  4: { frame: 3, label: "Phase 4/4 • Ultime", objective: "" },
+  1: { frame: 0, label: "Phase 1/4 • Blackjack" },
+  2: { frame: 1, label: "Phase 2/4 • Audit IHM" },
+  3: { frame: 2, label: "Phase 3/4 • Amphi Inondé" },
+  4: { frame: 3, label: "Phase 4/4 • Ultime" },
 };
 
 function getPlayerHpColor(hp) {
@@ -20,12 +21,15 @@ function getPauseButtonText(isMultiplayer, isPaused) {
   return isPaused ? "▶ Reprendre" : "⏸ Pause";
 }
 
-function BossResourceGauge({ phase, o2Ratio, ectsCount }) {
+function BossResourceGauge({ phase, o2Ratio, ectsCount, scaling }) {
   if (phase === 1 || phase === 2) {
-    const meta = PHASE_META[phase];
+    const objectiveText =
+      phase === 1
+        ? `🃏 Brisez ${scaling.phase1RequiredSeals} Sceaux Statistiques`
+        : `👁️ Validez ${scaling.phase2RequiredValidations} Audits sous Adware`;
     return (
       <div className="bg-[#182136] border border-[#9e7b36] px-2 py-1.5 font-vcr text-[10px] text-amber-200 text-center">
-        {meta.objective}
+        {objectiveText}
       </div>
     );
   }
@@ -129,6 +133,8 @@ export default function BossArenaSideHud({
   const playerRatio = Math.max(0, Math.min(100, (playerHp / Math.max(1, playerMaxHp)) * 100));
   const o2Ratio = Math.max(0, Math.min(100, (o2 / Math.max(1, maxO2)) * 100));
   const meta = PHASE_META[phase] || PHASE_META[1];
+  const playerCount = isMultiplayer ? Math.max(2, 1 + teammates.length) : 1;
+  const scaling = getBossMultiScaling(playerCount);
 
   const moveSummary = `${formatKeyLabel(generalBindings?.moveLeft?.primary)}/${formatKeyLabel(generalBindings?.moveRight?.primary)}`;
   const jumpSummary = formatKeyLabel(bossBindings?.jump?.primary);
@@ -197,7 +203,12 @@ export default function BossArenaSideHud({
           </div>
         </div>
 
-        <BossResourceGauge phase={phase} o2Ratio={o2Ratio} ectsCount={ectsCount} />
+        <BossResourceGauge
+          phase={phase}
+          o2Ratio={o2Ratio}
+          ectsCount={ectsCount}
+          scaling={scaling}
+        />
 
         {isMultiplayer && teammates.length > 0 && (
           <div className="space-y-1">

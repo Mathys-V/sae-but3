@@ -5,11 +5,96 @@ import { sanitizeKaplayText } from "../core/audio.js";
  * pour les différencier visuellement du joueur local sur l'écran.
  */
 export const REMOTE_PLAYER_PALETTES = [
-  { name: "Cyan", color: [100, 230, 255], hex: "#64e6ff" },
-  { name: "Ambre", color: [255, 200, 80], hex: "#ffc850" },
-  { name: "Emeraude", color: [130, 255, 140], hex: "#82ff8c" },
-  { name: "Violet", color: [215, 140, 255], hex: "#d78cff" },
+  { name: "Cyan", color: [255, 255, 255], badge: [56, 189, 248], hex: "#38bdf8" },
+  { name: "Ambre", color: [255, 195, 60], badge: [251, 191, 36], hex: "#fbbf24" },
+  { name: "Emeraude", color: [100, 255, 130], badge: [74, 222, 128], hex: "#4ade80" },
+  { name: "Corail", color: [255, 115, 195], badge: [244, 114, 182], hex: "#f472b6" },
 ];
+
+export function resolvePlayerPaletteIndex(playerId, allPlayers = []) {
+  const pid = String(playerId ?? "");
+  const sortedIds = Array.from(
+    new Set(
+      (allPlayers || [])
+        .map((p) => String(p?.user_id ?? p?.id ?? ""))
+        .filter(Boolean),
+    ),
+  ).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
+  const foundIdx = sortedIds.indexOf(pid);
+  if (foundIdx >= 0) {
+    return foundIdx % REMOTE_PLAYER_PALETTES.length;
+  }
+  const numeric = Number.parseInt(pid, 10);
+  if (Number.isFinite(numeric)) {
+    return Math.abs(numeric) % REMOTE_PLAYER_PALETTES.length;
+  }
+  return 0;
+}
+
+export function attachDiverNameTag(k, targetEntity, pseudo, palette) {
+  const label = sanitizeKaplayText(pseudo || "Plongeur") || "Plongeur";
+  const badgeRgb = palette?.badge || palette?.color || [56, 189, 248];
+  const boxW = Math.max(96, label.length * 12 + 34);
+  let active = true;
+
+  const drawEvt = k.onDraw?.(() => {
+    if (!active || !targetEntity?.exists?.() || !targetEntity.pos) return;
+    if (typeof k.toScreen !== "function") return;
+
+    const scaleY = Math.abs(targetEntity.scale?.y ?? 2);
+    const headTopWorld = ((targetEntity.height || 48) * scaleY) / 2;
+    const sp = k.toScreen(k.vec2(targetEntity.pos.x, targetEntity.pos.y - headTopWorld));
+    if (
+      !sp ||
+      sp.x < -80 ||
+      sp.x > k.width() + 80 ||
+      sp.y < -40 ||
+      sp.y > k.height() + 40
+    ) {
+      return;
+    }
+
+    const badgeX = Math.round(sp.x);
+    const badgeY = Math.round(sp.y - 26);
+    const badgeColor = k.rgb(badgeRgb[0], badgeRgb[1], badgeRgb[2]);
+
+    k.drawRect({
+      width: boxW,
+      height: 28,
+      pos: k.vec2(badgeX, badgeY),
+      anchor: "center",
+      color: k.rgb(6, 12, 24),
+      opacity: 0.94,
+      outline: { color: badgeColor, width: 2.5 },
+      fixed: true,
+    });
+    k.drawRect({
+      width: 10,
+      height: 10,
+      pos: k.vec2(badgeX - boxW / 2 + 13, badgeY),
+      anchor: "center",
+      color: badgeColor,
+      fixed: true,
+    });
+    k.drawText({
+      text: label,
+      size: 16,
+      font: "Silkscreen",
+      pos: k.vec2(badgeX + 8, badgeY),
+      anchor: "center",
+      color: k.rgb(255, 255, 255),
+      fixed: true,
+    });
+  });
+
+  const destroyTag = () => {
+    active = false;
+    drawEvt?.cancel?.();
+  };
+  targetEntity.onDestroy?.(destroyTag);
+  return destroyTag;
+}
 
 /**
  * Crée et configure l'entité visuelle d'un joueur distant (coéquipier) dans Kaplay.
@@ -42,6 +127,7 @@ export function spawnRemotePlayer(k, id, pseudo, startX, startY, paletteIndex = 
     {
       playerId: id,
       pseudo: pseudo || `Plongeur-${id}`,
+      palette,
       targetPos: k.vec2(startX, startY),
       currentAnim: initialUnderwater ? "idle" : "idle-boat",
       isUnderwater: initialUnderwater,
@@ -56,41 +142,13 @@ export function spawnRemotePlayer(k, id, pseudo, startX, startY, paletteIndex = 
     remotePlayer.play("idle");
   }
 
-  // --- ÉTIQUETTE DU PSEUDO (BADGE ACCESSIBLE RETRO) ---
-  const badgeWidth = Math.max(50, remotePlayer.pseudo.length * 8 + 12);
-  const nameBg = k.add([
-    k.rect(badgeWidth, 16),
-    k.pos(startX, startY - 26),
-    k.anchor("center"),
-    k.color(10, 18, 30),
-    k.outline(1, k.rgb(palette.color[0], palette.color[1], palette.color[2])),
-    k.opacity(0.85),
-    k.z(46),
-  ]);
+  // --- ÉTIQUETTE DU PSEUDO LISIBLE AU-DESSUS DU PLONGEUR ---
+  const destroyNameTag = attachDiverNameTag(k, remotePlayer, remotePlayer.pseudo, palette);
 
-  const nameText = k.add([
-    k.text(sanitizeKaplayText(remotePlayer.pseudo), { size: 9, font: "Silkscreen" }),
-    k.pos(startX, startY - 26),
-    k.anchor("center"),
-    k.color(palette.color[0], palette.color[1], palette.color[2]),
-    k.z(47),
-  ]);
-
-  // Synchronisation continue de la position de l'étiquette et interpolation fluide (Dead Reckoning doux)
+  // Synchronisation continue de la position et interpolation fluide (Dead Reckoning doux)
   remotePlayer.onUpdate(() => {
     if (!remotePlayer.exists()) return;
-
-    // Lissage du déplacement entre les paquets réseau (60 FPS lerp)
     remotePlayer.pos = remotePlayer.pos.lerp(remotePlayer.targetPos, 0.35);
-
-    if (nameBg.exists()) {
-      nameBg.pos.x = remotePlayer.pos.x;
-      nameBg.pos.y = remotePlayer.pos.y - 26;
-    }
-    if (nameText.exists()) {
-      nameText.pos.x = remotePlayer.pos.x;
-      nameText.pos.y = remotePlayer.pos.y - 26;
-    }
   });
 
   /**
@@ -187,8 +245,7 @@ export function spawnRemotePlayer(k, id, pseudo, startX, startY, paletteIndex = 
    * Supprime proprement le joueur distant et ses éléments d'interface associés.
    */
   remotePlayer.cleanup = () => {
-    if (nameBg.exists()) k.destroy(nameBg);
-    if (nameText.exists()) k.destroy(nameText);
+    destroyNameTag();
     if (remotePlayer.exists()) k.destroy(remotePlayer);
   };
 
