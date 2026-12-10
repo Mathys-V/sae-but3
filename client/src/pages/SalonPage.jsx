@@ -90,6 +90,99 @@ function SalonPlayerSeat({ player, index, players, userId, avatar, role }) {
   );
 }
 
+function SalonCommonGamePicker({
+  isHost,
+  commonGame,
+  selectedGameId,
+  games,
+  gamesLoading,
+  actionLoading,
+  cursusStatus,
+  salonDemoAll,
+  onSelectGame,
+}) {
+  if (isHost) {
+    return (
+      <label className="salon-game-select-label" htmlFor="salon-common-game">
+        <span>Choisis le jeu pour tout le salon</span>
+        <select
+          id="salon-common-game"
+          value={selectedGameId || ""}
+          disabled={gamesLoading || actionLoading || games.length === 0}
+          onChange={(event) => {
+            void onSelectGame(event.target.value);
+          }}
+        >
+          <option value="">Sélectionner un jeu</option>
+          {games.map((game) => {
+            const unlocked = isSalonGameUnlocked(game.slug, cursusStatus, salonDemoAll);
+            const prefix = unlocked ? "" : "🔒 ";
+            const suffix = unlocked ? "" : " — Verrouillé";
+            return (
+              <option value={game.game_id} key={game.game_id} disabled={!unlocked}>
+                {prefix}
+                {game.name} ({game.min_players}-{game.max_players} joueurs)
+                {suffix}
+              </option>
+            );
+          })}
+        </select>
+      </label>
+    );
+  }
+  if (commonGame) {
+    return (
+      <div className="salon-common-game-value">
+        <strong>{commonGame.name}</strong>
+      </div>
+    );
+  }
+  return (
+    <p className="salon-no-common-game">
+      L&apos;hôte n&apos;a pas encore choisi de jeu.
+    </p>
+  );
+}
+
+function SalonOngoingBanner({
+  gameName,
+  canRejoin,
+  isHost,
+  actionLoading,
+  onRejoin,
+  onReset,
+}) {
+  return (
+    <output className="salon-ongoing-banner">
+      <span>
+        ⚔️ Partie en cours : <strong>{gameName || "Mini-jeu"}</strong>
+      </span>
+      <div className="salon-ongoing-actions">
+        {canRejoin && (
+          <button
+            type="button"
+            className="salon-ongoing-rejoin"
+            onClick={onRejoin}
+            disabled={actionLoading}
+          >
+            ▶ Rejoindre la partie
+          </button>
+        )}
+        {isHost && (
+          <button
+            type="button"
+            className="salon-ongoing-reset"
+            onClick={onReset}
+            disabled={actionLoading}
+          >
+            ⏹ Débloquer le salon
+          </button>
+        )}
+      </div>
+    </output>
+  );
+}
+
 function SalonPage() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -540,47 +633,6 @@ function SalonPage() {
     );
   };
 
-  let commonGameDisplay;
-  if (isHost) {
-    commonGameDisplay = (
-      <label className="salon-game-select-label" htmlFor="salon-common-game">
-        <span>Choisis le jeu pour tout le salon</span>
-        <select
-          id="salon-common-game"
-          value={sessionData?.game_id || ""}
-          disabled={gamesLoading || actionLoading || games.length === 0}
-          onChange={(event) => {
-            void selectCommonGame(event.target.value);
-          }}
-        >
-          <option value="">Sélectionner un jeu</option>
-          {games.map((game) => {
-            const unlocked = isSalonGameUnlocked(game.slug, cursusStatus, salonDemoAll);
-            return (
-              <option value={game.game_id} key={game.game_id} disabled={!unlocked}>
-                {unlocked ? "" : "🔒 "}
-                {game.name} ({game.min_players}-{game.max_players} joueurs)
-                {unlocked ? "" : " — Verrouillé"}
-              </option>
-            );
-          })}
-        </select>
-      </label>
-    );
-  } else if (commonGame) {
-    commonGameDisplay = (
-      <div className="salon-common-game-value">
-        <strong>{commonGame.name}</strong>
-      </div>
-    );
-  } else {
-    commonGameDisplay = (
-      <p className="salon-no-common-game">
-        L&apos;hôte n&apos;a pas encore choisi de jeu.
-      </p>
-    );
-  }
-
   const isOngoingMatch = sessionData?.status === "in_progress";
   const launchTitle = getLaunchTitle(
     isHost,
@@ -640,34 +692,14 @@ function SalonPage() {
         )}
 
         {isOngoingMatch && (
-          <output className="salon-ongoing-banner">
-            <span>
-              ⚔️ Partie en cours :{" "}
-              <strong>{commonGame?.name || sessionData?.game_name || "Mini-jeu"}</strong>
-            </span>
-            <div className="salon-ongoing-actions">
-              {(sessionData?.game_route || commonGame?.route) && (
-                <button
-                  type="button"
-                  className="salon-ongoing-rejoin"
-                  onClick={rejoinOngoingGame}
-                  disabled={actionLoading}
-                >
-                  ▶ Rejoindre la partie
-                </button>
-              )}
-              {isHost && (
-                <button
-                  type="button"
-                  className="salon-ongoing-reset"
-                  onClick={resetOngoingMatch}
-                  disabled={actionLoading}
-                >
-                  ⏹ Débloquer le salon
-                </button>
-              )}
-            </div>
-          </output>
+          <SalonOngoingBanner
+            gameName={commonGame?.name || sessionData?.game_name}
+            canRejoin={Boolean(sessionData?.game_route || commonGame?.route)}
+            isHost={isHost}
+            actionLoading={actionLoading}
+            onRejoin={rejoinOngoingGame}
+            onReset={resetOngoingMatch}
+          />
         )}
 
         {players.map((player, index) => (
@@ -800,7 +832,17 @@ function SalonPage() {
                     )}
                   </div>
 
-                  {commonGameDisplay}
+                  <SalonCommonGamePicker
+                    isHost={isHost}
+                    commonGame={commonGame}
+                    selectedGameId={sessionData?.game_id}
+                    games={games}
+                    gamesLoading={gamesLoading}
+                    actionLoading={actionLoading}
+                    cursusStatus={cursusStatus}
+                    salonDemoAll={salonDemoAll}
+                    onSelectGame={selectCommonGame}
+                  />
 
                   {isGamesLoading && (
                     <p className="salon-no-common-game">Chargement des jeux...</p>
