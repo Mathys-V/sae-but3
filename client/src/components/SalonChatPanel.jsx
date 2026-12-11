@@ -89,7 +89,11 @@ function SalonChatPanel({
     }
 
     const focusTimer = window.setTimeout(() => {
-      inputRef.current?.focus();
+      const classroom = inputRef.current?.closest(".salon-classroom");
+      if (classroom) {
+        classroom.scrollLeft = 0;
+      }
+      inputRef.current?.focus({ preventScroll: true });
     }, 60);
 
     const handleKeyDown = (event) => {

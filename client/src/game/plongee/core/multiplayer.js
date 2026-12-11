@@ -5,6 +5,7 @@ import {
   spawnRemotePlayer,
 } from "../entities/remotePlayer.js";
 import { stats, triggerNotification } from "../entities/stats.js";
+import { sanitizeKaplayText } from "./audio.js";
 import {
   formatKeyLabel,
   getActionKaplayKeys,
@@ -126,8 +127,16 @@ export function setupMultiplayer(k, localPlayer, options = {}) {
     }
   };
 
+  const handleSyncRoster = (e) => {
+    const playersList = e?.detail?.players;
+    if (Array.isArray(playersList)) {
+      reconcileRemoteRoster(k, playersList, allRoster);
+    }
+  };
+
   window.addEventListener("plongee-multi-player-joined", handleExtPlayerJoin);
   window.addEventListener("plongee-multi-player-left", handleExtPlayerLeave);
+  window.addEventListener("plongee-sync-roster", handleSyncRoster);
 
   const handleLocalBossKilled = (e) => {
     activeSocket?.emit?.("sync_boss", {
@@ -159,6 +168,8 @@ export function setupMultiplayer(k, localPlayer, options = {}) {
   const drawController = setupTeammateEdgeIndicators(k, localPlayer);
   const sosDrawController = setupSosVisualsOverlay(k, localPlayer, () => rescueUiState);
 
+  const _anchorBuf = [];
+
   const unregisterLoop = k.onUpdate(() => {
     if (stats.isUserPaused) return;
     const now = k.time();
@@ -168,18 +179,19 @@ export function setupMultiplayer(k, localPlayer, options = {}) {
       broadcastLocalState(localPlayer);
     }
 
-    if (isHost && activeSocket && now - lastBossBroadcastTime >= 0.085) {
+    if (isHost && activeSocket && now - lastBossBroadcastTime >= 0.05) {
       lastBossBroadcastTime = now;
       broadcastHostBossState(k);
     }
 
-    if (isHost && activeSocket && now - lastEnemiesBroadcastTime >= 0.1) {
+    if (isHost && activeSocket && now - lastEnemiesBroadcastTime >= 0.05) {
       lastEnemiesBroadcastTime = now;
-      const anchors = [
-        localPlayer?.pos,
-        ...Array.from(remotePlayers.values()).map((r) => r.pos),
-      ].filter(Boolean);
-      const enemies = collectNearbyEnemiesSnapshot(anchors, 1800);
+      _anchorBuf.length = 0;
+      if (localPlayer?.pos) _anchorBuf.push(localPlayer.pos);
+      for (const r of remotePlayers.values()) {
+        if (r?.pos) _anchorBuf.push(r.pos);
+      }
+      const enemies = collectNearbyEnemiesSnapshot(_anchorBuf, 1650);
       if (enemies.length > 0) {
         activeSocket.emit("sync_enemies", {
           session_id: activeSessionId,
@@ -189,7 +201,7 @@ export function setupMultiplayer(k, localPlayer, options = {}) {
     }
 
     if (!isHost && options.isMultiplayer) {
-      stepRemoteEnemyInterpolation(k);
+      stepRemoteEnemyInterpolation(k, localPlayer?.pos || null);
     }
 
     const res = updateCoopSosRescue(
@@ -225,6 +237,7 @@ export function setupMultiplayer(k, localPlayer, options = {}) {
       window.removeEventListener("plongee-local-hurt", handleLocalHurt);
       window.removeEventListener("plongee-multi-player-joined", handleExtPlayerJoin);
       window.removeEventListener("plongee-multi-player-left", handleExtPlayerLeave);
+      window.removeEventListener("plongee-sync-roster", handleSyncRoster);
       window.removeEventListener("plongee-boss-killed-local", handleLocalBossKilled);
       unbindSocketEvents();
       setEnemyHitBroadcaster(null);
@@ -270,9 +283,10 @@ function setupTeammateEdgeIndicators(k, localPlayer) {
       const edgeY = k.clamp(screenPos.y, 70, screenH - 54);
       const depthM = Math.max(0, Math.round(remote.pos.y / 10));
       const cleanPseudo = String(remote.playerPseudo || "ALLIE").slice(0, 12);
-      const label = remote.sosDowned
+      const rawLabel = remote.sosDowned
         ? `SOS ${cleanPseudo} ${depthM}M`
         : `${cleanPseudo} ${depthM}M`;
+      const label = sanitizeKaplayText(rawLabel) || "ALLIE";
 
       const badgeRgb = remote.sosDowned
         ? [248, 113, 113]
@@ -405,6 +419,12 @@ function getInteractKeyLabel() {
   );
 }
 
+function getSosRespawnKeyLabel() {
+  return formatKeyLabel(
+    useKeybindingsStore.getState().bindings?.plongee?.sosRespawn?.primary || "r",
+  );
+}
+
 function drawProgressBar(k, cx, cy, barW, progress) {
   const clamped = Math.max(0, Math.min(1, Number(progress) || 0));
   const fillW = Math.max(4, Math.round(barW * clamped));
@@ -431,13 +451,15 @@ function drawDownedHudBanner(k) {
   const cx = Math.round(k.width() / 2);
   const cy = 96;
   const interactKey = getInteractKeyLabel();
+  const respawnKey = getSosRespawnKeyLabel();
   const beingRevived = Boolean(stats.sosBeingRevived);
   const pct = Math.round(Math.max(0, Math.min(1, stats.sosReviveProgress || 0)) * 100);
   const secLeft = Math.max(0, Math.ceil(stats.sosRemainingSec || 0));
 
-  const title = beingRevived
+  const rawTitle = beingRevived
     ? `REANIMATION PAR ${String(stats.sosReviverPseudo || "ALLIE").slice(0, 12).toUpperCase()} : ${pct}%`
-    : `BULLE SOS - ${secLeft}S | MAINTENIR TOUCHE ${interactKey} (${REVIVE_HOLD_DURATION_SEC}S)`;
+    : `BULLE SOS - ${secLeft}S | TOUCHE ${respawnKey} : REAPPARAITRE | ALLIE : ${interactKey} (${REVIVE_HOLD_DURATION_SEC}S)`;
+  const title = sanitizeKaplayText(rawTitle) || "BULLE SOS";
   const boxW = Math.min(k.width() - 32, Math.max(460, title.length * 10 + 36));
   const borderColor = beingRevived ? k.rgb(74, 222, 128) : k.rgb(56, 189, 248);
 
@@ -603,7 +625,34 @@ function broadcastHostBossState(k) {
   });
 }
 
+function reconcileRemoteRoster(k, playersList = [], allRoster = []) {
+  const validIds = new Set(
+    (playersList || []).map((p) => normalizePlayerId(p)).filter(Boolean),
+  );
+  for (const existingId of Array.from(remotePlayers.keys())) {
+    if (!validIds.has(existingId)) {
+      removeRemotePlayer(existingId);
+      checkAllTeamSosWipe();
+    }
+  }
+  const mergedRoster = (allRoster && allRoster.length > 0) ? allRoster : playersList;
+  for (const p of playersList || []) {
+    const pid = normalizePlayerId(p);
+    if (pid && pid !== localPlayerId && !remotePlayers.has(pid)) {
+      const pIdx = resolvePlayerPaletteIndex(pid, mergedRoster);
+      addRemotePlayer(k, pid, p.pseudo, p.x ?? 0, p.y ?? -58, pIdx);
+    }
+  }
+}
+
 function bindSocketEvents(k, socket, isHost = false, allRoster = []) {
+  registerSocketListener(socket, "room_state", (snapshot) => {
+    if (!snapshot || Number(snapshot.session_id) !== Number(activeSessionId)) return;
+    if (Array.isArray(snapshot.players)) {
+      reconcileRemoteRoster(k, snapshot.players, allRoster);
+    }
+  });
+
   registerSocketListener(socket, "player_joined", (data) => {
     const pid = normalizePlayerId(data);
     if (pid && pid !== localPlayerId && !remotePlayers.has(pid)) {
@@ -641,6 +690,10 @@ function bindSocketEvents(k, socket, isHost = false, allRoster = []) {
     if (!remote) return;
     if (data.type === "attack" && remote.playAttack) {
       remote.playAttack(data.dir || 1);
+    } else if (data.type === "npc_hit") {
+      for (const npc of k.get("fisherman")) {
+        npc.hurt?.(0);
+      }
     } else if (data.type === "hurt" && remote.playHurt) {
       remote.playHurt();
     } else if (data.type === "sos_downed") {
@@ -693,6 +746,7 @@ function bindSocketEvents(k, socket, isHost = false, allRoster = []) {
 
   registerSocketListener(socket, "sync_boss", (data) => {
     if (!data || typeof data.hp !== "number" || stats.bossDefeated) return;
+    if (isHost && !data.killed) return;
     stats.bossHp = data.hp;
     const bosses = k.get("requin-boss");
     if (data.killed || data.hp <= 0) {
@@ -712,7 +766,17 @@ function bindSocketEvents(k, socket, isHost = false, allRoster = []) {
     for (const b of bosses) {
       b.setHP?.(data.hp);
       if (Number.isFinite(data.x) && Number.isFinite(data.y)) {
-        b.pos = b.pos.lerp(k.vec2(data.x, data.y), 0.35);
+        const target = k.vec2(data.x, data.y);
+        if (!b.netTargetPos || b.pos.dist(target) > 900) {
+          b.pos = target;
+        }
+        b.netTargetPos = target;
+      }
+      if (data.state && b.state !== data.state && typeof b.enterState === "function") {
+        b.enterState(data.state);
+      }
+      if (typeof data.flipX === "boolean") {
+        b.flipX = data.flipX;
       }
     }
   });
@@ -740,13 +804,14 @@ export function removeRemotePlayer(id) {
 
 function broadcastLocalState(player) {
   if (!player?.pos) return;
+  const fallbackAnim = player.pos.y > 0 ? "idle" : "idle-boat";
   const payload = {
     session_id: activeSessionId,
     id: localPlayerId,
     x: Math.round(player.pos.x),
     y: Math.round(player.pos.y),
     flipX: Boolean(player.flipX),
-    anim: player.curAnim?.() || "idle",
+    anim: player.curAnim?.() || fallbackAnim,
     hp: Math.round(stats.hp),
     o2: Math.round(stats.o2),
     sosDowned: Boolean(stats.isSosDowned),

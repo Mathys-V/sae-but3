@@ -258,6 +258,7 @@ export function initDivingGame(canvasElement, multiplayerOptions = {}) {
 
     // Fait apparaître les obstacles interactifs & toute la faune de l'océan (Zones 1, 2, 3)
     stats.isMultiplayer = Boolean(multiplayerOptions?.isMultiplayer);
+    stats.isHost = stats.isMultiplayer ? Boolean(multiplayerOptions?.isHost) : true;
     stats.playerCount = stats.isMultiplayer
       ? Math.max(2, multiplayerOptions?.playerList?.length || 2)
       : 1;

@@ -52,7 +52,10 @@ function isSalonGameUnlocked(slug, cursusStatus, salonDemoAll) {
   return true;
 }
 
-function getPlayerStatusLabel(isPlayerHost, readyFlag) {
+function getPlayerStatusLabel(isPlayerHost, readyFlag, connectedFlag) {
+  if (connectedFlag === false) {
+    return isPlayerHost ? "⏳ Déco (transfert…)" : "⏳ Déconnexion…";
+  }
   if (isPlayerHost) return "Hôte";
   return readyFlag ? "✓ Prêt" : "En attente";
 }
@@ -84,7 +87,9 @@ function SalonPlayerSeat({ player, index, players, userId, avatar, role }) {
       />
       <div className="salon-player-name">
         <strong>{player.pseudo}</strong>
-        <span>{getPlayerStatusLabel(isPlayerHost, player.ready_flag)}</span>
+        <span>
+          {getPlayerStatusLabel(isPlayerHost, player.ready_flag, player.connected_flag)}
+        </span>
       </div>
     </div>
   );
@@ -320,10 +325,13 @@ function SalonPage() {
     void syncOnce();
 
     const interval = window.setInterval(() => {
-      if (!chatConnectedRef.current) {
-        void syncOnce();
-      }
-    }, 5000);
+      void syncOnce();
+    }, 4000);
+
+    const handleWindowFocus = () => {
+      void syncOnce();
+    };
+    window.addEventListener("focus", handleWindowFocus);
 
     let socket = null;
     try {
@@ -422,6 +430,7 @@ function SalonPage() {
     return () => {
       active = false;
       window.clearInterval(interval);
+      window.removeEventListener("focus", handleWindowFocus);
       socket.off("connect", handleConnect);
       socket.off("disconnect", handleDisconnect);
       socket.off("connect_error", handleConnectError);
@@ -552,21 +561,30 @@ function SalonPage() {
     });
   };
 
+function emitLeaveRoomWithAck(socket, sessionId) {
+  if (!socket?.connected) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(resolve, 350);
+    socket.emit("leave_room", { session_id: sessionId }, () => {
+      window.clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
   const leaveRoom = async () => {
     if (!token || !sessionId || actionLoading) return;
     setActionLoading(true);
     setSyncError("");
 
     try {
-      const activeSocket = getSocket();
-      if (activeSocket?.connected) {
-        activeSocket.emit("leave_room", { session_id: sessionId });
-      }
       const result = await leaveMultiplayerSession(token, sessionId);
       if (!result.success) {
         setSyncError(result.error);
         return;
       }
+      const activeSocket = getSocket();
+      await emitLeaveRoomWithAck(activeSocket, sessionId);
       clearAllMultiplayerStorage();
       navigate("/multijoueur");
     } catch {

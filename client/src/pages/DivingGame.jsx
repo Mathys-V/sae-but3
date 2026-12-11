@@ -111,7 +111,22 @@ function DivingGame({
   useEffect(() => {
     if (!resolvedIsMulti || !resolvedSocket || !resolvedSessionId) return undefined;
     const rejoin = () => {
-      resolvedSocket.emit("join_room", { session_id: resolvedSessionId });
+      resolvedSocket.emit("join_room", { session_id: resolvedSessionId }, (ack) => {
+        if (ack && !ack.success) {
+          clearActiveMultiplayerContext();
+          window.dispatchEvent(
+            new CustomEvent("plongee-sync-roster", { detail: { players: [] } }),
+          );
+          return;
+        }
+        if (Array.isArray(ack?.session?.players)) {
+          window.dispatchEvent(
+            new CustomEvent("plongee-sync-roster", {
+              detail: { players: ack.session.players },
+            }),
+          );
+        }
+      });
     };
     const onReturnedSalon = (payload) => {
       if (payload?.session_id && Number(payload.session_id) !== Number(resolvedSessionId)) {

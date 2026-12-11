@@ -343,13 +343,13 @@ function EvilRegisterForm({
 
 function ConnexionMCJV() {
   const navigate = useNavigate();
-  const { login, loginAsGuest } = useAuthStore();
+  const { login, loginAsGuest, sessionNotice, clearSessionNotice } = useAuthStore();
   const [activeTab, setActiveTab] = useState("enseignants");
   const [selectedInstitution, setSelectedInstitution] = useState(
     () => localStorage.getItem("PasMesCoursJV-institution") || institutions[0],
   );
   const [loginMessage, setLoginMessage] = useState("");
-  const [isEvil, setIsEvil] = useState(false);
+  const [isEvil, setIsEvil] = useState(() => Boolean(sessionNotice));
   const [authMode, setAuthMode] = useState("login"); // 'login' | 'register'
   const [evilIdentifier, setEvilIdentifier] = useState("");
   const [evilPassword, setEvilPassword] = useState("");
@@ -359,8 +359,14 @@ function ConnexionMCJV() {
   const [regPassword, setRegPassword] = useState("");
   const [regConfirmPassword, setRegConfirmPassword] = useState("");
   const [showRegPassword, setShowRegPassword] = useState(false);
-  const [authError, setAuthError] = useState("");
+  const [authError, setAuthError] = useState(() => sessionNotice || "");
   const [authSuccess, setAuthSuccess] = useState("");
+
+  useEffect(() => {
+    if (sessionNotice) {
+      clearSessionNotice();
+    }
+  }, [sessionNotice, clearSessionNotice]);
   const [isAuthSubmitting, setIsAuthSubmitting] = useState(false);
   const [loginButtonPosition, setLoginButtonPosition] = useState(null);
   const [popUpButtons, setPopUpButtons] = useState([]);

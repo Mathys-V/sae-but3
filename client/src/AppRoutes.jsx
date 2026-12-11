@@ -19,11 +19,13 @@ import FinalBossGame from "./pages/FinalBossGame.jsx";
 import SuccessPage from "./pages/SuccessPage.jsx";
 import MultiplayerPage from "./pages/MultiplayerPage.jsx";
 import SalonPage from "./pages/SalonPage.jsx";
+import MobileBlocker from "./components/MobileBlocker.jsx";
 import "./App.css";
 
 function AppRoutes() {
   return (
-    <Routes>
+    <MobileBlocker>
+      <Routes>
       <Route element={<SiteLayout />}>
         <Route index element={<Navigate to="/connexionMCJV" replace />} />
         <Route path="connexionMCJV" element={<ConnexionMCJV />} />
@@ -53,7 +55,8 @@ function AppRoutes() {
       </Route>
 
       <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+      </Routes>
+    </MobileBlocker>
   );
 }
 
