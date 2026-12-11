@@ -86,6 +86,7 @@ export default function CasinoGame() {
   const [message, setMessage] = useState(
     "Choisis ton tour et tente le jackpot !",
   );
+  const [spinHistory, setSpinHistory] = useState([]);
   const spinLock = useRef(false);
   const animationRef = useRef(null);
   const stopTimersRef = useRef([]);
@@ -202,8 +203,16 @@ export default function CasinoGame() {
           if (winnings > 0) {
             useEconomyStore.getState().addWinnings(winnings);
             setMessage(`Gagné ! +${winnings} coins`);
+            setSpinHistory((history) => [
+              { reels: result, winnings, id: Date.now() },
+              ...history,
+            ].slice(0, 5));
           } else {
             setMessage("Perdu… retente ta chance !");
+            setSpinHistory((history) => [
+              { reels: result, winnings: 0, id: Date.now() },
+              ...history,
+            ].slice(0, 5));
           }
           setIsSpinning(false);
           spinLock.current = false;
@@ -223,7 +232,7 @@ export default function CasinoGame() {
   const cannotAfford = freeSpins <= 0 && coins < BET_AMOUNT;
 
   return (
-    <main className="mx-auto flex w-full max-w-7xl flex-col gap-8 p-4 text-white sm:p-6">
+    <main className="casino-slots mx-auto flex w-full max-w-7xl flex-col gap-8 p-4 text-white sm:p-6">
       <audio
         ref={audioRef}
         className="casino-intro-audio"
@@ -234,7 +243,7 @@ export default function CasinoGame() {
       />
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(260px,0.8fr)_minmax(360px,1.2fr)]">
-        <section className="order-2 rounded-xl border-2 border-gray-700 bg-gray-900 p-4 shadow-xl lg:order-1 sm:p-6">
+        <section className="casino-slot-prizes order-2 rounded-xl border-2 border-gray-700 bg-gray-900 p-4 shadow-xl lg:order-1 sm:p-6">
           <h2 className="mb-4 border-b border-gray-700 pb-3 text-center text-xl font-black text-amber-200 sm:text-2xl">
             Tableau des gains
           </h2>
@@ -269,7 +278,7 @@ export default function CasinoGame() {
           </p>
         </section>
 
-        <section className="order-1 flex flex-col items-center rounded-xl border border-gray-700 bg-gray-950 p-4 shadow-2xl lg:order-2 sm:p-6">
+        <section className="casino-slot-panel order-1 flex flex-col items-center rounded-xl border border-gray-700 bg-gray-950 p-4 shadow-2xl lg:order-2 sm:p-6">
           <div className="mb-4 flex w-full flex-wrap items-center justify-center gap-2 sm:gap-3">
             <div className="rounded-lg border border-amber-700/70 bg-gray-900 px-3 py-2 text-sm font-bold sm:text-base">
               Banque <span className="text-amber-300">${coins}</span>
@@ -349,6 +358,29 @@ export default function CasinoGame() {
           >
             {message}
           </p>
+          {spinHistory.length > 0 && (
+            <div className="slot-history" aria-label="Derniers résultats">
+              <span>Derniers tours</span>
+              <div className="slot-history-list">
+                {spinHistory.map((entry) => (
+                  <div
+                    className={entry.winnings > 0 ? "is-win" : ""}
+                    key={entry.id}
+                    title={
+                      entry.winnings > 0
+                        ? `Gain : ${entry.winnings} coins`
+                        : "Tour perdu"
+                    }
+                  >
+                    {entry.reels.map((symbol, index) => (
+                      <SlotSymbol key={`${entry.id}-${index}`} symbol={symbol} small />
+                    ))}
+                    <b>{entry.winnings > 0 ? `+${entry.winnings}` : "—"}</b>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <button
             type="button"
             onClick={startNewGame}

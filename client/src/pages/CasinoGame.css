@@ -169,6 +169,141 @@
   text-shadow: 0 2px 4px #000;
 }
 
+.slot-history {
+  width: min(100%, 460px);
+  margin-top: 4px;
+  padding: 8px;
+  border: 1px solid rgb(212 167 74 / 45%);
+  border-radius: 10px;
+  background: rgb(8 10 18 / 82%);
+  text-align: left;
+}
+
+.slot-history > span {
+  display: block;
+  margin-bottom: 6px;
+  color: #cbb989;
+  font-size: 10px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+
+.slot-history-list {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.slot-history-list > div {
+  display: grid;
+  grid-template-columns: repeat(3, 20px);
+  gap: 0;
+  justify-content: center;
+  min-height: 42px;
+  place-items: center;
+  border: 1px solid #343443;
+  border-radius: 6px;
+  background: #151723;
+}
+
+.slot-history-list > div.is-win {
+  border-color: #bd9b43;
+  box-shadow: 0 0 12px rgb(255 202 76 / 18%);
+}
+
+.slot-history-list b {
+  grid-column: 1 / -1;
+  color: #aaa2a1;
+  font-size: 11px;
+}
+
+.slot-history-list .is-win b {
+  color: #ffe276;
+}
+
+.casino-slots {
+  color: #fff3ce;
+  font-family: "VCR_OSD", "Courier New", monospace;
+  font-size: 13px;
+  image-rendering: pixelated;
+}
+
+.casino-slots .casino-slot-prizes,
+.casino-slots .casino-slot-panel {
+  border: 3px solid #d6a94f;
+  border-radius: 0;
+  background-color: #17131b;
+  box-shadow: 4px 4px 0 #07060a, inset 0 0 0 2px #33253a;
+}
+
+.casino-slots .casino-slot-prizes h2 {
+  border-color: #715737;
+  color: #ffe58d;
+  font-family: "Alagard", "VCR_OSD", monospace;
+  letter-spacing: 0.06em;
+}
+
+.casino-slots .casino-slot-prizes h3,
+.casino-slots .casino-slot-prizes > p {
+  color: #c9b98b;
+}
+
+.casino-slots .casino-slot-prizes ul > li {
+  border: 2px solid #4d4051;
+  border-radius: 0;
+  background: #211b29;
+  font-family: "VCR_OSD", "Courier New", monospace;
+}
+
+.casino-slot-page {
+  border: 3px solid #d6a94f !important;
+  border-radius: 0 !important;
+  background-image:
+    linear-gradient(rgb(8 8 14 / 48%), rgb(8 8 14 / 64%)),
+    url("/assets/casino/casinobg.jpg");
+  image-rendering: pixelated;
+}
+
+.slot-machine {
+  border-radius: 0;
+  filter: drop-shadow(4px 5px 0 #08060b);
+}
+
+.slot-price-sign,
+.slot-spin-button {
+  font-family: "VCR_OSD", "Courier New", monospace;
+}
+
+.slot-bank-display,
+.slot-reel-window,
+.slot-reel,
+.slot-reel-cell {
+  border-radius: 0;
+}
+
+.slot-result-message {
+  color: #ffe58d;
+  font-family: "VCR_OSD", "Courier New", monospace;
+  font-size: 12px;
+}
+
+.casino-slots button {
+  border-radius: 0 !important;
+  font-family: "VCR_OSD", "Courier New", monospace;
+  image-rendering: pixelated;
+}
+
+.casino-slots .slot-history {
+  border: 2px solid #9d7c3b;
+  border-radius: 0;
+  background: #111019;
+}
+
+.casino-slots .slot-history-list > div {
+  border-radius: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .slot-symbol.is-spinning {
     animation: none;
