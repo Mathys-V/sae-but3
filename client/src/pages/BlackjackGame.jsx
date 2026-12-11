@@ -705,6 +705,13 @@ function StatusIcon({ phase }) {
   return "!";
 }
 
+function getDisplayPhase(isMultiplayer, multiPhase, phase) {
+  if (!isMultiplayer) return phase;
+  if (multiPhase === "playing") return "playing";
+  if (multiPhase === "finished") return "finished";
+  return "ready";
+}
+
 export default function BlackjackGame({
   socket: propSocket = null,
   sessionId: propSessionId = null,
@@ -806,13 +813,7 @@ export default function BlackjackGame({
     myMultiPlayer?.cards?.length === 2 &&
     Number(myMultiPlayer?.balance) >= Number(myMultiPlayer?.bet);
 
-  const displayPhase = isSalonMulti
-    ? multiPhase === "playing"
-      ? "playing"
-      : multiPhase === "finished"
-        ? "finished"
-        : "ready"
-    : phase;
+  const displayPhase = getDisplayPhase(isSalonMulti, multiPhase, phase);
   const displayBankroll = isSalonMulti
     ? Number(myMultiPlayer?.balance ?? bankroll)
     : bankroll;
