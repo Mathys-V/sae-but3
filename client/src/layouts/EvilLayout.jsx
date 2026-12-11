@@ -33,7 +33,7 @@ import {
 import { connectSocket, disconnectSocket, getSocket } from "../services/socket";
 import rouletteBackground from "../assets/backgrounds/roulettebg.png";
 import flamingoBackground from "../assets/backgrounds/flamingobg.png";
-import tableBackground from "../assets/backgrounds/tablebg.jpeg";
+import tableBackground from "../assets/backgrounds/tablebg.webp";
 
 function getPageBackground(pathname) {
   if (pathname === "/casino") return flamingoBackground;
@@ -358,8 +358,17 @@ function EvilLayout() {
   const isSalon = location.pathname === "/salon";
   const { muted, toggleMute } = useAudioSettingsStore();
   useSiteAudio(location.pathname);
-  const { user, userId, token, role, isGuest, guestSessionId, avatar, logout, setSessionNotice } =
-    useAuthStore();
+  const {
+    user,
+    userId,
+    token,
+    role,
+    isGuest,
+    guestSessionId,
+    avatar,
+    logout,
+    setSessionNotice,
+  } = useAuthStore();
   const { coins, reloadForCurrentAccount } = useEconomyStore();
   const syncKeybindingsFromServer = useKeybindingsStore(
     (s) => s.syncFromServer,
@@ -516,9 +525,19 @@ function EvilLayout() {
 
     return () => {
       socket?.off("force_logout", onForceLogoutSocket);
-      window.removeEventListener("evil-session-replaced", onSessionReplacedEvent);
+      window.removeEventListener(
+        "evil-session-replaced",
+        onSessionReplacedEvent,
+      );
     };
-  }, [token, isGuest, logout, setSessionNotice, reloadForCurrentAccount, navigate]);
+  }, [
+    token,
+    isGuest,
+    logout,
+    setSessionNotice,
+    reloadForCurrentAccount,
+    navigate,
+  ]);
 
   const diplomaData = useMemo(
     () => loadDiplomaData(),
@@ -610,7 +629,7 @@ function EvilLayout() {
     ? "flex-1 w-full p-0"
     : isBlackjack
       ? "flex-1 w-full casino-page-stage blackjack-page-stage"
-    : getLayoutContentClass(isDiving, isSalon, isCasino, isBossRoute);
+      : getLayoutContentClass(isDiving, isSalon, isCasino, isBossRoute);
 
   let casinoBackgroundImage = `url("${pageBackground}")`;
   if (casinoIntroBackground) {

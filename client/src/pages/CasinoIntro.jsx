@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import rouletteImage from "../assets/backgrounds/roulettebg.png";
-import tableImage from "../assets/backgrounds/tablebg.jpeg";
+import tableImage from "../assets/backgrounds/tablebg.webp";
 import { getPersonalRecord, markGamePlayed } from "../utils/personalRecords";
 import { useSyncedAudioElement } from "../utils/siteAudio.js";
 import { useEconomyStore } from "../game/casino/economyStore.js";

@@ -48,7 +48,7 @@ Les ressources sonores et graphiques d'Evil MesCoursJV combinent des créations 
 
 ## 🎰 Casino des Probas & Blackjack (`casino/` & `src/assets/`)
 
-- **Décors & Visuels (`casino/casinobg.jpg`, `vegasPanel.png`, `roulettebg.png`, `flamingobg.png`, `tablebg.png`, `slot.png`)** : Visuels intégrés pour le Casino Las Probas (**Équipe SAE-BUT3** & ressources web libres).
+- **Décors & Visuels (`casino/casinobg.jpg`, `vegasPanel.png`, `roulettebg.png`, `flamingobg.png`, `tablebg.webp`, `slot.png`)** : Visuels intégrés pour le Casino Las Probas (**Équipe SAE-BUT3** & ressources web libres).
 - **Bandes-son (`Accueil casino.mp3`, `Casino Chill.mp3`, `casino machine.mp3`)** : Pistes d'ambiance Casino SAE-BUT3.
 
 ## 🏰 Portail, Avatars & Interface (`ui/`)

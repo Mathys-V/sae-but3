@@ -24,7 +24,7 @@ tuto-sprites-sae | doyen_404_tuto_sheet.png, bg_salle_tuto.png, tuto_target_bug.
 tuto-audio | Musique d'entraînement & bruitages d'interaction | 4 Chiptunes (Adventure), 512 Sound Effects 8-bit & 51 UI Sound Effects | Juhani Junkala (SubspaceAudio) & Kenney | CC0 1.0 | https://opengameart.org/content/4-chiptunes-adventure
 
 @ casino | 🎰 | Casino des Probas & Blackjack (R1.06) | /casino • /machine • /blackjack | Fonds de tables, machine à sous, enseigne Vegas et musiques d'ambiance du casino mathématique.
-casino-visuals | slot.png, vegasPanel.png, casinobg.jpg, roulettebg.png, flamingobg.png, tablebg.png | Décors, machine à sous et tables du Casino Las Probas | Équipe SAE-BUT3 & ressources web libres | Projet SAE | -
+casino-visuals | slot.png, vegasPanel.png, casinobg.jpg, roulettebg.png, flamingobg.png, tablebg.webp | Décors, machine à sous et tables du Casino Las Probas | Équipe SAE-BUT3 & ressources web libres | Projet SAE | -
 casino-audio | Accueil casino.mp3, Casino Chill.mp3, casino machine.mp3 | Bandes-son d'ambiance Casino Las Probas | Ressources audio Casino SAE-BUT3 | Projet SAE | -
 
 @ ihm | 👁️ | L'Œil Critique — Audit IHM (R3.01) | /evil/jeux/ihm-clash | Musique chiptune arcade, effets sonores de validation/erreur et 80 scènes d'audit ergonomique.

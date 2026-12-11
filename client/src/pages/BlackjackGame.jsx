@@ -126,7 +126,7 @@ function MultiplayerBlackjackTable({
       <div
         className="blackjack-dealer is-default"
         role="img"
-        aria-label="Croupier Masson"
+        aria-label="Croupier"
       />
       {multiState && (
         <>
@@ -287,7 +287,7 @@ function getDealerAriaLabel(mood) {
     lose: "Le croupier est triste : la banque perd",
     drawing: "Le croupier distribue une carte",
   };
-  return labels[mood] || "Croupier Masson";
+  return labels[mood] || "Croupier";
 }
 
 function ActionButtons({ onHit, onStand, onDouble, canDouble, score }) {

@@ -125,7 +125,7 @@
   width: 210px;
   height: var(--dealer-height);
   transform: translateX(-50%);
-  background-image: url("/assets/casino/Masson.png");
+  background-image: url("/assets/casino/Masson.webp");
   background-repeat: no-repeat;
   background-size: 400% 100%;
   image-rendering: pixelated;
@@ -250,7 +250,7 @@
   width: min(96%, 720px);
   aspect-ratio: 9 / 4;
   transform: translate(-50%, -50%);
-  background-image: url("/assets/casino/bannieres.png");
+  background-image: url("/assets/casino/bannieres.webp");
   background-repeat: no-repeat;
   background-size: 100% 300%;
   image-rendering: pixelated;
