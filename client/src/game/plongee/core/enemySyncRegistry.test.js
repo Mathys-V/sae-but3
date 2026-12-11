@@ -109,3 +109,17 @@ test("stepRemoteEnemyInterpolation ignore requin-boss pour éviter un conflit av
   assert.equal(boss.pos.x, 2400);
   assert.equal(boss.pos.y, 10850);
 });
+
+test("setEnemySyncRole restaure entity.move quand un guest est promu hôte", () => {
+  clearEnemySyncRegistry();
+  setEnemySyncRole({ isMultiplayer: true, isHost: false });
+
+  const enemy = makeFakeEnemy("z1_g0_0", 100, 200);
+  registerSyncedEnemy("z1_g0_0", enemy);
+  enemy.move(25, 0);
+  assert.equal(enemy.getMoveCalls().length, 0);
+
+  setEnemySyncRole({ isMultiplayer: true, isHost: true });
+  enemy.move(25, 0);
+  assert.equal(enemy.getMoveCalls().length, 1);
+});

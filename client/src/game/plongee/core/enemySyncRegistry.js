@@ -10,10 +10,19 @@ let lastFullBroadcastAt = 0;
 const _pruneBuf = [];
 
 export function setEnemySyncRole({ isMultiplayer = false, isHost = true } = {}) {
+  const prevRemote = syncRole.isMultiplayer && !syncRole.isHost;
   syncRole = {
     isMultiplayer: Boolean(isMultiplayer),
     isHost: Boolean(isHost),
   };
+  const nowHost = !isRemoteEnemyClient();
+  if (prevRemote && nowHost) {
+    for (const entity of enemyRegistry.values()) {
+      if (entity?.exists?.() && typeof entity._origMove === "function") {
+        entity.move = entity._origMove;
+      }
+    }
+  }
 }
 
 export function isRemoteEnemyClient() {
@@ -85,6 +94,7 @@ export function registerSyncedEnemy(enemyId, entity) {
   enemyRegistry.set(enemyId, entity);
   if (isRemoteEnemyClient()) {
     if (typeof entity.move === "function") {
+      if (!entity._origMove) entity._origMove = entity.move;
       entity.move = () => {};
     }
     if (entity.pos && !entity.is?.("requin-boss")) {

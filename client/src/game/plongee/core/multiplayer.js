@@ -22,6 +22,7 @@ import {
   collectNearbyEnemiesSnapshot,
   setEnemyHitBroadcaster,
   setEnemyRespawnBroadcaster,
+  setEnemySyncRole,
   stepRemoteEnemyInterpolation,
 } from "./enemySyncRegistry.js";
 
@@ -62,8 +63,18 @@ export function setupMultiplayer(k, localPlayer, options = {}) {
   lastBroadcastTime = 0;
   lastBossBroadcastTime = 0;
   lastEnemiesBroadcastTime = 0;
-  const isHost = Boolean(options.isHost);
+  let isHost = Boolean(options.isHost);
   const allRoster = Array.isArray(options.initialPlayers) ? options.initialPlayers : [];
+
+  const applyHostRoleFromSnapshot = (snapshot) => {
+    if (!snapshot || snapshot.host_id == null) return;
+    const nextIsHost = String(snapshot.host_id) === localPlayerId;
+    if (nextIsHost === isHost) return;
+    isHost = nextIsHost;
+    stats.isHost = nextIsHost;
+    setEnemySyncRole({ isMultiplayer: Boolean(options.isMultiplayer), isHost: nextIsHost });
+    console.info("[Plongee Multi] Changement d'hôte détecté -> isHost =", isHost);
+  };
 
   let destroyLocalTag = null;
   if (options.isMultiplayer && localPlayer?.exists?.()) {
@@ -94,7 +105,7 @@ export function setupMultiplayer(k, localPlayer, options = {}) {
   }
 
   if (activeSocket) {
-    bindSocketEvents(k, activeSocket, isHost, allRoster);
+    bindSocketEvents(k, activeSocket, () => isHost, allRoster, applyHostRoleFromSnapshot);
     setEnemyHitBroadcaster((hitPayload) => {
       activeSocket?.emit?.("plongee_enemy_hit", {
         session_id: activeSessionId,
@@ -106,6 +117,29 @@ export function setupMultiplayer(k, localPlayer, options = {}) {
         session_id: activeSessionId,
         ...respawnPayload,
       });
+    });
+    const syncRoomMembership = () => {
+      if (!activeSessionId || !activeSocket?.connected) return;
+      activeSocket.emit("join_room", { session_id: activeSessionId }, (ack) => {
+        if (ack?.success && ack?.session) {
+          applyHostRoleFromSnapshot(ack.session);
+          if (Array.isArray(ack.session.players)) {
+            reconcileRemoteRoster(k, ack.session.players, allRoster);
+          }
+        }
+      });
+    };
+    registerSocketListener(activeSocket, "connect", syncRoomMembership);
+    syncRoomMembership();
+  }
+
+  if (options.isMultiplayer) {
+    console.info("[Plongee Multi] Init", {
+      isHost,
+      sessionId: activeSessionId,
+      localPlayerId,
+      remoteCount: remotePlayers.size,
+      socketConnected: Boolean(activeSocket?.connected),
     });
   }
 
@@ -649,9 +683,16 @@ function reconcileRemoteRoster(k, playersList = [], allRoster = []) {
   }
 }
 
-function bindSocketEvents(k, socket, isHost = false, allRoster = []) {
+function bindSocketEvents(
+  k,
+  socket,
+  getIsHost = () => false,
+  allRoster = [],
+  onRoomSnapshot = null,
+) {
   registerSocketListener(socket, "room_state", (snapshot) => {
     if (!snapshot || Number(snapshot.session_id) !== Number(activeSessionId)) return;
+    onRoomSnapshot?.(snapshot);
     if (Array.isArray(snapshot.players)) {
       reconcileRemoteRoster(k, snapshot.players, allRoster);
     }
@@ -724,12 +765,12 @@ function bindSocketEvents(k, socket, isHost = false, allRoster = []) {
   });
 
   registerSocketListener(socket, "sync_enemies", (data) => {
-    if (isHost) return;
+    if (getIsHost()) return;
     applyHostEnemiesSnapshot(k, data?.enemies);
   });
 
   registerSocketListener(socket, "plongee_enemy_respawn", (data) => {
-    if (isHost) return;
+    if (getIsHost()) return;
     applyRemoteEnemyRespawn(data?.enemyId, data?.x, data?.y);
   });
 
@@ -781,7 +822,7 @@ function bindSocketEvents(k, socket, isHost = false, allRoster = []) {
 
   registerSocketListener(socket, "sync_boss", (data) => {
     if (!data || typeof data.hp !== "number" || stats.bossDefeated) return;
-    if (isHost && !data.killed) return;
+    if (getIsHost() && !data.killed) return;
     stats.bossHp = data.hp;
     const bosses = k.get("requin-boss");
     if (data.killed || data.hp <= 0) {

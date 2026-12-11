@@ -208,6 +208,9 @@ export function spawnBossRequin(k, startX, startY, player) {
   const ZONE3_MAX_Y = 11800;
   const isBossGuest = () => isRemoteEnemyClient();
 
+  _cachedDivers.length = 0;
+  _lastDiverCacheMs = 0;
+
   stats.bossHp = 600;
   stats.bossMaxHp = 600;
   stats.bossActive = false;
