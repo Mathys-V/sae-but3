@@ -170,6 +170,21 @@ export function setupMultiplayer(k, localPlayer, options = {}) {
 
   const _anchorBuf = [];
 
+  const syncHostEnemies = () => {
+    _anchorBuf.length = 0;
+    if (localPlayer?.pos) _anchorBuf.push(localPlayer.pos);
+    for (const r of remotePlayers.values()) {
+      if (r?.pos) _anchorBuf.push(r.pos);
+    }
+    const enemies = collectNearbyEnemiesSnapshot(_anchorBuf, 1650);
+    if (enemies.length > 0) {
+      activeSocket.emit("sync_enemies", {
+        session_id: activeSessionId,
+        enemies,
+      });
+    }
+  };
+
   const unregisterLoop = k.onUpdate(() => {
     if (stats.isUserPaused) return;
     const now = k.time();
@@ -186,18 +201,7 @@ export function setupMultiplayer(k, localPlayer, options = {}) {
 
     if (isHost && activeSocket && now - lastEnemiesBroadcastTime >= 0.05) {
       lastEnemiesBroadcastTime = now;
-      _anchorBuf.length = 0;
-      if (localPlayer?.pos) _anchorBuf.push(localPlayer.pos);
-      for (const r of remotePlayers.values()) {
-        if (r?.pos) _anchorBuf.push(r.pos);
-      }
-      const enemies = collectNearbyEnemiesSnapshot(_anchorBuf, 1650);
-      if (enemies.length > 0) {
-        activeSocket.emit("sync_enemies", {
-          session_id: activeSessionId,
-          enemies,
-        });
-      }
+      syncHostEnemies();
     }
 
     if (!isHost && options.isMultiplayer) {
@@ -744,40 +748,48 @@ function bindSocketEvents(k, socket, isHost = false, allRoster = []) {
     }
   });
 
+  const applyRemoteBossKilled = (bosses, time) => {
+    stats.bossDefeated = true;
+    stats.bossActive = false;
+    stats.isTimerRunning = false;
+    for (const b of bosses) {
+      if (b.exists?.()) k.destroy(b);
+    }
+    window.dispatchEvent(
+      new CustomEvent("plongee-victory", {
+        detail: { time: time || stats.gameTimer },
+      }),
+    );
+  };
+
+  const applyRemoteBossState = (b, data) => {
+    b.setHP?.(data.hp);
+    if (Number.isFinite(data.x) && Number.isFinite(data.y)) {
+      const target = k.vec2(data.x, data.y);
+      if (!b.netTargetPos || b.pos.dist(target) > 900) {
+        b.pos = target;
+      }
+      b.netTargetPos = target;
+    }
+    if (data.state && b.state !== data.state && typeof b.enterState === "function") {
+      b.enterState(data.state);
+    }
+    if (typeof data.flipX === "boolean") {
+      b.flipX = data.flipX;
+    }
+  };
+
   registerSocketListener(socket, "sync_boss", (data) => {
     if (!data || typeof data.hp !== "number" || stats.bossDefeated) return;
     if (isHost && !data.killed) return;
     stats.bossHp = data.hp;
     const bosses = k.get("requin-boss");
     if (data.killed || data.hp <= 0) {
-      stats.bossDefeated = true;
-      stats.bossActive = false;
-      stats.isTimerRunning = false;
-      for (const b of bosses) {
-        if (b.exists?.()) k.destroy(b);
-      }
-      window.dispatchEvent(
-        new CustomEvent("plongee-victory", {
-          detail: { time: data.time || stats.gameTimer },
-        }),
-      );
+      applyRemoteBossKilled(bosses, data.time);
       return;
     }
     for (const b of bosses) {
-      b.setHP?.(data.hp);
-      if (Number.isFinite(data.x) && Number.isFinite(data.y)) {
-        const target = k.vec2(data.x, data.y);
-        if (!b.netTargetPos || b.pos.dist(target) > 900) {
-          b.pos = target;
-        }
-        b.netTargetPos = target;
-      }
-      if (data.state && b.state !== data.state && typeof b.enterState === "function") {
-        b.enterState(data.state);
-      }
-      if (typeof data.flipX === "boolean") {
-        b.flipX = data.flipX;
-      }
+      applyRemoteBossState(b, data);
     }
   });
 }

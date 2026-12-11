@@ -350,8 +350,6 @@ def _schedule_disconnect_eviction(
                 clear_room_chat_state(session_id)
             elif result.get("snapshot") is not None:
                 await sio.emit("room_state", result["snapshot"], room=room)
-        except asyncio.CancelledError:
-            raise
         finally:
             _pending_disconnect_tasks.pop((session_id, user_id), None)
 

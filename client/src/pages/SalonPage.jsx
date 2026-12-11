@@ -44,6 +44,17 @@ function getLaunchTitle(isHost, gameId, playerCount, status) {
   return "Lancer la partie pour tout le salon !";
 }
 
+function emitLeaveRoomWithAck(socket, sessionId) {
+  if (!socket?.connected) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(resolve, 350);
+    socket.emit("leave_room", { session_id: sessionId }, () => {
+      window.clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
 function isSalonGameUnlocked(slug, cursusStatus, salonDemoAll) {
   if (salonDemoAll) return true;
   if (slug === "ihm-clash") return Boolean(cursusStatus?.but2Unlocked);
@@ -560,17 +571,6 @@ function SalonPage() {
       }
     });
   };
-
-function emitLeaveRoomWithAck(socket, sessionId) {
-  if (!socket?.connected) return Promise.resolve();
-  return new Promise((resolve) => {
-    const timer = window.setTimeout(resolve, 350);
-    socket.emit("leave_room", { session_id: sessionId }, () => {
-      window.clearTimeout(timer);
-      resolve();
-    });
-  });
-}
 
   const leaveRoom = async () => {
     if (!token || !sessionId || actionLoading) return;

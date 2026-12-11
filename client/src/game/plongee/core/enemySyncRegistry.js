@@ -98,6 +98,15 @@ export function registerSyncedEnemy(enemyId, entity) {
   });
 }
 
+function isNearAnyAnchor(pos, validAnchors, radiusSq) {
+  for (const anchor of validAnchors) {
+    const dx = pos.x - anchor.x;
+    const dy = pos.y - anchor.y;
+    if (dx * dx + dy * dy <= radiusSq) return true;
+  }
+  return false;
+}
+
 export function collectNearbyEnemiesSnapshot(anchorPositions = [], radius = 1800) {
   const validAnchors = (anchorPositions || []).filter(
     (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y),
@@ -116,18 +125,7 @@ export function collectNearbyEnemiesSnapshot(anchorPositions = [], radius = 1800
     if (!entity?.exists?.() || !entity.pos) continue;
     if (entity.is?.("requin-boss")) continue;
     if (entity._deathHandled || entity.state === "death" || entity.state === "explode") continue;
-
-    let nearPlayer = false;
-    for (let i = 0; i < validAnchors.length; i += 1) {
-      const anchor = validAnchors[i];
-      const dx = entity.pos.x - anchor.x;
-      const dy = entity.pos.y - anchor.y;
-      if (dx * dx + dy * dy <= radiusSq) {
-        nearPlayer = true;
-        break;
-      }
-    }
-    if (!nearPlayer) continue;
+    if (!isNearAnyAnchor(entity.pos, validAnchors, radiusSq)) continue;
 
     const hpVal = typeof entity.hp === "function" ? Math.round(entity.hp()) : 1;
     if (hpVal <= 0) continue;
@@ -270,8 +268,8 @@ export function stepRemoteEnemyInterpolation(k, localPlayerPos = null) {
     entity.pos.y += (goalY - entity.pos.y) * alpha;
   }
 
-  for (let i = 0; i < _pruneBuf.length; i += 1) {
-    k.destroy?.(_pruneBuf[i]);
+  for (const entity of _pruneBuf) {
+    k.destroy?.(entity);
   }
   _pruneBuf.length = 0;
 }
@@ -285,6 +283,27 @@ export function notifyLocalEnemyHit(entity, damage) {
     newHp: Math.round(remainingHp),
     killed: !entity.exists?.() || remainingHp <= 0,
   });
+}
+
+function spawnRemoteHitParticles(k, pos) {
+  if (!pos || typeof k.add !== "function" || typeof k.rect !== "function") return;
+  for (let i = 0; i < 6; i += 1) {
+    const fx = k.add([
+      k.rect(k.rand(3, 6), k.rand(3, 6)),
+      k.pos(pos.add(k.rand(-12, 12), k.rand(-12, 12))),
+      k.color(k.rgb(239, 68, 68)),
+      k.opacity(0.9),
+      k.z(60),
+    ]);
+    const vx = k.rand(-80, 80);
+    const vy = k.rand(-95, 15);
+    fx.onUpdate(() => {
+      fx.pos.x += vx * k.dt();
+      fx.pos.y += vy * k.dt();
+      fx.opacity -= 2.4 * k.dt();
+      if (fx.opacity <= 0) k.destroy(fx);
+    });
+  }
 }
 
 export function applyRemoteEnemyHit(k, payload) {
@@ -317,25 +336,7 @@ export function applyRemoteEnemyHit(k, payload) {
     stats.bossHp = Math.max(0, Number(newHp) || 0);
   }
 
-  if (entity.pos && typeof k.add === "function" && typeof k.rect === "function") {
-    for (let i = 0; i < 6; i += 1) {
-      const fx = k.add([
-        k.rect(k.rand(3, 6), k.rand(3, 6)),
-        k.pos(entity.pos.add(k.rand(-12, 12), k.rand(-12, 12))),
-        k.color(k.rgb(239, 68, 68)),
-        k.opacity(0.9),
-        k.z(60),
-      ]);
-      const vx = k.rand(-80, 80);
-      const vy = k.rand(-95, 15);
-      fx.onUpdate(() => {
-        fx.pos.x += vx * k.dt();
-        fx.pos.y += vy * k.dt();
-        fx.opacity -= 2.4 * k.dt();
-        if (fx.opacity <= 0) k.destroy(fx);
-      });
-    }
-  }
+  spawnRemoteHitParticles(k, entity.pos);
 
   entity.color = k.rgb(255, 160, 120);
   k.wait(0.08, () => {

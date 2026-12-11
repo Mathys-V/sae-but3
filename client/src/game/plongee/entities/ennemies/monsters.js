@@ -155,8 +155,7 @@ export function resolveNearestDiverPos(k, entityPos, player, minY = -Infinity, m
   const divers = getCachedDivers(k, player);
   let nearest = null;
   let bestDistSq = Infinity;
-  for (let i = 0; i < divers.length; i += 1) {
-    const pos = divers[i];
+  for (const pos of divers) {
     if (pos.y < minY || pos.y > maxY) continue;
     const dx = pos.x - entityPos.x;
     const dy = pos.y - entityPos.y;
@@ -245,6 +244,29 @@ export function spawnBossRequin(k, startX, startY, player) {
 
   boss.play("move");
 
+  const updateGuestBoss = () => {
+    if (boss.netTargetPos) {
+      const dt = Math.min(0.05, Math.max(0.001, k.dt()));
+      const t = 1 - Math.exp(-18 * dt);
+      boss.pos = boss.pos.lerp(boss.netTargetPos, t);
+      stats.bossPos = { x: boss.pos.x, y: boss.pos.y };
+    }
+    stats.bossEnraged = boss.hp() > 0 && boss.hp() <= stats.bossMaxHp * 0.5;
+  };
+
+  const resetBossIfIdle = () => {
+    if (boss.hp() < stats.bossMaxHp) {
+      boss.setHP(stats.bossMaxHp);
+      stats.bossHp = stats.bossMaxHp;
+    }
+    enragedTriggered = false;
+    stats.bossEnraged = false;
+    boss.color = k.rgb(255, 255, 255);
+    if (boss.state !== "patrol") {
+      boss.enterState("patrol");
+    }
+  };
+
   boss.onUpdate(() => {
     stats.bossHp = boss.hp();
     stats.bossPos = { x: boss.pos.x, y: boss.pos.y };
@@ -261,13 +283,7 @@ export function spawnBossRequin(k, startX, startY, player) {
     stats.bossActive = isOnScreen ? !stats.bossDefeated : false;
 
     if (isBossGuest()) {
-      if (boss.netTargetPos) {
-        const dt = Math.min(0.05, Math.max(0.001, k.dt()));
-        const t = 1 - Math.exp(-18 * dt);
-        boss.pos = boss.pos.lerp(boss.netTargetPos, t);
-        stats.bossPos = { x: boss.pos.x, y: boss.pos.y };
-      }
-      stats.bossEnraged = boss.hp() > 0 && boss.hp() <= stats.bossMaxHp * 0.5;
+      updateGuestBoss();
       return;
     }
 
@@ -276,20 +292,12 @@ export function spawnBossRequin(k, startX, startY, player) {
       resolveNearestDiverPos(k, boss.pos, player, ZONE3_MIN_Y - 100) !== null;
 
     if (!isAnyDiverInZone3 && !stats.bossDefeated) {
-      if (boss.hp() < stats.bossMaxHp) {
-        boss.setHP(stats.bossMaxHp);
-        stats.bossHp = stats.bossMaxHp;
-      }
-      enragedTriggered = false;
-      stats.bossEnraged = false;
-      boss.color = k.rgb(255, 255, 255);
-      if (boss.state !== "patrol") {
-        boss.enterState("patrol");
-      }
+      resetBossIfIdle();
+      return;
     }
 
     // Déclenchement Phase 2 Enragée sous 50 % de PV
-    if (isAnyDiverInZone3 && !enragedTriggered && boss.hp() > 0 && boss.hp() <= stats.bossMaxHp * 0.5) {
+    if (!enragedTriggered && boss.hp() > 0 && boss.hp() <= stats.bossMaxHp * 0.5) {
       enragedTriggered = true;
       stats.bossEnraged = true;
       triggerNotification("ALERTE : LE LEVIATHAN ENTRE EN RAGE !", [248, 113, 113], 3.2);
