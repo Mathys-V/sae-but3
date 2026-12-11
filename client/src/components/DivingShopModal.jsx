@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { stats } from "../game/plongee/entities/stats.js";
 import { saveProgression } from "../game/plongee/core/statsStorage.js";
 import { getBestiaryMastery } from "../game/plongee/core/bestiary.js";
+import { broadcastBarrelSync } from "../game/plongee/core/multiplayer.js";
 
 /**
  * Définition et comportement des améliorations disponibles dans la boutique du Pêcheur.
@@ -177,9 +178,10 @@ function DivingShopModal({ isOpen, onClose }) {
   const isOnBoat = stats.isPlayerOnBoat !== false;
 
   const handleSellBarrel = () => {
-    if (!isOnBoat || totalBarrelValue <= 0) return;
+    if (!isOnBoat || totalBarrelValue <= 0 || !stats.barrelInventory?.length) return;
     const gained = totalBarrelValue;
     const newCoins = executeSellBarrel(gained);
+    broadcastBarrelSync([]);
     refresh();
     setSrMessage(`Vente réussie : +${gained} pièces d'or. Solde : ${newCoins} or.`);
     window.dispatchEvent(new CustomEvent("plongee-play-sound", { detail: "sfx-gold" }));

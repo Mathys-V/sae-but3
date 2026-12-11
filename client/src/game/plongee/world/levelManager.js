@@ -20,7 +20,9 @@ export function populateOcean(k, player, options = {}) {
 
   const playerCount = isMulti ? Math.max(2, options?.playerList?.length || 2) : 1;
   const scaling = getPlongeeMultiScaling(playerCount);
-  const rng = options?.worldSeed ? createSeededRng(options.worldSeed) : null;
+  const seedSource =
+    options?.worldSeed || (isMulti && options?.sessionId ? String(options.sessionId) : null);
+  const rng = seedSource ? createSeededRng(seedSource) : null;
   const genContext = { rng, scaling, isMultiplayer: isMulti, isHost };
 
   populateZone1(k, BORDER_LEFT, BORDER_RIGHT, player, genContext);

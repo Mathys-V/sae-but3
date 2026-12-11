@@ -53,6 +53,10 @@ export const useAuthStore = create((set) => ({
   guestSessionId: initial.isGuest ? (initial.guestSessionId || generateGuestSessionId()) : null,
   avatar: initial.avatar || (initial.role === 'admin' ? 'Icon48' : 'Icon1'),
   unlockedAvatars: initial.unlockedAvatars || DEFAULT_UNLOCKED,
+  sessionNotice: null,
+
+  setSessionNotice: (message) => set({ sessionNotice: message || null }),
+  clearSessionNotice: () => set({ sessionNotice: null }),
 
   updatePseudo: (pseudo) => {
     set((state) => {

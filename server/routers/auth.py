@@ -1,5 +1,6 @@
 import json
 import re
+import uuid
 from datetime import datetime, timezone
 from typing import Annotated
 
@@ -133,15 +134,21 @@ def login(credentials: UserLogin, db: Session = Depends(get_db)):
             detail="Votre compte a été banni par l'administration."
         )
 
-    # Mise à jour de la date de dernière connexion
+    # Mise à jour de la date de dernière connexion et du jeton de session unique
+    session_jti = uuid.uuid4().hex
     user.last_login = datetime.now(timezone.utc)
+    user.active_session_token = session_jti
     db.commit()
+
+    from socket_handlers import notify_force_logout_from_rest
+    notify_force_logout_from_rest(user.user_id, session_jti)
 
     # Génération du JWT
     token_payload = {
         "sub": str(user.user_id),
         "pseudo": user.pseudo,
         "role": user.role,
+        "jti": session_jti,
     }
     token = create_access_token(token_payload)
 
@@ -154,6 +161,17 @@ def login(credentials: UserLogin, db: Session = Depends(get_db)):
         role=user.role,
         avatar=_get_user_avatar(user),
     )
+
+
+@router.post("/logout")
+def logout(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Invalide la session active de l'utilisateur courant."""
+    current_user.active_session_token = f"revoked-{uuid.uuid4().hex[:16]}"
+    db.commit()
+    return {"success": True, "message": "Déconnexion effectuée."}
 
 
 @router.get("/me", response_model=UserResponse)

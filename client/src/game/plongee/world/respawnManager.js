@@ -50,7 +50,7 @@ export function spawnWithRespawn(k, player, config) {
   const entity = spawnFn(pos.x, pos.y);
   applyMultiScalingToEntity(entity, scaling, enemyId);
   if (typeof entity?.use === "function" && !entity.is?.("requin-boss")) {
-    entity.use(k.offscreen({ hide: true, distance: 450 }));
+    entity.use(k.offscreen({ hide: true, distance: 900 }));
   }
   if (enemyId) {
     registerSyncedEnemy(enemyId, entity);

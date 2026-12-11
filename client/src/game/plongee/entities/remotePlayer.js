@@ -121,7 +121,7 @@ export function spawnRemotePlayer(k, id, pseudo, startX, startY, paletteIndex = 
     k.scale(2),
     k.anchor("center"),
     k.color(palette.color[0], palette.color[1], palette.color[2]),
-    k.z(45), // Rendu au même plan que le plongeur local
+    k.z(8), // Derrière le rebord de la barque (z=10) et le joueur local (z=9)
     "remote-player",
     `remote-${id}`,
     {
@@ -172,14 +172,23 @@ export function spawnRemotePlayer(k, id, pseudo, startX, startY, paletteIndex = 
     remotePlayer.flipX = Boolean(payload.flipX);
 
     const isUnderwater = remotePlayer.targetPos.y > WATER_LEVEL;
+    const wasUnderwater = remotePlayer.isUnderwater;
+    remotePlayer.isUnderwater = isUnderwater;
+
+    if (remotePlayer.attackAnimUntil && k.time() < remotePlayer.attackAnimUntil) {
+      if (payload.hp !== undefined) remotePlayer.hp = payload.hp;
+      if (payload.o2 !== undefined) remotePlayer.o2 = payload.o2;
+      return;
+    }
+
     const targetAnim = payload.anim || (isUnderwater ? "idle" : "idle-boat");
 
-    if (remotePlayer.currentAnim !== targetAnim) {
+    if (remotePlayer.currentAnim !== targetAnim || wasUnderwater !== isUnderwater) {
       remotePlayer.currentAnim = targetAnim;
-      const spriteName = determineSpriteName(targetAnim, isUnderwater);
-      remotePlayer.use(k.sprite(spriteName));
-      if (targetAnim !== "idle-boat") {
-        remotePlayer.play(targetAnim);
+      const spriteCfg = determineSpriteConfig(targetAnim, isUnderwater);
+      remotePlayer.use(k.sprite(spriteCfg.sprite));
+      if (spriteCfg.anim) {
+        remotePlayer.play(spriteCfg.anim);
       }
     }
 
@@ -196,6 +205,8 @@ export function spawnRemotePlayer(k, id, pseudo, startX, startY, paletteIndex = 
     if (!remotePlayer.exists()) return;
     const isUnderwater = remotePlayer.pos.y > WATER_LEVEL;
     const attackSprite = isUnderwater ? "diver-attack-underwater" : "diver-attack";
+    remotePlayer.attackAnimUntil = k.time() + 0.34;
+    remotePlayer.currentAnim = "attack";
     remotePlayer.use(k.sprite(attackSprite));
     remotePlayer.play("attack");
     remotePlayer.flipX = dir < 0;
@@ -259,15 +270,20 @@ export function spawnRemotePlayer(k, id, pseudo, startX, startY, paletteIndex = 
  * @param {boolean} isUnderwater - Indique si l'entité est sous la surface de l'eau.
  * @returns {string} Nom du sprite Kaplay chargé en mémoire.
  */
-function determineSpriteName(anim, isUnderwater) {
+function determineSpriteConfig(anim, isUnderwater) {
   if (anim === "swim" || (anim === "walk" && isUnderwater)) {
-    return "diver-swim";
+    return { sprite: "diver-swim", anim: "swim" };
   }
   if (anim === "walk") {
-    return "diver-walk";
+    return { sprite: "diver-walk", anim: "walk" };
   }
   if (anim === "attack") {
-    return isUnderwater ? "diver-attack-underwater" : "diver-attack";
+    return {
+      sprite: isUnderwater ? "diver-attack-underwater" : "diver-attack",
+      anim: "attack",
+    };
   }
-  return isUnderwater ? "diver-idle" : "diver-idle-boat";
+  return isUnderwater
+    ? { sprite: "diver-idle", anim: "idle" }
+    : { sprite: "diver-idle-boat", anim: null };
 }

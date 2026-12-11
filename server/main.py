@@ -157,6 +157,16 @@ def _ensure_sessions_settings_column(inspector, table_names: set[str]) -> None:
         conn.execute(text(f"ALTER TABLE sessions ADD COLUMN settings {col_type}"))
 
 
+def _ensure_users_active_session_column(inspector, table_names: set[str]) -> None:
+    if "users" not in table_names:
+        return
+    user_cols = {col["name"] for col in inspector.get_columns("users")}
+    if "active_session_token" in user_cols:
+        return
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE users ADD COLUMN active_session_token VARCHAR(64)"))
+
+
 def _ensure_user_settings_schema() -> None:
     """Ajoute les colonnes manquantes (keybindings_json, sessions.settings, custom scheme) et seed."""
     try:
@@ -183,6 +193,7 @@ def _ensure_user_settings_schema() -> None:
                         )
                     )
         _ensure_sessions_settings_column(inspector, table_names)
+        _ensure_users_active_session_column(inspector, table_names)
         if "users" in table_names and "user_game_progress" not in table_names:
             UserGameProgress.__table__.create(bind=engine, checkfirst=True)
         _ensure_core_games_seeded(table_names)

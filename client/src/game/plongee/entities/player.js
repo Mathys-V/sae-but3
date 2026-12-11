@@ -41,6 +41,7 @@ export function setupPlayer(k, startX, startY) {
     k.area({ shape: new k.Rect(k.vec2(0, 0), 14, 14) }),
     k.body(),
     k.anchor("center"),
+    k.z(9),
     "player",
   ]);
 
@@ -89,6 +90,7 @@ export function setupPlayer(k, startX, startY) {
     attack: getActionKaplayKeys(b, "plongee", "attack"),
     dash: getActionKaplayKeys(b, "plongee", "dash"),
     interact: getActionKaplayKeys(b, "plongee", "interact"),
+    sosRespawn: getActionKaplayKeys(b, "plongee", "sosRespawn"),
     attackMouseLeft: actionUsesMouse(b, "plongee", "attack", "MouseLeft"),
     attackMouseRight: actionUsesMouse(b, "plongee", "attack", "MouseRight"),
   });
@@ -136,8 +138,51 @@ export function setupPlayer(k, startX, startY) {
   window.addEventListener("plongee-local-revived", handleLocalReviveEvent);
   window.addEventListener("plongee-local-revive-progress", handleLocalReviveProgress);
 
+  const heldKeys = new Set();
+  const codeToKey = new Map();
+  const normalizeDomKey = (rawKey) => {
+    const kLow = String(rawKey || "").toLowerCase();
+    const special = {
+      " ": "space",
+      arrowup: "up",
+      arrowdown: "down",
+      arrowleft: "left",
+      arrowright: "right",
+    };
+    return special[kLow] || kLow;
+  };
+  const onSafeKeyDown = (e) => {
+    const kName = normalizeDomKey(e.key);
+    if (!kName) return;
+    heldKeys.add(kName);
+    if (e.code) codeToKey.set(e.code, kName);
+  };
+  const onSafeKeyUp = (e) => {
+    const kName = normalizeDomKey(e.key);
+    if (kName) heldKeys.delete(kName);
+    if (e.code && codeToKey.has(e.code)) {
+      heldKeys.delete(codeToKey.get(e.code));
+      codeToKey.delete(e.code);
+    }
+  };
+  const clearHeldKeys = () => {
+    heldKeys.clear();
+    codeToKey.clear();
+  };
+  const onVisibilityChange = () => {
+    if (document.hidden) clearHeldKeys();
+  };
+  window.addEventListener("keydown", onSafeKeyDown, true);
+  window.addEventListener("keyup", onSafeKeyUp, true);
+  window.addEventListener("blur", clearHeldKeys);
+  document.addEventListener("visibilitychange", onVisibilityChange);
+
   player.onDestroy(() => {
     unsubscribeKeys();
+    window.removeEventListener("keydown", onSafeKeyDown, true);
+    window.removeEventListener("keyup", onSafeKeyUp, true);
+    window.removeEventListener("blur", clearHeldKeys);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
     window.removeEventListener("plongee-local-revived", handleLocalReviveEvent);
     window.removeEventListener("plongee-local-revive-progress", handleLocalReviveProgress);
     k.canvas?.removeEventListener("pointermove", updateCanvasMouseX);
@@ -145,7 +190,8 @@ export function setupPlayer(k, startX, startY) {
   });
 
   const isActionHeld = (actionName) => {
-    return cachedKeys[actionName].some((key) => k.isKeyDown(key));
+    if (stats.isUserPaused) return false;
+    return cachedKeys[actionName].some((key) => heldKeys.has(String(key).toLowerCase()));
   };
 
   const getCurrentInputVector = () => {
@@ -160,7 +206,14 @@ export function setupPlayer(k, startX, startY) {
   };
 
   const triggerDash = () => {
-    if (isDying || dashCooldown > 0 || player.pos.y <= WATER_LEVEL) return;
+    if (
+      isDying ||
+      dashCooldown > 0 ||
+      stats.isPlayerOnBoat ||
+      player.pos.y <= WATER_LEVEL + 12
+    ) {
+      return;
+    }
     const maxDashCd = stats.dashCooldownMax || DASH_COOLDOWN;
     dashDir = getCurrentInputVector();
     dashTimer = DASH_DURATION;
@@ -179,6 +232,10 @@ export function setupPlayer(k, startX, startY) {
       stats.dashCooldownRemaining = dashCooldown;
     }
     if (dashTimer > 0) {
+      if (player.pos.y <= WATER_LEVEL) {
+        dashTimer = 0;
+        return;
+      }
       dashTimer = Math.max(0, dashTimer - dt);
       const speed = (stats.speed || 250) * DASH_SPEED_MULT;
       player.move(dashDir.scale(speed));
@@ -326,8 +383,9 @@ export function setupPlayer(k, startX, startY) {
     // Notification HUD centrale
     triggerNotification("Vous avez sombré ! Sac perdu...", [248, 113, 113], 3.5);
 
-    // Régénération complète du Boss Requin en cas de mort du joueur (anti-suicide exploit)
-    if (!stats.bossDefeated) {
+    // Régénération complète du Boss Requin en cas de mort du joueur en solo
+    // (en multijoueur, l'hôte réinitialise le boss uniquement si plus aucun plongeur n'est en Zone 3)
+    if (!stats.bossDefeated && !stats.isMultiplayer) {
       const bosses = k.get("requin-boss");
       for (const b of bosses) {
         if (b.hp && stats.bossMaxHp) {
@@ -445,6 +503,9 @@ export function setupPlayer(k, startX, startY) {
     if (!stats.sosBeingRevived) {
       stats.sosRemainingSec = Math.max(0, stats.sosRemainingSec - dt);
     }
+    if (cachedKeys.sosRespawn.some((key) => k.isKeyPressed(key))) {
+      stats.sosRemainingSec = 0;
+    }
     if (stats.sosRemainingSec <= 0) {
       stats.isSosDowned = false;
       stats.sosBeingRevived = false;
@@ -546,6 +607,7 @@ export function setupPlayer(k, startX, startY) {
       applyEnemyImpactFeedback(k, target, attackDir, dmg, isCrit);
     } else if (target.is("npc")) {
       target.hurt(0);
+      broadcastLocalAction("npc_hit");
     }
   };
 

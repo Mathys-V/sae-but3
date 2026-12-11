@@ -476,6 +476,17 @@ const sessionRequest = async (path, token, options = {}) => {
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
+      if (
+        response.status === 401 &&
+        typeof data?.detail === "string" &&
+        data.detail.includes("autre machine")
+      ) {
+        window.dispatchEvent(
+          new CustomEvent("evil-session-replaced", {
+            detail: { reason: data.detail },
+          }),
+        );
+      }
       return {
         success: false,
         error: data?.detail || `Erreur serveur (HTTP ${response.status}).`,
@@ -550,6 +561,20 @@ export const startMultiplayerSession = (token, sessionId, demoSolo = false) =>
     method: "POST",
     body: JSON.stringify({ demo_solo: demoSolo }),
   });
+
+// Déconnexion serveur (invalide le jeton de session unique)
+export const logoutUser = async (token) => {
+  if (!token) return { success: true };
+  try {
+    await fetch(`${API_URL}/auth/logout`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return { success: true };
+  } catch {
+    return { success: false };
+  }
+};
 
 // Ramener un salon en attente après une partie
 export const resetMultiplayerSession = (token, sessionId) =>

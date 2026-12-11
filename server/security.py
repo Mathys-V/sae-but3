@@ -89,6 +89,13 @@ def get_current_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Votre compte a été banni par l'administration."
         )
+    token_jti = payload.get("jti")
+    if user.active_session_token and token_jti != user.active_session_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session expirée : ce compte a été connecté depuis une autre machine.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     return user
 
 
