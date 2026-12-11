@@ -902,6 +902,248 @@
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Table multijoueur : toutes les mains restent visibles               */
+/* ------------------------------------------------------------------ */
+
+.blackjack-multi-seats {
+  position: absolute;
+  z-index: 2;
+  top: calc(31% + var(--blackjack-hand-row-height) + 3%);
+  right: 2%;
+  left: 2%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: clamp(4px, 1.1vw, 12px);
+}
+
+.blackjack-multi-seat {
+  display: flex;
+  min-width: 0;
+  max-width: 178px;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 7px;
+  border: 2px solid #5b4b37;
+  background: rgb(23 19 27 / 82%);
+  box-shadow: 3px 3px 0 rgb(0 0 0 / 45%);
+  text-align: center;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.blackjack-multi-seat.is-current {
+  border-color: #75d79b;
+  box-shadow:
+    0 0 0 2px rgb(117 215 155 / 30%),
+    3px 3px 0 rgb(0 0 0 / 45%);
+}
+
+.blackjack-multi-seat.is-me {
+  background: rgb(35 28 40 / 92%);
+}
+
+.blackjack-multi-seat.is-offline {
+  opacity: 0.55;
+}
+
+.blackjack-multi-seat.is-out,
+.blackjack-multi-seat.is-bust {
+  border-color: #a24a4a;
+}
+
+.blackjack-multi-seat.is-blackjack {
+  border-color: #f4d47a;
+  box-shadow:
+    0 0 0 2px rgb(244 212 122 / 28%),
+    3px 3px 0 rgb(0 0 0 / 45%);
+}
+
+.blackjack-multi-seat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+
+.blackjack-multi-seat-name {
+  min-width: 0;
+  overflow: hidden;
+  color: #ffe28d;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.blackjack-multi-seat-score {
+  flex: 0 0 auto;
+  min-width: 22px;
+  padding: 1px 4px;
+  border: 1px solid #f4d47a;
+  background: #163d2f;
+  color: #ffdf80;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.blackjack-multi-hand {
+  width: 100%;
+  min-height: 46px;
+  flex-wrap: wrap;
+  gap: 3px;
+  overflow: visible;
+}
+
+.blackjack-multi-seat .blackjack-card {
+  width: 36px;
+  height: 46px;
+  border-width: 2px;
+  font-size: 15px;
+}
+
+.blackjack-multi-seat .blackjack-card small {
+  font-size: 15px;
+}
+
+.blackjack-multi-seat-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  min-height: 16px;
+}
+
+.blackjack-multi-bet {
+  padding: 0 4px;
+  border: 1px solid #806c42;
+  background: #2c2118;
+  color: #ffdf80;
+  font-size: 8px;
+  white-space: nowrap;
+}
+
+.blackjack-multi-status {
+  padding: 0 4px;
+  border: 1px solid #75603d;
+  background: #211b24;
+  color: #d8cba7;
+  font-size: 8px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.blackjack-multi-status.is-playing,
+.blackjack-multi-status.is-ready {
+  border-color: #487b5e;
+  color: #bfffd3;
+}
+
+.blackjack-multi-status.is-blackjack {
+  border-color: #f4d47a;
+  color: #ffe58f;
+}
+
+.blackjack-multi-status.is-bust,
+.blackjack-multi-status.is-out,
+.blackjack-multi-status.is-waiting {
+  border-color: #7a4b4b;
+  color: #ffb0a5;
+}
+
+.blackjack-multi-result {
+  padding: 2px 4px;
+  border: 1px solid #75603d;
+  background: #241d26;
+  color: #d8cba7;
+  font-size: 8px;
+  line-height: 1.5;
+}
+
+.blackjack-multi-result strong {
+  color: inherit;
+}
+
+.blackjack-multi-result.is-win,
+.blackjack-multi-result.is-blackjack {
+  border-color: #487b5e;
+  background: #16352a;
+  color: #bfffd3;
+}
+
+.blackjack-multi-result.is-loss,
+.blackjack-multi-result.is-bust,
+.blackjack-multi-result.is-dealer-blackjack {
+  border-color: #8a4a4a;
+  background: #3a1f22;
+  color: #ffb0a5;
+}
+
+.blackjack-multi-result.is-push {
+  border-color: #5a6d99;
+  background: #20283d;
+  color: #dbe6ff;
+}
+
+.blackjack-multi-waiting {
+  margin: 0;
+  padding: 14px 10px;
+  border: 2px dashed #75603d;
+  background: #1b1720;
+  color: #d3c59a;
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+@media (max-width: 700px) {
+  .blackjack-multi-seats {
+    top: calc(31% + var(--blackjack-hand-row-height) + 2%);
+    right: 1%;
+    left: 1%;
+    gap: 3px;
+  }
+
+  .blackjack-multi-seat {
+    padding: 4px;
+    gap: 2px;
+  }
+
+  .blackjack-multi-seat-name {
+    font-size: 7px;
+  }
+
+  .blackjack-multi-seat-score {
+    min-width: 16px;
+    font-size: 9px;
+  }
+
+  .blackjack-multi-seat .blackjack-card {
+    width: 24px;
+    height: 32px;
+    border-width: 1px;
+    font-size: 11px;
+  }
+
+  .blackjack-multi-seat .blackjack-card small {
+    font-size: 11px;
+  }
+
+  .blackjack-multi-hand {
+    min-height: 32px;
+  }
+
+  .blackjack-multi-bet,
+  .blackjack-multi-status,
+  .blackjack-multi-result {
+    font-size: 7px;
+  }
+}
+
 @media (max-width: 440px) {
   .blackjack-table {
     --dealer-height: 165px;

@@ -80,6 +80,7 @@ export default function CasinoIntro() {
           <Link
             className="casino-game-link casino-blackjack-link"
             to="/blackjack"
+            state={{ solo: true }}
             style={{ "--game-image": `url("${tableImage}")` }}
           >
             <span className="casino-game-icon cards-icon" aria-hidden="true">

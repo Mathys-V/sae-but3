@@ -125,6 +125,7 @@ const MULTIPLAYER_GAME_ROUTES = new Set([
   "/evil/jeux/plongee",
   "/evil/jeux/ihm-clash",
   "/evil/jeux/boss-final",
+  "/blackjack",
 ]);
 
 function LayoutContent({

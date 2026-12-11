@@ -16,6 +16,7 @@ def get_or_create_runtime(runtime_map: dict[int, dict], session_id: int) -> dict
             "chat": [],
             "ihm_match": None,
             "boss_state": None,
+            "blackjack_table": None,
         }
     return runtime_map[session_id]
 
@@ -67,6 +68,7 @@ def reset_match_runtime(runtime_map: dict[int, dict], session_id: int) -> None:
     rt = get_or_create_runtime(runtime_map, session_id)
     rt["ihm_match"] = None
     rt["boss_state"] = None
+    rt["blackjack_table"] = None
 
 
 def pick_random_teammate_id(

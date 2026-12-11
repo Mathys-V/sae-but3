@@ -27,6 +27,7 @@ _GAME_ROUTE_RULES: list[tuple[tuple[str, ...], str, str]] = [
     (("oeil", "ihm", "clash", "critique", "duel"), "ihm-clash", "/evil/jeux/ihm-clash"),
     (("odyss", "plong"), "plongee", "/evil/jeux/plongee"),
     (("boss", "doyen", "soutenance"), "boss-final", "/evil/jeux/boss-final"),
+    (("blackjack", "vingt-et-un"), "blackjack", "/blackjack"),
     (("casino", "manchot"), "casino", "/casino"),
     (("tuto",), "tutoriel", "/evil/jeux/tutoriel"),
 ]
