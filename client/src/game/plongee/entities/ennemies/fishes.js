@@ -1,9 +1,32 @@
 import { spawnLootItem } from "../items.js";
-import { disableEntityCollisions, setEntitySprite, spawnDamageHitFX } from "./monsters.js";
+import { isRemoteEnemyClient } from "../../core/enemySyncRegistry.js";
+import {
+  disableEntityCollisions,
+  enterDeathStateOnce,
+  resolveNearestDiverPos,
+  setEntitySprite,
+  spawnDamageHitFX,
+} from "./monsters.js";
 
 // Limites d'habitat de la Zone 1 (Surface à 3 000 m)
 const ZONE1_MIN_Y = 60;
 const ZONE1_MAX_Y = 2950;
+
+function stepFishChase(k, entity, player, chaseSpeed, patrolState) {
+  if (isRemoteEnemyClient() || !entity.exists()) return;
+  const targetPos = resolveNearestDiverPos(k, entity.pos, player, 0, 3000);
+  if (!targetPos) {
+    entity.enterState(patrolState);
+    return;
+  }
+  let dir = targetPos.sub(entity.pos);
+  dir = dir.len() < 0.001 ? k.vec2(1, 0) : dir.unit();
+  entity.move(dir.scale(chaseSpeed));
+  if (dir.x !== 0) {
+    entity.flipX = dir.x < 0;
+  }
+  entity.pos.y = k.clamp(entity.pos.y, ZONE1_MIN_Y, ZONE1_MAX_Y);
+}
 
 // ==========================================
 // 1. L'ANGUILLE (Harceleur agile & rapide, PV modérés, Dégâts légers)
@@ -75,30 +98,7 @@ export function spawnAnguille(k, startX, startY, player) {
   });
 
   anguille.onStateUpdate("chase", () => {
-    if (!anguille.exists()) return;
-    if (!player?.pos) {
-      anguille.enterState("idle");
-      return;
-    }
-
-    // Si le joueur sort de la Zone 1 (remonte sur la barque ou descend en Zone 2), l'anguille ne peut pas le suivre
-    const isPlayerInHabitat = player.pos.y >= 0 && player.pos.y <= 3000;
-    if (!isPlayerInHabitat) {
-      anguille.enterState("walk");
-      return;
-    }
-
-    let dir = player.pos.sub(anguille.pos);
-    if (dir.len() < 0.001) {
-      dir = k.vec2(1, 0);
-    } else {
-      dir = dir.unit();
-    }
-    anguille.move(dir.scale(CHASE_SPEED));
-    anguille.flipX = dir.x < 0;
-
-    // Reste dans la Zone 1
-    anguille.pos.y = k.clamp(anguille.pos.y, ZONE1_MIN_Y, ZONE1_MAX_Y);
+    stepFishChase(k, anguille, player, CHASE_SPEED, "walk");
   });
 
   // ÉTAT : DÉGÂTS ET MORT
@@ -117,7 +117,7 @@ export function spawnAnguille(k, startX, startY, player) {
     });
   });
 
-  anguille.on("death", () => anguille.enterState("death"));
+  anguille.on("death", () => enterDeathStateOnce(anguille));
   anguille.onStateEnter("death", () => {
     disableEntityCollisions(anguille);
     setEntitySprite(anguille, k, "anguille-death", "death");
@@ -199,29 +199,7 @@ export function spawnMeduse(k, startX, startY, player) {
   });
 
   meduse.onStateUpdate("chase", () => {
-    if (!meduse.exists()) return;
-    if (!player?.pos) {
-      meduse.enterState("drift");
-      return;
-    }
-
-    const isPlayerInHabitat = player.pos.y >= 0 && player.pos.y <= 3000;
-    if (!isPlayerInHabitat) {
-      meduse.enterState("drift");
-      return;
-    }
-
-    let dir = player.pos.sub(meduse.pos);
-    if (dir.len() < 0.001) {
-      dir = k.vec2(0, 1);
-    } else {
-      dir = dir.unit();
-    }
-    meduse.move(dir.scale(CHASE_SPEED));
-    if (dir.x !== 0) {
-      meduse.flipX = dir.x < 0;
-    }
-    meduse.pos.y = k.clamp(meduse.pos.y, ZONE1_MIN_Y, ZONE1_MAX_Y);
+    stepFishChase(k, meduse, player, CHASE_SPEED, "drift");
   });
 
   // ÉTAT : DÉGÂTS ET MORT
@@ -240,7 +218,7 @@ export function spawnMeduse(k, startX, startY, player) {
     });
   });
 
-  meduse.on("death", () => meduse.enterState("death"));
+  meduse.on("death", () => enterDeathStateOnce(meduse));
   meduse.onStateEnter("death", () => {
     disableEntityCollisions(meduse);
     setEntitySprite(meduse, k, "meduse-death", "death");
@@ -317,27 +295,7 @@ export function spawnTortue(k, startX, startY, player) {
   });
 
   tortue.onStateUpdate("chase", () => {
-    if (!tortue.exists()) return;
-    if (!player?.pos) {
-      tortue.enterState("walk");
-      return;
-    }
-
-    const isPlayerInHabitat = player.pos.y >= 0 && player.pos.y <= 3000;
-    if (!isPlayerInHabitat) {
-      tortue.enterState("walk");
-      return;
-    }
-
-    let dir = player.pos.sub(tortue.pos);
-    if (dir.len() < 0.001) {
-      dir = k.vec2(1, 0);
-    } else {
-      dir = dir.unit();
-    }
-    tortue.move(dir.scale(CHASE_SPEED));
-    tortue.flipX = dir.x < 0;
-    tortue.pos.y = k.clamp(tortue.pos.y, ZONE1_MIN_Y, ZONE1_MAX_Y);
+    stepFishChase(k, tortue, player, CHASE_SPEED, "walk");
   });
 
   tortue.on("hurt", () => {
@@ -355,7 +313,7 @@ export function spawnTortue(k, startX, startY, player) {
     });
   });
 
-  tortue.on("death", () => tortue.enterState("death"));
+  tortue.on("death", () => enterDeathStateOnce(tortue));
   tortue.onStateEnter("death", () => {
     disableEntityCollisions(tortue);
     setEntitySprite(tortue, k, "tortue-death", "death");

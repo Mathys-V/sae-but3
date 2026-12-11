@@ -1,6 +1,7 @@
 import { spawnLootItem } from "../items.js";
 import { stats, triggerNotification } from "../stats.js";
 import { playDiveSfx } from "../../core/audio.js";
+import { isRemoteEnemyClient } from "../../core/enemySyncRegistry.js";
 
 // ==========================================
 // EFFETS VISUELS D'IMPACT / DÉGÂTS UNIVERSELS PIXEL ART
@@ -73,6 +74,12 @@ export function disableEntityCollisions(entity) {
   entity.collisionIgnore = DEATH_COLLISION_IGNORE;
 }
 
+export function enterDeathStateOnce(entity) {
+  if (!entity?.exists?.() || entity._deathHandled || entity.state === "death") return;
+  entity._deathHandled = true;
+  entity.enterState("death");
+}
+
 export function setEntitySprite(obj, k, spriteName, animName, forcedFlipX = undefined) {
   if (!obj?.exists()) return;
   const targetFlip = forcedFlipX !== undefined ? forcedFlipX : obj.flipX;
@@ -121,12 +128,88 @@ function getBossDefaultTint(k) {
  * @param {import("kaplay").GameObj} player - Référence du joueur cible.
  * @returns {import("kaplay").GameObj} Entité du boss requin.
  */
+const _cachedDivers = [];
+let _lastDiverCacheMs = 0;
+
+function getCachedDivers(k, player) {
+  const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+  if (now - _lastDiverCacheMs < 80) {
+    return _cachedDivers;
+  }
+  _lastDiverCacheMs = now;
+  _cachedDivers.length = 0;
+  if (player?.pos && !stats.isSosDowned) {
+    _cachedDivers.push(player.pos);
+  }
+  if (stats.isMultiplayer) {
+    for (const rp of k.get("remote-player")) {
+      if (rp?.exists?.() && rp.pos && !rp.sosDowned) {
+        _cachedDivers.push(rp.pos);
+      }
+    }
+  }
+  return _cachedDivers;
+}
+
+export function resolveNearestDiverPos(k, entityPos, player, minY = -Infinity, maxY = Infinity) {
+  const divers = getCachedDivers(k, player);
+  let nearest = null;
+  let bestDistSq = Infinity;
+  for (const pos of divers) {
+    if (pos.y < minY || pos.y > maxY) continue;
+    const dx = pos.x - entityPos.x;
+    const dy = pos.y - entityPos.y;
+    const distSq = dx * dx + dy * dy;
+    if (distSq < bestDistSq) {
+      bestDistSq = distSq;
+      nearest = pos;
+    }
+  }
+  return nearest;
+}
+
+function stepChaseNearestDiver(k, entity, player, {
+  minY = -Infinity,
+  maxY = Infinity,
+  chaseSpeed,
+  attackDist,
+  attackState = "attack",
+  patrolState = "walk",
+  clampMinY,
+  clampMaxY,
+}) {
+  if (isRemoteEnemyClient() || !entity.exists()) return;
+  const targetPos = resolveNearestDiverPos(k, entity.pos, player, minY, maxY);
+  if (!targetPos) {
+    entity.enterState(patrolState);
+    return;
+  }
+  const dist = entity.pos.dist(targetPos);
+  if (dist < attackDist && !entity.attackCooldown) {
+    entity.enterState(attackState);
+    return;
+  }
+  if (dist > 18) {
+    let dir = targetPos.sub(entity.pos);
+    dir = dir.len() < 0.001 ? k.vec2(1, 0) : dir.unit();
+    entity.move(dir.scale(chaseSpeed));
+    if (Math.abs(targetPos.x - entity.pos.x) > 14) {
+      entity.flipX = dir.x < 0;
+    }
+  }
+  entity.pos.y = k.clamp(entity.pos.y, clampMinY, clampMaxY);
+}
+
 export function spawnBossRequin(k, startX, startY, player) {
   const PATROL_SPEED = 140;
   const CHASE_SPEED = 240;
   const CHARGE_SPEED = 460;
   const ZONE3_MIN_Y = 7050;
   const ZONE3_MAX_Y = 11800;
+  const isBossGuest = () => isRemoteEnemyClient();
+
+  _cachedDivers.length = 0;
+  _lastDiverCacheMs = 0;
 
   stats.bossHp = 600;
   stats.bossMaxHp = 600;
@@ -146,7 +229,7 @@ export function spawnBossRequin(k, startX, startY, player) {
     k.rotate(0),
     // Hitbox calibrée sur le corps opaque du Boss Requin (64x46 px, offsetY -1)
     k.area({ shape: new k.Rect(k.vec2(0, 0), 54, 34), offset: k.vec2(0, -1) }),
-    k.body({ isStatic: true }),
+    k.z(35),
     k.health(600),
     k.state("patrol", ["patrol", "chase", "windup", "charge", "recover", "attack", "hurt", "death"]),
     k.timer(),
@@ -158,35 +241,66 @@ export function spawnBossRequin(k, startX, startY, player) {
       damage: 32,
       chargeDamage: 42,
       attackCooldown: false,
+      netTargetPos: null,
     },
   ]);
 
   boss.play("move");
 
+  const updateGuestBoss = () => {
+    if (boss.netTargetPos) {
+      const dt = Math.min(0.05, Math.max(0.001, k.dt()));
+      const t = 1 - Math.exp(-18 * dt);
+      boss.pos = boss.pos.lerp(boss.netTargetPos, t);
+      stats.bossPos = { x: boss.pos.x, y: boss.pos.y };
+    }
+    stats.bossEnraged = boss.hp() > 0 && boss.hp() <= stats.bossMaxHp * 0.5;
+  };
+
+  const resetBossIfIdle = () => {
+    if (boss.hp() < stats.bossMaxHp) {
+      boss.setHP(stats.bossMaxHp);
+      stats.bossHp = stats.bossMaxHp;
+    }
+    enragedTriggered = false;
+    stats.bossEnraged = false;
+    boss.color = k.rgb(255, 255, 255);
+    if (boss.state !== "patrol") {
+      boss.enterState("patrol");
+    }
+  };
+
   boss.onUpdate(() => {
     stats.bossHp = boss.hp();
     stats.bossPos = { x: boss.pos.x, y: boss.pos.y };
 
-    // Régénération complète et reset du Boss si le joueur quitte la Zone 3 ou meurt (anti-suicide exploit)
-    const isPlayerInZone3 =
+    const isLocalPlayerInZone3 =
       player?.pos?.y >= ZONE3_MIN_Y - 100 &&
       !stats.bossDefeated;
 
-    if (!isPlayerInZone3 && !stats.bossDefeated) {
-      if (boss.hp() < stats.bossMaxHp) {
-        boss.setHP(stats.bossMaxHp);
-        stats.bossHp = stats.bossMaxHp;
-      }
-      enragedTriggered = false;
-      stats.bossEnraged = false;
-      boss.color = k.rgb(255, 255, 255);
-      if (boss.state !== "patrol") {
-        boss.enterState("patrol");
-      }
+    // La barre de vie du Boss n'apparaît que lorsqu'il est à l'écran / proche du joueur en Zone 3
+    const isOnScreen =
+      isLocalPlayerInZone3 &&
+      Math.abs(boss.pos.x - player.pos.x) < 560 &&
+      Math.abs(boss.pos.y - player.pos.y) < 420;
+    stats.bossActive = isOnScreen ? !stats.bossDefeated : false;
+
+    if (isBossGuest()) {
+      updateGuestBoss();
+      return;
+    }
+
+    const isAnyDiverInZone3 =
+      !stats.bossDefeated &&
+      resolveNearestDiverPos(k, boss.pos, player, ZONE3_MIN_Y - 100) !== null;
+
+    if (!isAnyDiverInZone3 && !stats.bossDefeated) {
+      resetBossIfIdle();
+      return;
     }
 
     // Déclenchement Phase 2 Enragée sous 50 % de PV
-    if (isPlayerInZone3 && !enragedTriggered && boss.hp() > 0 && boss.hp() <= stats.bossMaxHp * 0.5) {
+    if (!enragedTriggered && boss.hp() > 0 && boss.hp() <= stats.bossMaxHp * 0.5) {
       enragedTriggered = true;
       stats.bossEnraged = true;
       triggerNotification("ALERTE : LE LEVIATHAN ENTRE EN RAGE !", [248, 113, 113], 3.2);
@@ -196,14 +310,6 @@ export function spawnBossRequin(k, startX, startY, player) {
         boss.color = k.rgb(255, 195, 195);
       }
     }
-
-    // La barre de vie du Boss n'apparaît que lorsqu'il est à l'écran / proche du joueur en Zone 3
-    const isOnScreen =
-      isPlayerInZone3 &&
-      Math.abs(boss.pos.x - player.pos.x) < 560 &&
-      Math.abs(boss.pos.y - player.pos.y) < 420;
-
-    stats.bossActive = isOnScreen ? !stats.bossDefeated : false;
   });
 
   // ÉTAT : PATROUILLE MENAÇANTE
@@ -213,6 +319,7 @@ export function spawnBossRequin(k, startX, startY, player) {
   });
 
   boss.onStateUpdate("patrol", () => {
+    if (isBossGuest()) return;
     boss.move(PATROL_SPEED * boss.dirX, 0);
 
     if (boss.pos.x < -7200 || boss.pos.x > 7200) {
@@ -222,7 +329,8 @@ export function spawnBossRequin(k, startX, startY, player) {
 
     boss.pos.y = k.clamp(boss.pos.y, ZONE3_MIN_Y, ZONE3_MAX_Y);
 
-    if (player?.pos?.y >= 7000 && boss.pos.dist(player.pos) < 850) {
+    const targetPos = resolveNearestDiverPos(k, boss.pos, player, 7000);
+    if (targetPos && boss.pos.dist(targetPos) < 850) {
       boss.enterState("chase");
     }
   });
@@ -231,28 +339,35 @@ export function spawnBossRequin(k, startX, startY, player) {
   boss.onStateEnter("chase", () => {
     setEntitySprite(boss, k, "requin-boss-move", "move");
     boss.color = getBossDefaultTint(k);
+    if (isBossGuest()) return;
 
     const delay = stats.bossEnraged ? k.rand(1.9, 3.0) : k.rand(2.5, 4.0);
     boss.wait(delay, () => {
-      if (boss.state === "chase" && player?.pos?.y >= 7000 && boss.pos.dist(player.pos) < 750) {
+      const targetPos = resolveNearestDiverPos(k, boss.pos, player, 7000);
+      if (boss.state === "chase" && targetPos && boss.pos.dist(targetPos) < 750) {
         boss.enterState("windup");
       }
     });
   });
 
   boss.onStateUpdate("chase", () => {
-    if (!boss.exists()) return;
-    if (!player?.pos || player.pos.y < 7000) {
+    if (isBossGuest() || !boss.exists()) return;
+    const targetPos = resolveNearestDiverPos(k, boss.pos, player, 7000);
+    if (!targetPos) {
       boss.enterState("patrol");
       return;
     }
 
-    const dist = boss.pos.dist(player.pos);
-    let dir = player.pos.sub(boss.pos);
-    dir = dir.len() < 0.001 ? k.vec2(1, 0) : dir.unit();
-    const activeChaseSpeed = stats.bossEnraged ? CHASE_SPEED * 1.22 : CHASE_SPEED;
-    boss.move(dir.scale(activeChaseSpeed));
-    boss.flipX = dir.x < 0;
+    const dist = boss.pos.dist(targetPos);
+    if (dist > 18) {
+      let dir = targetPos.sub(boss.pos);
+      dir = dir.len() < 0.001 ? k.vec2(1, 0) : dir.unit();
+      const activeChaseSpeed = stats.bossEnraged ? CHASE_SPEED * 1.22 : CHASE_SPEED;
+      boss.move(dir.scale(activeChaseSpeed));
+      if (Math.abs(targetPos.x - boss.pos.x) > 14) {
+        boss.flipX = dir.x < 0;
+      }
+    }
 
     boss.pos.y = k.clamp(boss.pos.y, ZONE3_MIN_Y, ZONE3_MAX_Y);
 
@@ -263,11 +378,17 @@ export function spawnBossRequin(k, startX, startY, player) {
 
   // ÉTAT : TÉLÉGRAPHE DE CHARGE (0.45 s pour anticiper l'esquive au Dash)
   boss.onStateEnter("windup", () => {
-    if (!player?.pos || player.pos.y < 7000) {
+    if (isBossGuest()) {
+      setEntitySprite(boss, k, "requin-boss-move", "move", boss.flipX);
+      boss.color = k.rgb(255, 150, 60);
+      return;
+    }
+    const targetPos = resolveNearestDiverPos(k, boss.pos, player, 7000);
+    if (!targetPos) {
       boss.enterState("chase");
       return;
     }
-    const dir = player.pos.sub(boss.pos);
+    const dir = targetPos.sub(boss.pos);
     chargeDir = dir.len() < 0.001 ? k.vec2(1, 0) : dir.unit();
     setEntitySprite(boss, k, "requin-boss-move", "move", chargeDir.x < 0);
     boss.color = k.rgb(255, 150, 60);
@@ -282,14 +403,20 @@ export function spawnBossRequin(k, startX, startY, player) {
   });
 
   boss.onStateUpdate("windup", () => {
-    if (!boss.exists()) return;
+    if (isBossGuest() || !boss.exists()) return;
     boss.move(chargeDir.scale(-70));
     boss.pos.y = k.clamp(boss.pos.y + Math.sin(k.time() * 45) * 1.5, ZONE3_MIN_Y, ZONE3_MAX_Y);
   });
 
   // ÉTAT : CHARGE DÉVASTATRICE
   boss.onStateEnter("charge", () => {
-    if (player?.pos?.y >= 7000) {
+    if (isBossGuest()) {
+      boss.color = getBossDefaultTint(k);
+      setEntitySprite(boss, k, "requin-boss-attack", "attack", boss.flipX);
+      return;
+    }
+    const targetPos = resolveNearestDiverPos(k, boss.pos, player, 7000);
+    if (targetPos) {
       isCharging = true;
       boss.color = getBossDefaultTint(k);
       setEntitySprite(boss, k, "requin-boss-attack", "attack", chargeDir.x < 0);
@@ -306,7 +433,7 @@ export function spawnBossRequin(k, startX, startY, player) {
   });
 
   boss.onStateUpdate("charge", () => {
-    if (!boss.exists() || !isCharging) return;
+    if (isBossGuest() || !boss.exists() || !isCharging) return;
     const activeChargeSpeed = stats.bossEnraged ? CHARGE_SPEED * 1.18 : CHARGE_SPEED;
     boss.move(chargeDir.scale(activeChargeSpeed));
     boss.pos.y = k.clamp(boss.pos.y, ZONE3_MIN_Y, ZONE3_MAX_Y);
@@ -317,8 +444,9 @@ export function spawnBossRequin(k, startX, startY, player) {
 
   // ÉTAT : ESSOUFFLEMENT (1.0 s d'ouverture après la charge pour contre-attaquer)
   boss.onStateEnter("recover", () => {
-    setEntitySprite(boss, k, "requin-boss-move", "move", chargeDir.x < 0);
+    setEntitySprite(boss, k, "requin-boss-move", "move", isBossGuest() ? boss.flipX : chargeDir.x < 0);
     boss.color = k.rgb(185, 225, 255);
+    if (isBossGuest()) return;
 
     boss.wait(1.0, () => {
       if (boss.state === "recover" && boss.exists()) {
@@ -329,14 +457,19 @@ export function spawnBossRequin(k, startX, startY, player) {
   });
 
   boss.onStateUpdate("recover", () => {
-    if (!boss.exists()) return;
+    if (isBossGuest() || !boss.exists()) return;
     boss.move(chargeDir.scale(40));
     boss.pos.y = k.clamp(boss.pos.y, ZONE3_MIN_Y, ZONE3_MAX_Y);
   });
 
   // ÉTAT : ATTAQUE MORSURE
   boss.onStateEnter("attack", () => {
-    const facePlayer = player?.pos ? player.pos.x < boss.pos.x : boss.flipX;
+    if (isBossGuest()) {
+      setEntitySprite(boss, k, "requin-boss-attack", "attack", boss.flipX);
+      return;
+    }
+    const targetPos = resolveNearestDiverPos(k, boss.pos, player, 7000);
+    const facePlayer = targetPos ? targetPos.x < boss.pos.x : boss.flipX;
     setEntitySprite(boss, k, "requin-boss-attack", "attack", facePlayer);
     boss.attackCooldown = true;
 
@@ -382,7 +515,7 @@ export function spawnBossRequin(k, startX, startY, player) {
   });
 
   // ÉTAT : MORT DU BOSS FINAL -> VICTOIRE !
-  boss.on("death", () => boss.enterState("death"));
+  boss.on("death", () => enterDeathStateOnce(boss));
   boss.onStateEnter("death", () => {
     disableEntityCollisions(boss);
     k.shake(16);
@@ -504,7 +637,9 @@ function createZone3Shark(k, startX, startY, player, config) {
 
     requin.pos.y = k.clamp(requin.pos.y, MIN_Y, MAX_Y);
 
-    if (player?.pos?.y >= 7000 && requin.pos.dist(player.pos) < aggroDist) {
+    if (isRemoteEnemyClient()) return;
+    const targetPos = resolveNearestDiverPos(k, requin.pos, player, 7000);
+    if (targetPos && requin.pos.dist(targetPos) < aggroDist) {
       requin.enterState("chase");
     }
   });
@@ -514,31 +649,19 @@ function createZone3Shark(k, startX, startY, player, config) {
   });
 
   requin.onStateUpdate("chase", () => {
-    if (!requin.exists()) return;
-    if (!player?.pos || player.pos.y < 7000) {
-      requin.enterState("patrol");
-      return;
-    }
-
-    const dist = requin.pos.dist(player.pos);
-    if (dist < 80 && !requin.attackCooldown) {
-      requin.enterState("attack");
-      return;
-    }
-
-    let dir = player.pos.sub(requin.pos);
-    if (dir.len() < 0.001) {
-      dir = k.vec2(1, 0);
-    } else {
-      dir = dir.unit();
-    }
-    requin.move(dir.scale(chaseSpeed));
-    requin.flipX = dir.x < 0;
-    requin.pos.y = k.clamp(requin.pos.y, MIN_Y, MAX_Y);
+    stepChaseNearestDiver(k, requin, player, {
+      minY: 7000,
+      chaseSpeed,
+      attackDist: 80,
+      patrolState: "patrol",
+      clampMinY: MIN_Y,
+      clampMaxY: MAX_Y,
+    });
   });
 
   requin.onStateEnter("attack", () => {
-    const facePlayer = player?.pos ? player.pos.x < requin.pos.x : requin.flipX;
+    const targetPos = resolveNearestDiverPos(k, requin.pos, player, 7000);
+    const facePlayer = targetPos ? targetPos.x < requin.pos.x : requin.flipX;
     setEntitySprite(requin, k, attackSprite, "attack", facePlayer);
     requin.attackCooldown = true;
 
@@ -579,7 +702,7 @@ function createZone3Shark(k, startX, startY, player, config) {
     }
   });
 
-  requin.on("death", () => requin.enterState("death"));
+  requin.on("death", () => enterDeathStateOnce(requin));
   requin.onStateEnter("death", () => {
     disableEntityCollisions(requin);
     k.shake(6);
@@ -711,10 +834,10 @@ export function spawnSireneEpee(k, startX, startY, player) {
   });
 
   sirene.onStateUpdate("idle", () => {
-    if (player?.pos?.y >= 3000 && player?.pos?.y <= 7000) {
-      if (sirene.pos.dist(player.pos) < AGGRO_DIST) {
-        sirene.enterState("chase");
-      }
+    if (isRemoteEnemyClient()) return;
+    const targetPos = resolveNearestDiverPos(k, sirene.pos, player, 3000, 7000);
+    if (targetPos && sirene.pos.dist(targetPos) < AGGRO_DIST) {
+      sirene.enterState("chase");
     }
   });
 
@@ -736,10 +859,10 @@ export function spawnSireneEpee(k, startX, startY, player) {
 
     sirene.pos.y = k.clamp(sirene.pos.y, MIN_Y, MAX_Y);
 
-    if (player?.pos?.y >= 3000 && player?.pos?.y <= 7000) {
-      if (sirene.pos.dist(player.pos) < AGGRO_DIST) {
-        sirene.enterState("chase");
-      }
+    if (isRemoteEnemyClient()) return;
+    const targetPos = resolveNearestDiverPos(k, sirene.pos, player, 3000, 7000);
+    if (targetPos && sirene.pos.dist(targetPos) < AGGRO_DIST) {
+      sirene.enterState("chase");
     }
   });
 
@@ -749,31 +872,19 @@ export function spawnSireneEpee(k, startX, startY, player) {
   });
 
   sirene.onStateUpdate("chase", () => {
-    if (!sirene.exists()) return;
-    if (!player?.pos || player.pos.y < 3000 || player.pos.y > 7000) {
-      sirene.enterState("walk");
-      return;
-    }
-
-    const dist = sirene.pos.dist(player.pos);
-    if (dist < 75) {
-      sirene.enterState("attack");
-      return;
-    }
-
-    let dir = player.pos.sub(sirene.pos);
-    if (dir.len() < 0.001) {
-      dir = k.vec2(1, 0);
-    } else {
-      dir = dir.unit();
-    }
-    sirene.move(dir.scale(CHASE_SPEED));
-    sirene.flipX = dir.x < 0;
-    sirene.pos.y = k.clamp(sirene.pos.y, MIN_Y, MAX_Y);
+    stepChaseNearestDiver(k, sirene, player, {
+      minY: 3000,
+      maxY: 7000,
+      chaseSpeed: CHASE_SPEED,
+      attackDist: 75,
+      clampMinY: MIN_Y,
+      clampMaxY: MAX_Y,
+    });
   });
 
   sirene.onStateEnter("attack", () => {
-    const facePlayer = player?.pos ? player.pos.x < sirene.pos.x : sirene.flipX;
+    const targetPos = resolveNearestDiverPos(k, sirene.pos, player, 3000, 7000);
+    const facePlayer = targetPos ? targetPos.x < sirene.pos.x : sirene.flipX;
     setEntitySprite(sirene, k, "sirene-epee-attack", "attack", facePlayer);
     if (player?.pos && sirene.pos.dist(player.pos) < 85) {
       player?.takeDamage?.(sirene.damage);
@@ -800,7 +911,7 @@ export function spawnSireneEpee(k, startX, startY, player) {
     });
   });
 
-  sirene.on("death", () => sirene.enterState("death"));
+  sirene.on("death", () => enterDeathStateOnce(sirene));
   sirene.onStateEnter("death", () => {
     disableEntityCollisions(sirene);
     setEntitySprite(sirene, k, "sirene-epee-death", "death");
@@ -931,11 +1042,10 @@ export function spawnSireneMage(k, startX, startY, player) {
   });
 
   mage.onStateUpdate("idle", () => {
-    if (!mage.exists()) return;
-    if (player?.pos?.y >= minY && player?.pos?.y <= maxY) {
-      if (mage.pos.dist(player.pos) < AGGRO_DIST) {
-        mage.enterState("chase");
-      }
+    if (isRemoteEnemyClient() || !mage.exists()) return;
+    const targetPos = resolveNearestDiverPos(k, mage.pos, player, minY, maxY);
+    if (targetPos && mage.pos.dist(targetPos) < AGGRO_DIST) {
+      mage.enterState("chase");
     }
   });
 
@@ -958,10 +1068,10 @@ export function spawnSireneMage(k, startX, startY, player) {
 
     mage.pos.y = k.clamp(mage.pos.y, minY, maxY);
 
-    if (player?.pos?.y >= minY && player?.pos?.y <= maxY) {
-      if (mage.pos.dist(player.pos) < AGGRO_DIST) {
-        mage.enterState("chase");
-      }
+    if (isRemoteEnemyClient()) return;
+    const targetPos = resolveNearestDiverPos(k, mage.pos, player, minY, maxY);
+    if (targetPos && mage.pos.dist(targetPos) < AGGRO_DIST) {
+      mage.enterState("chase");
     }
   });
 
@@ -970,40 +1080,30 @@ export function spawnSireneMage(k, startX, startY, player) {
   });
 
   mage.onStateUpdate("chase", () => {
-    if (!mage.exists()) return;
-    if (!player?.pos || player.pos.y < minY || player.pos.y > maxY) {
-      mage.enterState("walk");
-      return;
-    }
-
-    const dist = mage.pos.dist(player.pos);
-    if (dist < 200) {
-      mage.enterState("attack");
-      return;
-    }
-
-    let dir = player.pos.sub(mage.pos);
-    if (dir.len() < 0.001) {
-      dir = k.vec2(1, 0);
-    } else {
-      dir = dir.unit();
-    }
-    mage.move(dir.scale(CHASE_SPEED));
-    mage.flipX = dir.x < 0;
-    mage.pos.y = k.clamp(mage.pos.y, minY, maxY);
+    stepChaseNearestDiver(k, mage, player, {
+      minY,
+      maxY,
+      chaseSpeed: CHASE_SPEED,
+      attackDist: 200,
+      clampMinY: minY,
+      clampMaxY: maxY,
+    });
   });
 
   mage.onStateEnter("attack", () => {
-    const facePlayer = player?.pos ? player.pos.x < mage.pos.x : mage.flipX;
+    const initialTarget = resolveNearestDiverPos(k, mage.pos, player, minY, maxY);
+    const facePlayer = initialTarget ? initialTarget.x < mage.pos.x : mage.flipX;
     setEntitySprite(mage, k, "sirene-mage-attack", "attack", facePlayer);
+    if (isRemoteEnemyClient()) return;
 
     // Incantation avec délai visible (0.35s) : le projectile se charge et part à vitesse modérée
     mage.wait(0.35, () => {
       if (mage.state !== "attack" && mage.state !== "death" && !mage.exists()) return;
-      if (player?.pos && mage.exists()) {
+      const targetPos = resolveNearestDiverPos(k, mage.pos, player, minY, maxY);
+      if (targetPos && mage.exists()) {
         const attackDir = mage.flipX ? -1 : 1;
         const staffPos = mage.pos.add(attackDir * 24, -10);
-        spawnSireneProjectile(k, staffPos, player.pos, mage.projectileDamage || 25);
+        spawnSireneProjectile(k, staffPos, targetPos, mage.projectileDamage || 25);
       }
     });
 
@@ -1029,7 +1129,7 @@ export function spawnSireneMage(k, startX, startY, player) {
     });
   });
 
-  mage.on("death", () => mage.enterState("death"));
+  mage.on("death", () => enterDeathStateOnce(mage));
   mage.onStateEnter("death", () => {
     disableEntityCollisions(mage);
     setEntitySprite(mage, k, "sirene-mage-death", "death");
@@ -1108,10 +1208,10 @@ export function spawnPoissonExplosif(k, startX, startY, player) {
 
     poisson.pos.y = k.clamp(poisson.pos.y, minY, maxY);
 
-    if (player?.pos?.y >= minY && player?.pos?.y <= maxY) {
-      if (poisson.pos.dist(player.pos) < AGGRO_DIST) {
-        poisson.enterState("chase");
-      }
+    if (isRemoteEnemyClient()) return;
+    const targetPos = resolveNearestDiverPos(k, poisson.pos, player, minY, maxY);
+    if (targetPos && poisson.pos.dist(targetPos) < AGGRO_DIST) {
+      poisson.enterState("chase");
     }
   });
 
@@ -1120,32 +1220,22 @@ export function spawnPoissonExplosif(k, startX, startY, player) {
   });
 
   poisson.onStateUpdate("chase", () => {
-    if (!poisson.exists()) return;
-    if (!player?.pos || player.pos.y < minY || player.pos.y > maxY) {
-      poisson.enterState("drift");
-      return;
-    }
-
-    const dist = poisson.pos.dist(player.pos);
-    if (dist < 45) {
-      poisson.enterState("explode");
-      return;
-    }
-
-    let dir = player.pos.sub(poisson.pos);
-    if (dir.len() < 0.001) {
-      dir = k.vec2(1, 0);
-    } else {
-      dir = dir.unit();
-    }
-    poisson.move(dir.scale(CHASE_SPEED));
-    poisson.flipX = dir.x < 0;
-    poisson.pos.y = k.clamp(poisson.pos.y, minY, maxY);
+    stepChaseNearestDiver(k, poisson, player, {
+      minY,
+      maxY,
+      chaseSpeed: CHASE_SPEED,
+      attackDist: 45,
+      attackState: "explode",
+      patrolState: "drift",
+      clampMinY: minY,
+      clampMaxY: maxY,
+    });
   });
 
   poisson.onStateEnter("explode", () => {
     poisson.untag("enemy");
-    const facePlayer = player?.pos ? player.pos.x < poisson.pos.x : poisson.flipX;
+    const targetPos = resolveNearestDiverPos(k, poisson.pos, player, minY, maxY);
+    const facePlayer = targetPos ? targetPos.x < poisson.pos.x : poisson.flipX;
     setEntitySprite(poisson, k, "poisson-explosif-death", "death", facePlayer);
     k.shake(6);
 
@@ -1236,11 +1326,10 @@ export function spawnMonstreLance(k, startX, startY, player) {
   });
 
   lancier.onStateUpdate("idle", () => {
-    if (!lancier.exists()) return;
-    if (player?.pos?.y >= MIN_Y && player?.pos?.y <= MAX_Y) {
-      if (lancier.pos.dist(player.pos) < AGGRO_DIST) {
-        lancier.enterState("chase");
-      }
+    if (isRemoteEnemyClient() || !lancier.exists()) return;
+    const targetPos = resolveNearestDiverPos(k, lancier.pos, player, MIN_Y, MAX_Y);
+    if (targetPos && lancier.pos.dist(targetPos) < AGGRO_DIST) {
+      lancier.enterState("chase");
     }
   });
 
@@ -1263,10 +1352,10 @@ export function spawnMonstreLance(k, startX, startY, player) {
 
     lancier.pos.y = k.clamp(lancier.pos.y, MIN_Y, MAX_Y);
 
-    if (player?.pos?.y >= MIN_Y && player?.pos?.y <= MAX_Y) {
-      if (lancier.pos.dist(player.pos) < AGGRO_DIST) {
-        lancier.enterState("chase");
-      }
+    if (isRemoteEnemyClient()) return;
+    const targetPos = resolveNearestDiverPos(k, lancier.pos, player, MIN_Y, MAX_Y);
+    if (targetPos && lancier.pos.dist(targetPos) < AGGRO_DIST) {
+      lancier.enterState("chase");
     }
   });
 
@@ -1275,31 +1364,19 @@ export function spawnMonstreLance(k, startX, startY, player) {
   });
 
   lancier.onStateUpdate("chase", () => {
-    if (!lancier.exists()) return;
-    if (!player?.pos || player.pos.y < MIN_Y || player.pos.y > MAX_Y) {
-      lancier.enterState("walk");
-      return;
-    }
-
-    const dist = lancier.pos.dist(player.pos);
-    if (dist < 85) {
-      lancier.enterState("attack");
-      return;
-    }
-
-    let dir = player.pos.sub(lancier.pos);
-    if (dir.len() < 0.001) {
-      dir = k.vec2(1, 0);
-    } else {
-      dir = dir.unit();
-    }
-    lancier.move(dir.scale(CHASE_SPEED));
-    lancier.flipX = dir.x < 0;
-    lancier.pos.y = k.clamp(lancier.pos.y, MIN_Y, MAX_Y);
+    stepChaseNearestDiver(k, lancier, player, {
+      minY: MIN_Y,
+      maxY: MAX_Y,
+      chaseSpeed: CHASE_SPEED,
+      attackDist: 85,
+      clampMinY: MIN_Y,
+      clampMaxY: MAX_Y,
+    });
   });
 
   lancier.onStateEnter("attack", () => {
-    const facePlayer = player?.pos ? player.pos.x < lancier.pos.x : lancier.flipX;
+    const targetPos = resolveNearestDiverPos(k, lancier.pos, player, MIN_Y, MAX_Y);
+    const facePlayer = targetPos ? targetPos.x < lancier.pos.x : lancier.flipX;
     setEntitySprite(lancier, k, "monstre-lance-attack", "attack", facePlayer);
 
     if (player?.pos && lancier.pos.dist(player.pos) < 95) {
@@ -1328,7 +1405,7 @@ export function spawnMonstreLance(k, startX, startY, player) {
     });
   });
 
-  lancier.on("death", () => lancier.enterState("death"));
+  lancier.on("death", () => enterDeathStateOnce(lancier));
   lancier.onStateEnter("death", () => {
     disableEntityCollisions(lancier);
     setEntitySprite(lancier, k, "monstre-lance-death", "death");
@@ -1396,11 +1473,10 @@ export function spawnPieuvre(k, startX, startY, player) {
   });
 
   pieuvre.onStateUpdate("idle", () => {
-    if (!pieuvre.exists()) return;
-    if (player?.pos?.y >= MIN_Y && player?.pos?.y <= MAX_Y) {
-      if (pieuvre.pos.dist(player.pos) < AGGRO_DIST) {
-        pieuvre.enterState("chase");
-      }
+    if (isRemoteEnemyClient() || !pieuvre.exists()) return;
+    const targetPos = resolveNearestDiverPos(k, pieuvre.pos, player, MIN_Y, MAX_Y);
+    if (targetPos && pieuvre.pos.dist(targetPos) < AGGRO_DIST) {
+      pieuvre.enterState("chase");
     }
   });
 
@@ -1424,10 +1500,10 @@ export function spawnPieuvre(k, startX, startY, player) {
 
     pieuvre.pos.y = k.clamp(pieuvre.pos.y, MIN_Y, MAX_Y);
 
-    if (player?.pos?.y >= MIN_Y && player?.pos?.y <= MAX_Y) {
-      if (pieuvre.pos.dist(player.pos) < AGGRO_DIST) {
-        pieuvre.enterState("chase");
-      }
+    if (isRemoteEnemyClient()) return;
+    const targetPos = resolveNearestDiverPos(k, pieuvre.pos, player, MIN_Y, MAX_Y);
+    if (targetPos && pieuvre.pos.dist(targetPos) < AGGRO_DIST) {
+      pieuvre.enterState("chase");
     }
   });
 
@@ -1436,31 +1512,19 @@ export function spawnPieuvre(k, startX, startY, player) {
   });
 
   pieuvre.onStateUpdate("chase", () => {
-    if (!pieuvre.exists()) return;
-    if (!player?.pos || player.pos.y < MIN_Y || player.pos.y > MAX_Y) {
-      pieuvre.enterState("walk");
-      return;
-    }
-
-    const dist = pieuvre.pos.dist(player.pos);
-    if (dist < 75) {
-      pieuvre.enterState("attack");
-      return;
-    }
-
-    let dir = player.pos.sub(pieuvre.pos);
-    if (dir.len() < 0.001) {
-      dir = k.vec2(1, 0);
-    } else {
-      dir = dir.unit();
-    }
-    pieuvre.move(dir.scale(CHASE_SPEED));
-    pieuvre.flipX = dir.x < 0;
-    pieuvre.pos.y = k.clamp(pieuvre.pos.y, MIN_Y, MAX_Y);
+    stepChaseNearestDiver(k, pieuvre, player, {
+      minY: MIN_Y,
+      maxY: MAX_Y,
+      chaseSpeed: CHASE_SPEED,
+      attackDist: 75,
+      clampMinY: MIN_Y,
+      clampMaxY: MAX_Y,
+    });
   });
 
   pieuvre.onStateEnter("attack", () => {
-    const facePlayer = player?.pos ? player.pos.x < pieuvre.pos.x : pieuvre.flipX;
+    const targetPos = resolveNearestDiverPos(k, pieuvre.pos, player, MIN_Y, MAX_Y);
+    const facePlayer = targetPos ? targetPos.x < pieuvre.pos.x : pieuvre.flipX;
     setEntitySprite(pieuvre, k, "pieuvre-attack", "attack", facePlayer);
     if (player?.pos && pieuvre.pos.dist(player.pos) < 85) {
       player?.takeDamage?.(pieuvre.damage);
@@ -1487,7 +1551,7 @@ export function spawnPieuvre(k, startX, startY, player) {
     });
   });
 
-  pieuvre.on("death", () => pieuvre.enterState("death"));
+  pieuvre.on("death", () => enterDeathStateOnce(pieuvre));
   pieuvre.onStateEnter("death", () => {
     disableEntityCollisions(pieuvre);
     setEntitySprite(pieuvre, k, "pieuvre-death", "death");
@@ -1555,11 +1619,10 @@ export function spawnPoissonLanterne(k, startX, startY, player) {
   });
 
   lanterne.onStateUpdate("idle", () => {
-    if (!lanterne.exists()) return;
-    if (player?.pos?.y >= minY && player?.pos?.y <= maxY) {
-      if (lanterne.pos.dist(player.pos) < AGGRO_DIST) {
-        lanterne.enterState("chase");
-      }
+    if (isRemoteEnemyClient() || !lanterne.exists()) return;
+    const targetPos = resolveNearestDiverPos(k, lanterne.pos, player, minY, maxY);
+    if (targetPos && lanterne.pos.dist(targetPos) < AGGRO_DIST) {
+      lanterne.enterState("chase");
     }
   });
 
@@ -1582,10 +1645,10 @@ export function spawnPoissonLanterne(k, startX, startY, player) {
 
     lanterne.pos.y = k.clamp(lanterne.pos.y, minY, maxY);
 
-    if (player?.pos?.y >= minY && player?.pos?.y <= maxY) {
-      if (lanterne.pos.dist(player.pos) < AGGRO_DIST) {
-        lanterne.enterState("chase");
-      }
+    if (isRemoteEnemyClient()) return;
+    const targetPos = resolveNearestDiverPos(k, lanterne.pos, player, minY, maxY);
+    if (targetPos && lanterne.pos.dist(targetPos) < AGGRO_DIST) {
+      lanterne.enterState("chase");
     }
   });
 
@@ -1594,31 +1657,19 @@ export function spawnPoissonLanterne(k, startX, startY, player) {
   });
 
   lanterne.onStateUpdate("chase", () => {
-    if (!lanterne.exists()) return;
-    if (!player?.pos || player.pos.y < minY || player.pos.y > maxY) {
-      lanterne.enterState("walk");
-      return;
-    }
-
-    const dist = lanterne.pos.dist(player.pos);
-    if (dist < 65) {
-      lanterne.enterState("attack");
-      return;
-    }
-
-    let dir = player.pos.sub(lanterne.pos);
-    if (dir.len() < 0.001) {
-      dir = k.vec2(1, 0);
-    } else {
-      dir = dir.unit();
-    }
-    lanterne.move(dir.scale(CHASE_SPEED));
-    lanterne.flipX = dir.x < 0;
-    lanterne.pos.y = k.clamp(lanterne.pos.y, minY, maxY);
+    stepChaseNearestDiver(k, lanterne, player, {
+      minY,
+      maxY,
+      chaseSpeed: CHASE_SPEED,
+      attackDist: 65,
+      clampMinY: minY,
+      clampMaxY: maxY,
+    });
   });
 
   lanterne.onStateEnter("attack", () => {
-    const facePlayer = player?.pos ? player.pos.x < lanterne.pos.x : lanterne.flipX;
+    const targetPos = resolveNearestDiverPos(k, lanterne.pos, player, minY, maxY);
+    const facePlayer = targetPos ? targetPos.x < lanterne.pos.x : lanterne.flipX;
     setEntitySprite(lanterne, k, "lanterne-attack", "attack", facePlayer);
     if (player?.pos && lanterne.pos.dist(player.pos) < 75) {
       player?.takeDamage?.(lanterne.damage);
@@ -1645,7 +1696,7 @@ export function spawnPoissonLanterne(k, startX, startY, player) {
     });
   });
 
-  lanterne.on("death", () => lanterne.enterState("death"));
+  lanterne.on("death", () => enterDeathStateOnce(lanterne));
   lanterne.onStateEnter("death", () => {
     disableEntityCollisions(lanterne);
     setEntitySprite(lanterne, k, "lanterne-death", "death");

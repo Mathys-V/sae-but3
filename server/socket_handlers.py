@@ -41,6 +41,9 @@ _sio_server: socketio.AsyncServer | None = None
 _room_user_sids: dict[int, dict[int, set[str]]] = defaultdict(lambda: defaultdict(set))
 _room_chat_history: dict[int, deque[dict]] = defaultdict(lambda: deque(maxlen=MAX_CHAT_HISTORY))
 _chat_rate_windows: dict[tuple[int, int], deque[float]] = defaultdict(deque)
+_pending_disconnect_tasks: dict[tuple[int, int], asyncio.Task] = {}
+_user_sids: dict[int, set[str]] = defaultdict(set)
+DISCONNECT_GRACE_SEC = 5.0
 
 _RELAY_EVENTS: tuple[tuple[str, str], ...] = (
     ("player_move", "player_moved"),
@@ -254,6 +257,106 @@ def _mark_user_disconnected(session_id: int, user_id: int) -> dict | None:
         db.close()
 
 
+def _evict_disconnected_user(session_id: int, user_id: int, pseudo: str) -> dict | None:
+    """Expulse un joueur déconnecté après le délai de grâce et transfère l'hôte si besoin."""
+    db = SessionLocal()
+    try:
+        session = db.query(SessionGame).filter(SessionGame.session_id == session_id).first()
+        if not session or session.status == "finished":
+            return None
+
+        membership = (
+            db.query(SessionUser)
+            .filter(
+                SessionUser.session_id == session_id,
+                SessionUser.user_id == user_id,
+                SessionUser.left_at.is_(None),
+            )
+            .first()
+        )
+        if not membership or membership.connected_flag:
+            return None
+
+        now = datetime.now(timezone.utc)
+        membership.left_at = now
+        membership.connected_flag = False
+        membership.ready_flag = False
+        db.flush()
+
+        remaining_members = (
+            db.query(SessionUser)
+            .filter(
+                SessionUser.session_id == session_id,
+                SessionUser.left_at.is_(None),
+            )
+            .order_by(SessionUser.joined_at.asc())
+            .all()
+        )
+
+        system_messages = [f"{pseudo} a quitté le salon (déconnexion)."]
+        if session.host_id == user_id:
+            membership.role = "player"
+            if remaining_members:
+                new_host = remaining_members[0]
+                new_host.role = "host"
+                session.host_id = new_host.user_id
+                new_host_user = db.query(User).filter(User.user_id == new_host.user_id).first()
+                if new_host_user:
+                    system_messages.append(
+                        f"{new_host_user.pseudo} est maintenant l'hôte du salon."
+                    )
+
+        if not remaining_members:
+            session.status = "finished"
+            session.ended_at = now
+
+        db.commit()
+        return {
+            "session_finished": session.status == "finished",
+            "snapshot": None if session.status == "finished" else _query_room_snapshot(db, session_id),
+            "system_messages": system_messages,
+        }
+    finally:
+        db.close()
+
+
+def _cancel_pending_disconnect(session_id: int, user_id: int) -> None:
+    task = _pending_disconnect_tasks.pop((session_id, user_id), None)
+    if task and not task.done():
+        task.cancel()
+
+
+def _schedule_disconnect_eviction(
+    sio: socketio.AsyncServer,
+    session_id: int,
+    user_id: int,
+    pseudo: str,
+) -> None:
+    _cancel_pending_disconnect(session_id, user_id)
+
+    async def _evict_after_grace():
+        try:
+            await asyncio.sleep(DISCONNECT_GRACE_SEC)
+            if _room_user_sids.get(session_id, {}).get(user_id):
+                return
+            result = await asyncio.to_thread(_evict_disconnected_user, session_id, user_id, pseudo)
+            if not result:
+                return
+            room = _room_name(session_id)
+            for text in result.get("system_messages", []):
+                sys_msg = _append_system_message(session_id, text)
+                await sio.emit("chat_message", sys_msg, room=room)
+            if result.get("session_finished"):
+                ROOM_RUNTIME.pop(session_id, None)
+                clear_room_chat_state(session_id)
+            elif result.get("snapshot") is not None:
+                await sio.emit("room_state", result["snapshot"], room=room)
+        finally:
+            _pending_disconnect_tasks.pop((session_id, user_id), None)
+
+    _pending_disconnect_tasks[(session_id, user_id)] = asyncio.create_task(_evict_after_grace())
+
+
 def _db_launch_session_game(session_id: int, user_id: int, demo_solo: bool = False) -> dict:
     db = SessionLocal()
     try:
@@ -306,6 +409,29 @@ def notify_session_from_rest(
         anyio.from_thread.run(_dispatch)
     except RuntimeError:
         # Appel direct hors contexte serveur ASGI (ex: tests unitaires synchrones)
+        pass
+
+
+def notify_force_logout_from_rest(user_id: int, new_jti: str) -> None:
+    """Déconnecte immédiatement les anciens sockets ouverts pour ce compte."""
+    if _sio_server is None:
+        return
+
+    async def _kick_old_sessions():
+        for sid in list(_user_sids.get(user_id, set())):
+            identity = await _get_auth_identity(_sio_server, sid)
+            if identity and identity.get("jti") == new_jti:
+                continue
+            await _sio_server.emit(
+                "force_logout",
+                {"reason": "Votre compte vient d'être connecté sur une autre machine."},
+                to=sid,
+            )
+            await _sio_server.disconnect(sid)
+
+    try:
+        anyio.from_thread.run(_kick_old_sessions)
+    except RuntimeError:
         pass
 
 
@@ -490,6 +616,7 @@ async def _detach_sid_from_room(
         room=room,
     )
     if snapshot is None:
+        _cancel_pending_disconnect(session_id, user_id)
         ROOM_RUNTIME.pop(session_id, None)
         return True
     await sio.emit("room_state", snapshot, room=room)
@@ -501,6 +628,10 @@ async def _detach_sid_from_room(
         )
         await sio.emit("blackjack_state", blackjack_state, room=room)
     await _maybe_reveal_ihm_on_leave(sio, session_id, room, snapshot)
+    if leave_sio_room:
+        _cancel_pending_disconnect(session_id, user_id)
+    else:
+        _schedule_disconnect_eviction(sio, session_id, user_id, identity["pseudo"])
     return True
 
 
@@ -513,6 +644,8 @@ async def _handle_join_room(sio: socketio.AsyncServer, sid: str, data):
     identity = await _get_auth_identity(sio, sid)
     if not identity:
         return {"success": False, "error": "Connexion non authentifiée."}
+
+    _cancel_pending_disconnect(session_id, identity["user_id"])
 
     snapshot = await asyncio.to_thread(
         _get_room_snapshot,
@@ -1050,6 +1183,10 @@ def register_socket_handlers(sio: socketio.AsyncServer) -> None:
             if not row or row[0].banned_flag:
                 return False
             user, profile = row
+            token_jti = payload.get("jti")
+            if user.active_session_token and token_jti != user.active_session_token:
+                print("[Socket.IO] Connexion refusée : session remplacée.")
+                return False
             identity = {
                 "user_id": user.user_id,
                 "pseudo": user.pseudo,
@@ -1058,11 +1195,13 @@ def register_socket_handlers(sio: socketio.AsyncServer) -> None:
                     user.role,
                 ),
                 "role": user.role,
+                "jti": token_jti,
                 "rooms": [],
             }
         finally:
             db.close()
 
+        _user_sids[identity["user_id"]].add(sid)
         await sio.save_session(sid, identity)
         await sio.emit(
             "server_message",
@@ -1077,6 +1216,11 @@ def register_socket_handlers(sio: socketio.AsyncServer) -> None:
         identity = await _get_auth_identity(sio, sid)
         if not identity:
             return
+        uid = identity.get("user_id")
+        if uid in _user_sids:
+            _user_sids[uid].discard(sid)
+            if not _user_sids[uid]:
+                _user_sids.pop(uid, None)
         for session_id in identity.get("rooms", []):
             await _detach_sid_from_room(sio, sid, session_id, identity, leave_sio_room=False)
         print(f"[Socket.IO] Déconnexion : {identity.get('pseudo', 'joueur inconnu')}")

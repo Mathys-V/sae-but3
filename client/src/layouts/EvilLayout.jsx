@@ -20,6 +20,7 @@ import { resolveAvatarSrc } from "../utils/avatar";
 import {
   fetchCurrentMultiplayerSession,
   leaveMultiplayerSession,
+  logoutUser,
 } from "../services/api";
 import {
   clearActiveMultiplayerContext,
@@ -357,7 +358,7 @@ function EvilLayout() {
   const isSalon = location.pathname === "/salon";
   const { muted, toggleMute } = useAudioSettingsStore();
   useSiteAudio(location.pathname);
-  const { user, userId, token, role, isGuest, guestSessionId, avatar, logout } =
+  const { user, userId, token, role, isGuest, guestSessionId, avatar, logout, setSessionNotice } =
     useAuthStore();
   const { coins, reloadForCurrentAccount } = useEconomyStore();
   const syncKeybindingsFromServer = useKeybindingsStore(
@@ -481,6 +482,44 @@ function EvilLayout() {
     };
   }, [token, isGuest, activeRoomSessionId, userId, navigate]);
 
+  // Déconnexion immédiate si ce compte est ouvert sur une autre machine
+  useEffect(() => {
+    if (!token || isGuest) return undefined;
+
+    const triggerForcedLogout = (reason) => {
+      disconnectSocket();
+      clearAllMultiplayerStorage();
+      resetStatsToDefaults();
+      setSessionNotice(
+        reason || "Votre compte vient d'être connecté sur une autre machine.",
+      );
+      logout();
+      reloadForCurrentAccount();
+      navigate("/connexionMCJV", { replace: true });
+    };
+
+    const onForceLogoutSocket = (payload) => {
+      triggerForcedLogout(payload?.reason);
+    };
+    const onSessionReplacedEvent = (event) => {
+      triggerForcedLogout(event?.detail?.reason);
+    };
+
+    let socket = null;
+    try {
+      socket = connectSocket();
+      socket.on("force_logout", onForceLogoutSocket);
+    } catch {
+      socket = null;
+    }
+    window.addEventListener("evil-session-replaced", onSessionReplacedEvent);
+
+    return () => {
+      socket?.off("force_logout", onForceLogoutSocket);
+      window.removeEventListener("evil-session-replaced", onSessionReplacedEvent);
+    };
+  }, [token, isGuest, logout, setSessionNotice, reloadForCurrentAccount, navigate]);
+
   const diplomaData = useMemo(
     () => loadDiplomaData(),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -543,6 +582,9 @@ function EvilLayout() {
     if (currentSid && token) {
       getSocket()?.emit("leave_room", { session_id: currentSid });
       await leaveMultiplayerSession(token, currentSid).catch(() => {});
+    }
+    if (token && !isGuest) {
+      void logoutUser(token);
     }
     disconnectSocket();
     clearAllMultiplayerStorage();
