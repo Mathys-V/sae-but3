@@ -1,30 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
-  createDeck,
-  isNaturalBlackjack,
-  playDealer,
-  scoreHand,
-  settleHand,
-  STARTING_BANKROLL,
-} from "../game/casino/blackjackLogic.js";
-import { recordGameSession } from "../services/api.js";
-import {
   clearActiveMultiplayerContext,
   resolveGameMultiplayerContext,
 } from "../services/multiplayerSession.js";
-import { connectSocket } from "../services/socket.js";
 import { useAuthStore } from "../store/authStore.js";
-import {
-  pushProgressToServer,
-  readAccountJson,
-  writeAccountJson,
-} from "../utils/accountStorage.js";
-import {
-  markGamePlayed,
-  recordPersonalBest,
-} from "../utils/personalRecords.js";
 import { useSyncedAudioElement } from "../utils/siteAudio.js";
+import useBlackjackMultiplayer from "./useBlackjackMultiplayer.js";
+import useBlackjackSinglePlayer from "./useBlackjackSinglePlayer.js";
 import "./BlackjackGame.css";
 
 const MULTI_STATUS_LABELS = {
@@ -47,30 +30,6 @@ const MULTI_RESULT_LABELS = {
   "dealer-blackjack": "Blackjack de la banque",
 };
 
-function readBankroll() {
-  const stored = readAccountJson("blackjack", null);
-  if (
-    stored &&
-    Number.isFinite(Number(stored.bankroll)) &&
-    Number(stored.bankroll) >= 0
-  ) {
-    return Number(stored.bankroll);
-  }
-  return STARTING_BANKROLL;
-}
-
-function readRoundStats() {
-  const stored = readAccountJson("blackjackStats", null);
-  if (!stored || typeof stored !== "object") {
-    return { wins: 0, losses: 0, pushes: 0 };
-  }
-  return {
-    wins: Math.max(0, Number(stored.wins) || 0),
-    losses: Math.max(0, Number(stored.losses) || 0),
-    pushes: Math.max(0, Number(stored.pushes) || 0),
-  };
-}
-
 function Card({ card, hidden = false }) {
   const isRed = card.suit === "♥" || card.suit === "♦";
   return (
@@ -90,6 +49,662 @@ function Card({ card, hidden = false }) {
   );
 }
 
+function getMultiStatusMessage({
+  multiError,
+  multiState,
+  multiConnected,
+  myMultiPlayer,
+  multiPhase,
+  multiMinBet,
+  multiPlayers,
+}) {
+  if (multiError) return multiError;
+  if (!multiState) {
+    return multiConnected
+      ? "Chargement de la table…"
+      : "Connexion à la table multijoueur…";
+  }
+  if (!myMultiPlayer) return "Synchronisation de votre siège…";
+  if (multiPhase === "betting") {
+    return getBettingStatusMessage(myMultiPlayer, multiMinBet);
+  }
+  if (multiPhase === "playing") {
+    return getPlayingStatusMessage(myMultiPlayer, multiPlayers);
+  }
+  if (multiPhase === "finished") {
+    return getFinishedStatusMessage(myMultiPlayer);
+  }
+  return "Table de blackjack multijoueur.";
+}
+
+function getBettingStatusMessage(player, minimumBet) {
+  if (player.status === "out" || Number(player.balance) < minimumBet) {
+    return "Plus assez de jetons : rechargez votre bankroll pour rejoindre la manche.";
+  }
+  if (player.bet) return "Mise placée. En attente des autres joueurs…";
+  return `Placez votre mise (minimum ${minimumBet} jetons, montant pair).`;
+}
+
+function getPlayingStatusMessage(player, players) {
+  if (player.is_current) return "À vous de jouer !";
+  const current = players.find((entry) => entry.is_current);
+  return current ? `Au tour de ${current.pseudo}…` : "Distribution des cartes…";
+}
+
+function getFinishedStatusMessage(player) {
+  if (!player.result) return "Manche terminée.";
+  const label = MULTI_RESULT_LABELS[player.result] || player.result;
+  const delta = Number(player.delta) || 0;
+  const suffix =
+    delta > 0
+      ? ` (+${delta} jetons)`
+      : delta < 0
+        ? ` (${delta} jetons)`
+        : " (mise rendue)";
+  return `Manche terminée : ${label}${suffix}.`;
+}
+
+function MultiplayerBlackjackTable({
+  multiState,
+  multiPlayers,
+  myId,
+  displayPhase,
+}) {
+  return (
+    <section
+      className={`blackjack-table blackjack-multi-table${
+        displayPhase === "ready" ? " is-ready" : " is-active"
+      }`}
+      aria-label="Table de blackjack multijoueur"
+    >
+      <img
+        className="blackjack-table-art"
+        src="/assets/casino/blackjack-table.png"
+        alt=""
+        aria-hidden="true"
+      />
+      <div
+        className="blackjack-dealer is-default"
+        role="img"
+        aria-label="Croupier Masson"
+      />
+      {multiState && (
+        <>
+          <div className="blackjack-seat blackjack-dealer-seat">
+            <div className="blackjack-hand" aria-label="Main de la banque">
+              {(multiState.dealer?.cards || []).map((card, index) => (
+                <Card
+                  key={`${card.hidden ? "hidden" : card.suit}-${card.rank}-${index}`}
+                  card={card.hidden ? { suit: "", rank: "" } : card}
+                  hidden={card.hidden}
+                />
+              ))}
+            </div>
+            <h2>LA BANQUE : {multiState.dealer?.score ?? 0}</h2>
+          </div>
+          <div className="blackjack-multi-seats">
+            {multiPlayers.map((entry) => (
+              <MultiplayerSeat key={entry.user_id} entry={entry} myId={myId} />
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function MultiplayerSeat({ entry, myId }) {
+  const isMe = String(entry.user_id) === myId;
+  const classes = [
+    "blackjack-multi-seat",
+    entry.is_current && "is-current",
+    isMe && "is-me",
+    !entry.connected && "is-offline",
+    entry.status === "out" && "is-out",
+    `is-${entry.status}`,
+  ].filter(Boolean);
+
+  return (
+    <article
+      className={classes.join(" ")}
+      aria-label={`Siège de ${entry.pseudo}`}
+    >
+      <header className="blackjack-multi-seat-header">
+        <span className="blackjack-multi-seat-name">
+          {entry.pseudo}
+          {isMe ? " (vous)" : ""}
+        </span>
+        <span className="blackjack-multi-seat-score">
+          {entry.cards?.length ? entry.score : "—"}
+        </span>
+      </header>
+      <div
+        className="blackjack-hand blackjack-multi-hand"
+        aria-label={`Main de ${entry.pseudo}`}
+      >
+        {(entry.cards || []).map((card, index) => (
+          <Card key={`${card.suit}-${card.rank}-${index}`} card={card} />
+        ))}
+      </div>
+      <div className="blackjack-multi-seat-meta">
+        {entry.bet > 0 && (
+          <span className="blackjack-multi-bet">{entry.bet} jetons</span>
+        )}
+        <span className={`blackjack-multi-status is-${entry.status}`}>
+          {MULTI_STATUS_LABELS[entry.status] || entry.status}
+        </span>
+      </div>
+      {entry.result && (
+        <div className={`blackjack-multi-result is-${entry.result}`}>
+          {MULTI_RESULT_LABELS[entry.result] || entry.result}
+          {Number(entry.delta) !== 0 && (
+            <strong>
+              {Number(entry.delta) > 0 ? ` +${entry.delta}` : ` ${entry.delta}`}
+            </strong>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
+
+function SinglePlayerBlackjackTable({
+  phase,
+  roundBanner,
+  dealerMood,
+  dealer,
+  player,
+  dealerVisibleScore,
+  dealerScore,
+  playerScore,
+  onBannerEnd,
+}) {
+  return (
+    <section
+      className={`blackjack-table${phase === "ready" ? " is-ready" : " is-active"}`}
+      aria-label="Table de blackjack"
+    >
+      <img
+        className="blackjack-table-art"
+        src="/assets/casino/blackjack-table.png"
+        alt=""
+        aria-hidden="true"
+      />
+      {roundBanner && (
+        <div
+          key={roundBanner.id}
+          className={`blackjack-round-banner is-${roundBanner.result}`}
+          role="img"
+          aria-label={
+            roundBanner.result === "win"
+              ? "Manche gagnée"
+              : roundBanner.result === "loss"
+                ? "Manche perdue"
+                : "Égalité"
+          }
+          onAnimationEnd={onBannerEnd}
+        />
+      )}
+      <div
+        className={`blackjack-dealer is-${dealerMood}`}
+        role="img"
+        aria-label={getDealerAriaLabel(dealerMood)}
+      />
+      {phase !== "ready" && (
+        <>
+          <div className="blackjack-seat blackjack-dealer-seat">
+            <div className="blackjack-hand" aria-label="Main de la banque">
+              {dealer.map((card, index) => (
+                <Card
+                  key={`${card.suit}-${card.rank}-${index}`}
+                  card={card}
+                  hidden={phase === "playing" && index === 1}
+                />
+              ))}
+            </div>
+            <h2>
+              LA BANQUE :{" "}
+              {phase === "playing" ? dealerVisibleScore : dealerScore.total}
+            </h2>
+          </div>
+          <div className="blackjack-seat blackjack-player-seat">
+            <h2>VOTRE MAIN : {playerScore.total}</h2>
+            <div className="blackjack-hand" aria-label="Votre main">
+              {player.map((card, index) => (
+                <Card key={`${card.suit}-${card.rank}-${index}`} card={card} />
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function getDealerAriaLabel(mood) {
+  const labels = {
+    win: "Le croupier sourit : la banque gagne",
+    lose: "Le croupier est triste : la banque perd",
+    drawing: "Le croupier distribue une carte",
+  };
+  return labels[mood] || "Croupier Masson";
+}
+
+function ActionButtons({ onHit, onStand, onDouble, canDouble, score }) {
+  return (
+    <div className="blackjack-controls blackjack-playing-controls">
+      <button
+        className="blackjack-action-button"
+        onClick={onHit}
+        disabled={score >= 21}
+      >
+        <span className="blackjack-action-icon" aria-hidden="true">
+          ↑
+        </span>
+        <span>Tirer</span>
+      </button>
+      <button className="blackjack-action-button" onClick={onStand}>
+        <span className="blackjack-action-icon" aria-hidden="true">
+          ■
+        </span>
+        <span>Rester</span>
+      </button>
+      <button
+        className="blackjack-action-button"
+        onClick={onDouble}
+        disabled={!canDouble}
+      >
+        <span className="blackjack-action-icon" aria-hidden="true">
+          ×2
+        </span>
+        <span>Doubler</span>
+      </button>
+    </div>
+  );
+}
+
+function BetControls({
+  wager,
+  wagerInput,
+  minBet,
+  maxBet,
+  presetLimit = maxBet,
+  label = "Choisir la mise",
+  onWagerChange,
+  onSelectWager,
+  onSubmit,
+  submitLabel,
+  canSubmit,
+}) {
+  return (
+    <div className="blackjack-controls blackjack-betting-controls">
+      <label className="blackjack-bet">
+        <span>{label}</span>
+        <span className="blackjack-bet-field">
+          <input
+            type="number"
+            min={minBet}
+            max={maxBet}
+            step="2"
+            value={wagerInput}
+            onChange={(event) => onWagerChange(event.target.value)}
+          />
+          <span>coins</span>
+        </span>
+      </label>
+      <div className="blackjack-bet-presets" aria-label="Mises rapides">
+        {[20, 50, 100].map((amount) => (
+          <button
+            type="button"
+            key={amount}
+            className={wager === amount ? "is-selected" : ""}
+            aria-pressed={wager === amount}
+            disabled={presetLimit < amount}
+            onClick={() => onSelectWager(String(amount))}
+          >
+            {amount}
+          </button>
+        ))}
+      </div>
+      <button
+        className="blackjack-play-button"
+        onClick={onSubmit}
+        disabled={!canSubmit}
+      >
+        <span aria-hidden="true">▶</span> {submitLabel}
+      </button>
+    </div>
+  );
+}
+
+function MultiplayerControls({
+  multiState,
+  player,
+  connected,
+  isMyTurn,
+  phase,
+  canDouble,
+  minBet,
+  wager,
+  wagerInput,
+  canPlaceBet,
+  isHost,
+  onHit,
+  onStand,
+  onDouble,
+  onWagerChange,
+  onSelectWager,
+  onPlaceBet,
+  onNextRound,
+}) {
+  if (!multiState || !player) {
+    return (
+      <WaitingControls>
+        {connected ? "Synchronisation de la table…" : "Connexion à la table…"}
+      </WaitingControls>
+    );
+  }
+  if (isMyTurn) {
+    return (
+      <ActionButtons
+        onHit={onHit}
+        onStand={onStand}
+        onDouble={onDouble}
+        canDouble={canDouble}
+        score={player.score}
+      />
+    );
+  }
+  if (phase === "betting") {
+    if (player.bet) {
+      return (
+        <WaitingControls>
+          Mise placée. En attente des autres joueurs…
+        </WaitingControls>
+      );
+    }
+    return (
+      <BetControls
+        wager={wager}
+        wagerInput={wagerInput}
+        minBet={minBet}
+        maxBet={Math.max(minBet, player.balance)}
+        presetLimit={player.balance}
+        label="Choisir la mise"
+        onWagerChange={onWagerChange}
+        onSelectWager={onSelectWager}
+        onSubmit={onPlaceBet}
+        submitLabel="Miser"
+        canSubmit={canPlaceBet}
+      />
+    );
+  }
+  if (phase === "finished") {
+    return isHost ? (
+      <div className="blackjack-controls blackjack-playing-controls">
+        <button className="blackjack-play-button" onClick={onNextRound}>
+          <span aria-hidden="true">▶</span> Manche suivante
+        </button>
+      </div>
+    ) : (
+      <WaitingControls>
+        En attente de l'hôte pour la manche suivante…
+      </WaitingControls>
+    );
+  }
+  return <WaitingControls>En attente des autres joueurs…</WaitingControls>;
+}
+
+function WaitingControls({ children }) {
+  return (
+    <div className="blackjack-controls blackjack-playing-controls">
+      <p className="blackjack-multi-waiting">{children}</p>
+    </div>
+  );
+}
+
+function SinglePlayerControls({
+  phase,
+  wager,
+  wagerInput,
+  bankroll,
+  onWagerChange,
+  onSelectWager,
+  onDeal,
+  onHit,
+  onStand,
+  onDouble,
+  canDouble,
+  playerScore,
+}) {
+  if (phase === "playing") {
+    return (
+      <ActionButtons
+        onHit={onHit}
+        onStand={onStand}
+        onDouble={onDouble}
+        canDouble={canDouble}
+        score={playerScore}
+      />
+    );
+  }
+  const validWager =
+    Number.isInteger(wager) &&
+    wager >= 2 &&
+    wager % 2 === 0 &&
+    wager <= bankroll &&
+    bankroll > 0;
+  return (
+    <BetControls
+      wager={wager}
+      wagerInput={wagerInput}
+      minBet={2}
+      maxBet={bankroll}
+      presetLimit={bankroll}
+      label={phase === "ready" ? "Choisir la mise" : "Prochaine mise"}
+      onWagerChange={onWagerChange}
+      onSelectWager={onSelectWager}
+      onSubmit={onDeal}
+      submitLabel="Jouer !"
+      canSubmit={validWager}
+    />
+  );
+}
+
+function RulesDialog({ dialogRef, isMultiplayer, onClose }) {
+  return (
+    <dialog
+      ref={dialogRef}
+      id="blackjack-rules-dialog"
+      className="blackjack-rules-dialog"
+      aria-labelledby="blackjack-rules-title"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          onClose();
+        }
+      }}
+      onClose={onClose}
+    >
+      <div className="blackjack-rules-content">
+        <header className="blackjack-rules-header">
+          <h2 id="blackjack-rules-title">RÈGLES DU BLACKJACK</h2>
+          <button
+            type="button"
+            className="blackjack-rules-close"
+            aria-label="Fermer les règles"
+            onClick={onClose}
+          >
+            X
+          </button>
+        </header>
+        <ul className="blackjack-rules-list">
+          <li>Approchez-vous de 21 sans dépasser, et battez la banque.</li>
+          <li>
+            Les cartes 2 à 10 valent leur chiffre et les figures valent 10. L’as
+            vaut 11, sauf si cela vous fait dépasser 21 : il vaut alors 1.
+          </li>
+          <li>Tirer ajoute une carte ; Rester termine votre tour.</li>
+          <li>Doubler double la mise et vous fait tirer une seule carte.</li>
+          <li>
+            La banque tire sous 17 et reste à 17 ou plus. Dépasser 21 fait
+            perdre ; une égalité rend la mise.
+          </li>
+          <li>
+            Un blackjack naturel paie 3:2, sauf si la banque fait aussi
+            blackjack.
+          </li>
+          {isMultiplayer && (
+            <li>
+              En multijoueur, chaque joueur mise avant la distribution puis joue
+              son propre tour, de la gauche vers la droite du croupier. Chaque
+              main est réglée individuellement contre la banque.
+            </li>
+          )}
+        </ul>
+      </div>
+    </dialog>
+  );
+}
+
+function BlackjackControls(props) {
+  return props.isMultiplayer ? (
+    <MultiplayerControls {...props} />
+  ) : (
+    <SinglePlayerControls {...props} />
+  );
+}
+
+function StakeDisplay({
+  isMultiplayer,
+  player,
+  multiPhase,
+  phase,
+  roundWager,
+}) {
+  const stake = isMultiplayer ? player?.bet : phase === "playing" && roundWager;
+  if (!stake) return null;
+  const label =
+    isMultiplayer && multiPhase !== "playing"
+      ? "Mise de la manche"
+      : "Mise jouée";
+  return (
+    <div className="blackjack-stake-display" aria-live="polite">
+      <span>{label}</span>
+      <strong>{stake} coins</strong>
+    </div>
+  );
+}
+
+function BalanceDisplay({ phase, balance }) {
+  return (
+    <div className="blackjack-balance">
+      <span className="blackjack-balance-label">
+        <span className="blackjack-coin-icon" aria-hidden="true">
+          ¢
+        </span>
+        {phase === "playing" ? "Solde restant" : "Solde"}
+      </span>
+      <strong>{balance} coins</strong>
+    </div>
+  );
+}
+
+function LowBalancePrompt({
+  isMultiplayer,
+  player,
+  multiPhase,
+  minBet,
+  onRecharge,
+  phase,
+  balance,
+  onReset,
+}) {
+  const shouldRecharge =
+    isMultiplayer &&
+    multiPhase !== "playing" &&
+    player &&
+    Number(player.balance) < minBet &&
+    !player.bet;
+  const shouldReset = !isMultiplayer && balance <= 0 && phase !== "playing";
+  if (!shouldRecharge && !shouldReset) return null;
+  return (
+    <div className="blackjack-empty">
+      <p>Plus de jetons disponibles.</p>
+      {shouldRecharge ? (
+        <button onClick={onRecharge}>Recharger avec 500 jetons</button>
+      ) : (
+        <button onClick={onReset}>Recommencer avec 500 jetons</button>
+      )}
+    </div>
+  );
+}
+
+function BlackjackSidePanel({
+  isMultiplayer,
+  rulesOpen,
+  onOpenRules,
+  displayPhase,
+  displayMessage,
+  player,
+  multiPhase,
+  roundWager,
+  displayBankroll,
+  controls,
+  lowBalancePrompt,
+}) {
+  return (
+    <aside className="blackjack-side-panel" aria-label="Commandes de la partie">
+      <div className="blackjack-panel-header">
+        <span>
+          <span className="blackjack-panel-mark" aria-hidden="true">
+            ◆
+          </span>{" "}
+          {isMultiplayer ? "TABLE MULTIJOUEUR" : "VOTRE PARTIE"}
+        </span>
+        <button
+          type="button"
+          className="blackjack-help-button"
+          aria-label="Afficher les règles du blackjack"
+          aria-haspopup="dialog"
+          aria-controls="blackjack-rules-dialog"
+          aria-expanded={rulesOpen}
+          onClick={onOpenRules}
+        >
+          ?
+        </button>
+      </div>
+      <p
+        className={`blackjack-status is-${displayPhase}`}
+        role="status"
+        aria-live="polite"
+      >
+        <span className="blackjack-status-icon" aria-hidden="true">
+          <StatusIcon phase={displayPhase} />
+        </span>
+        <span className="blackjack-status-text">{displayMessage}</span>
+      </p>
+      <StakeDisplay
+        isMultiplayer={isMultiplayer}
+        player={player}
+        multiPhase={multiPhase}
+        phase={displayPhase}
+        roundWager={roundWager}
+      />
+      <BalanceDisplay phase={displayPhase} balance={displayBankroll} />
+      {controls}
+      {lowBalancePrompt}
+    </aside>
+  );
+}
+
+function StatusIcon({ phase }) {
+  if (phase === "ready") return "i";
+  if (phase === "playing") return "▶";
+  return "!";
+}
+
 export default function BlackjackGame({
   socket: propSocket = null,
   sessionId: propSessionId = null,
@@ -99,33 +714,39 @@ export default function BlackjackGame({
   const location = useLocation();
   const navigate = useNavigate();
   const { token, userId, isGuest, guestSessionId } = useAuthStore();
-  const [bankroll, setBankroll] = useState(readBankroll);
-  const [wagerInput, setWagerInput] = useState("20");
-  const wager = Number(wagerInput);
-  const [roundWager, setRoundWager] = useState(0);
-  const [roundStats, setRoundStats] = useState(readRoundStats);
-  const [shoe, setShoe] = useState([]);
-  const [player, setPlayer] = useState([]);
-  const [dealer, setDealer] = useState([]);
-  const [phase, setPhase] = useState("ready");
-  const [dealerMood, setDealerMood] = useState("default");
-  const [roundBanner, setRoundBanner] = useState(null);
+  const {
+    bankroll,
+    wagerInput,
+    setWagerInput,
+    wager,
+    roundWager,
+    setRoundStats,
+    player,
+    dealer,
+    phase,
+    dealerMood,
+    roundBanner,
+    setRoundBanner,
+    message,
+    playerScore,
+    dealerScore,
+    dealerVisibleScore,
+    canDouble,
+    deal,
+    hit,
+    stand,
+    doubleDown,
+    resetBankroll,
+  } = useBlackjackSinglePlayer({
+    token,
+    userId,
+    isGuest,
+    guestSessionId,
+  });
   const [rulesOpen, setRulesOpen] = useState(false);
-  const [message, setMessage] = useState(
-    "Choisissez votre mise et distribuez.",
-  );
-
-  const [multiState, setMultiState] = useState(null);
-  const [multiError, setMultiError] = useState(null);
-  const [multiConnected, setMultiConnected] = useState(false);
 
   const audioRef = useRef(null);
-  const dealerActionTimerRef = useRef(null);
-  const roundBannerIdRef = useRef(0);
   const rulesDialogRef = useRef(null);
-  const socketRef = useRef(null);
-  const multiStatsRoundRef = useRef(0);
-  const lastMultiBalanceRef = useRef(null);
   useSyncedAudioElement(audioRef, 0.35);
 
   const multiCtx = useMemo(
@@ -140,10 +761,30 @@ export default function BlackjackGame({
         },
         "blackjack",
       ),
-    [location.state, propSocket, propSessionId, propPlayerList, propIsMultiplayer],
+    [
+      location.state,
+      propSocket,
+      propSessionId,
+      propPlayerList,
+      propIsMultiplayer,
+    ],
   );
 
   const isSalonMulti = multiCtx.isMultiplayer && Boolean(multiCtx.sessionId);
+  const {
+    multiState,
+    multiError,
+    multiConnected,
+    setMultiError,
+    emitBlackjack,
+  } = useBlackjackMultiplayer({
+    isMultiplayer: isSalonMulti,
+    sessionId: multiCtx.sessionId,
+    myId: multiCtx.myId,
+    propSocket,
+    navigate,
+    setRoundStats,
+  });
   const multiPlayers = multiState?.players || [];
   const myMultiPlayer = isSalonMulti
     ? multiPlayers.find((entry) => String(entry.user_id) === multiCtx.myId)
@@ -176,65 +817,17 @@ export default function BlackjackGame({
     ? Number(myMultiPlayer?.balance ?? bankroll)
     : bankroll;
 
-  function getMultiStatusMessage() {
-    if (multiError) return multiError;
-    if (!multiState) {
-      return multiConnected
-        ? "Chargement de la table…"
-        : "Connexion à la table multijoueur…";
-    }
-    if (!myMultiPlayer) {
-      return "Synchronisation de votre siège…";
-    }
-    if (multiPhase === "betting") {
-      if (
-        myMultiPlayer.status === "out" ||
-        Number(myMultiPlayer.balance) < multiMinBet
-      ) {
-        return "Plus assez de jetons : rechargez votre bankroll pour rejoindre la manche.";
-      }
-      if (myMultiPlayer.bet) {
-        return "Mise placée. En attente des autres joueurs…";
-      }
-      return `Placez votre mise (minimum ${multiMinBet} jetons, montant pair).`;
-    }
-    if (multiPhase === "playing") {
-      if (myMultiPlayer.is_current) return "À vous de jouer !";
-      const current = multiPlayers.find((entry) => entry.is_current);
-      return current
-        ? `Au tour de ${current.pseudo}…`
-        : "Distribution des cartes…";
-    }
-    if (multiPhase === "finished") {
-      if (myMultiPlayer.result) {
-        const label =
-          MULTI_RESULT_LABELS[myMultiPlayer.result] || myMultiPlayer.result;
-        const delta = Number(myMultiPlayer.delta) || 0;
-        const suffix =
-          delta > 0
-            ? ` (+${delta} jetons)`
-            : delta < 0
-              ? ` (${delta} jetons)`
-              : " (mise rendue)";
-        return `Manche terminée : ${label}${suffix}.`;
-      }
-      return "Manche terminée.";
-    }
-    return "Table de blackjack multijoueur.";
-  }
-
   const displayMessage = isSalonMulti
-    ? getMultiStatusMessage()
+    ? getMultiStatusMessage({
+        multiError,
+        multiState,
+        multiConnected,
+        myMultiPlayer,
+        multiPhase,
+        multiMinBet,
+        multiPlayers,
+      })
     : message;
-
-  function emitBlackjack(eventName, payload = {}) {
-    const socket = socketRef.current;
-    if (!socket || !multiCtx.sessionId) return;
-    socket.emit(eventName, {
-      session_id: Number(multiCtx.sessionId),
-      ...payload,
-    });
-  }
 
   function placeMultiBet() {
     if (!canPlaceMultiBet) {
@@ -272,21 +865,6 @@ export default function BlackjackGame({
   }
 
   useEffect(() => {
-    markGamePlayed("casino");
-    const reload = () => {
-      const next = readBankroll();
-      setBankroll(next);
-      setRoundStats(readRoundStats());
-    };
-    reload();
-    window.addEventListener("evil-account-progress-synced", reload);
-    return () => {
-      window.removeEventListener("evil-account-progress-synced", reload);
-      window.clearTimeout(dealerActionTimerRef.current);
-    };
-  }, [userId, isGuest, guestSessionId]);
-
-  useEffect(() => {
     const dialog = rulesDialogRef.current;
     if (!dialog) return;
     if (rulesOpen && !dialog.open) {
@@ -296,325 +874,44 @@ export default function BlackjackGame({
     }
   }, [rulesOpen]);
 
-  // Synchronise la bankroll locale avec l'état serveur (la manche et les
-  // statistiques sont traitées à la réception des diffusions Socket.IO).
-  useEffect(() => {
-    if (!isSalonMulti || !multiState) return;
-    const me = (multiState.players || []).find(
-      (entry) => String(entry.user_id) === multiCtx.myId,
-    );
-    if (me) {
-      const nextBalance = Number(me.balance) || 0;
-      if (lastMultiBalanceRef.current !== nextBalance) {
-        lastMultiBalanceRef.current = nextBalance;
-        writeAccountJson("blackjack", { bankroll: nextBalance });
-      }
-    }
-  }, [isSalonMulti, multiState, multiCtx.myId]);
-
-  // Connexion temps réel et synchronisation de la table multijoueur.
-  useEffect(() => {
-    if (!isSalonMulti || !multiCtx.sessionId) return undefined;
-
-    let socket = propSocket;
-    if (!socket) {
-      try {
-        socket = connectSocket();
-      } catch {
-        queueMicrotask(() => {
-          setMultiError(
-            "Une connexion authentifiée est nécessaire pour jouer en multijoueur.",
-          );
-        });
-        return undefined;
-      }
-    }
-    socketRef.current = socket;
-    const sessionId = Number(multiCtx.sessionId);
-
-    const joinBlackjackRoom = () => {
-      socket.emit("join_room", { session_id: sessionId }, (response) => {
-        if (!response?.success) {
-          setMultiError(
-            response?.error || "Impossible de rejoindre la table multijoueur.",
-          );
-          return;
-        }
-        setMultiConnected(true);
-        socket.emit("blackjack_request_state", { session_id: sessionId });
-      });
-    };
-
-    const onState = (payload) => {
-      if (Number(payload?.session_id) !== sessionId) return;
-      setMultiError(null);
-      setMultiState(payload);
-      if (
-        payload?.phase === "finished" &&
-        Number(payload.round) > multiStatsRoundRef.current
-      ) {
-        multiStatsRoundRef.current = Number(payload.round);
-        const me = (payload.players || []).find(
-          (entry) => String(entry.user_id) === multiCtx.myId,
-        );
-        if (me?.result) {
-          const key =
-            me.result === "win" || me.result === "blackjack"
-              ? "wins"
-              : me.result === "push"
-                ? "pushes"
-                : "losses";
-          setRoundStats((previous) => {
-            const next = {
-              ...previous,
-              [key]: previous[key] + 1,
-            };
-            writeAccountJson("blackjackStats", next);
-            pushProgressToServer("blackjackStats", next);
-            return next;
-          });
-        }
-      }
-    };
-
-    const onError = (payload) => {
-      if (
-        payload?.session_id != null &&
-        Number(payload.session_id) !== sessionId
-      ) {
-        return;
-      }
-      setMultiError(payload?.error || "Action impossible.");
-    };
-
-    const onReturnedSalon = (payload) => {
-      if (
-        payload?.session_id != null &&
-        Number(payload.session_id) !== sessionId
-      ) {
-        return;
-      }
-      clearActiveMultiplayerContext();
-      navigate("/salon");
-    };
-
-    const onConnect = () => {
-      setMultiConnected(true);
-      joinBlackjackRoom();
-    };
-
-    const onDisconnect = () => setMultiConnected(false);
-
-    socket.on("connect", onConnect);
-    socket.on("disconnect", onDisconnect);
-    socket.on("blackjack_state", onState);
-    socket.on("blackjack_error", onError);
-    socket.on("room_returned_salon", onReturnedSalon);
-
-    if (socket.connected) {
-      joinBlackjackRoom();
-    } else if (typeof socket.connect === "function") {
-      socket.connect();
-    }
-
-    return () => {
-      socket.off("connect", onConnect);
-      socket.off("disconnect", onDisconnect);
-      socket.off("blackjack_state", onState);
-      socket.off("blackjack_error", onError);
-      socket.off("room_returned_salon", onReturnedSalon);
-      socketRef.current = null;
-    };
-  }, [isSalonMulti, multiCtx.sessionId, multiCtx.myId, propSocket, navigate]);
-
-  function updateRoundStats(outcome) {
-    const key =
-      outcome === "win" || outcome === "blackjack"
-        ? "wins"
-        : outcome === "push"
-          ? "pushes"
-          : "losses";
-    const next = { ...roundStats, [key]: roundStats[key] + 1 };
-    setRoundStats(next);
-    writeAccountJson("blackjackStats", next);
-    pushProgressToServer("blackjackStats", next);
-  }
-
-  function updateBankroll(amount) {
-    setBankroll(amount);
-    const payload = { bankroll: amount };
-    writeAccountJson("blackjack", payload);
-    pushProgressToServer("blackjack", payload);
-    recordPersonalBest("blackjack", {
-      score: amount,
-      mode: "score_desc",
-    });
-  }
-
-  function finishRound(
-    playerHand,
-    dealerHand,
-    remainingShoe,
-    handWager,
-    balanceBeforePayout = bankroll,
-  ) {
-    const outcome = settleHand(playerHand, dealerHand, handWager);
-    const bannerResult =
-      outcome.result === "win" || outcome.result === "blackjack"
-        ? "win"
-        : outcome.result === "push"
-          ? "draw"
-          : "loss";
-    const messages = {
-      blackjack: `Blackjack ! Paiement 3:2 : +${handWager * 1.5} jetons.`,
-      "dealer-blackjack": "Blackjack de la banque. Vous perdez la mise.",
-      bust: "Plus de 21 : mise perdue.",
-      win: `Gagné ! Vous recevez ${handWager * 2} jetons.`,
-      push: "Égalité : votre mise est rendue.",
-      loss: "La banque gagne. Mise perdue.",
-    };
-    setPlayer(playerHand);
-    setDealer(dealerHand);
-    setShoe(remainingShoe);
-    setPhase("finished");
-    roundBannerIdRef.current += 1;
-    setRoundBanner({ id: roundBannerIdRef.current, result: bannerResult });
-    if (
-      outcome.result === "bust" ||
-      outcome.result === "loss" ||
-      outcome.result === "dealer-blackjack"
-    ) {
-      setDealerMood("win");
-    } else if (outcome.result === "win" || outcome.result === "blackjack") {
-      setDealerMood("lose");
-    } else {
-      setDealerMood("default");
-    }
-    setMessage(messages[outcome.result]);
-    updateRoundStats(outcome.result);
-    const newBalance = balanceBeforePayout + outcome.payout;
-    updateBankroll(newBalance);
-    if (outcome.result === "win" || outcome.result === "blackjack") {
-      recordPersonalBest("casino", {
-        score: newBalance,
-        mode: "score_desc",
-      });
-      void recordGameSession(token, {
-        game: "casino",
-        score: newBalance,
-        timeSeconds: 30,
-        completed: true,
-        status: "finished",
-      });
-    }
-  }
-
-  function deal() {
-    if (
-      phase === "playing" ||
-      !Number.isInteger(wager) ||
-      wager < 2 ||
-      wager % 2 !== 0 ||
-      wager > bankroll
-    )
-      return;
-    const deck = createDeck();
-    const playerHand = [deck[0], deck[2]];
-    const dealerHand = [deck[1], deck[3]];
-    const remaining = deck.slice(4);
-    const nextBankroll = bankroll - wager;
-    setDealerMood("default");
-    setPlayer(playerHand);
-    setDealer(dealerHand);
-    setShoe(remaining);
-    setRoundWager(wager);
-    updateBankroll(nextBankroll);
-
-    if (isNaturalBlackjack(playerHand) || isNaturalBlackjack(dealerHand)) {
-      finishRound(playerHand, dealerHand, remaining, wager, nextBankroll);
-      return;
-    }
-    setPhase("playing");
-    setMessage("À vous de jouer.");
-  }
-
-  function hit() {
-    if (phase !== "playing" || shoe.length === 0) return;
-    setDealerMood("drawing");
-    dealerActionTimerRef.current = window.setTimeout(() => {
-      const hand = [...player, shoe[0]];
-      const remaining = shoe.slice(1);
-      setPlayer(hand);
-      setShoe(remaining);
-      if (scoreHand(hand).total > 21) {
-        finishRound(hand, dealer, remaining, roundWager);
-      } else {
-        setDealerMood("default");
-      }
-    }, 380);
-  }
-
-  function stand() {
-    if (phase !== "playing") return;
-    setDealerMood("drawing");
-    dealerActionTimerRef.current = window.setTimeout(() => {
-      const finalDealer = playDealer(dealer, shoe);
-      finishRound(player, finalDealer.hand, finalDealer.shoe, roundWager);
-    }, 520);
-  }
-
-  function doubleDown() {
-    if (
-      phase !== "playing" ||
-      player.length !== 2 ||
-      bankroll < roundWager ||
-      scoreHand(player).total >= 21 ||
-      shoe.length === 0
-    )
-      return;
-    const nextBankroll = bankroll - roundWager;
-    const hand = [...player, shoe[0]];
-    const remaining = shoe.slice(1);
-    const doubledWager = roundWager * 2;
-    updateBankroll(nextBankroll);
-    setRoundWager(doubledWager);
-    setDealerMood("drawing");
-    if (scoreHand(hand).total > 21) {
-      dealerActionTimerRef.current = window.setTimeout(() => {
-        finishRound(hand, dealer, remaining, doubledWager, nextBankroll);
-      }, 520);
-      return;
-    }
-    dealerActionTimerRef.current = window.setTimeout(() => {
-      const finalDealer = playDealer(dealer, remaining);
-      finishRound(
-        hand,
-        finalDealer.hand,
-        finalDealer.shoe,
-        doubledWager,
-        nextBankroll,
-      );
-    }, 520);
-  }
-
-  function resetBankroll() {
-    if (phase === "playing") return;
-    setDealerMood("default");
-    setWagerInput("20");
-    updateBankroll(STARTING_BANKROLL);
-    setMessage("Nouvelle bankroll virtuelle : 500 jetons.");
-  }
-
-  const playerScore = scoreHand(player);
-  const dealerScore = scoreHand(dealer);
-  const dealerVisibleScore = scoreHand(
-    dealer.length > 0 ? [dealer[0]] : [],
-  ).total;
-  const canDouble =
-    phase === "playing" &&
-    player.length === 2 &&
-    bankroll >= roundWager &&
-    playerScore.total < 21;
+  const controls = (
+    <BlackjackControls
+      isMultiplayer={isSalonMulti}
+      multiState={multiState}
+      player={myMultiPlayer}
+      connected={multiConnected}
+      isMyTurn={isMyMultiTurn}
+      phase={isSalonMulti ? multiPhase : phase}
+      canDouble={isSalonMulti ? canMultiDouble : canDouble}
+      minBet={multiMinBet}
+      wager={wager}
+      wagerInput={wagerInput}
+      canPlaceBet={canPlaceMultiBet}
+      isHost={multiCtx.isHost}
+      onHit={() => (isSalonMulti ? playMultiAction("hit") : hit())}
+      onStand={() => (isSalonMulti ? playMultiAction("stand") : stand())}
+      onDouble={() => (isSalonMulti ? playMultiAction("double") : doubleDown())}
+      onWagerChange={setWagerInput}
+      onSelectWager={setWagerInput}
+      onPlaceBet={placeMultiBet}
+      onNextRound={requestNextBlackjackRound}
+      onDeal={deal}
+      playerScore={playerScore.total}
+      bankroll={bankroll}
+    />
+  );
+  const lowBalancePrompt = (
+    <LowBalancePrompt
+      isMultiplayer={isSalonMulti}
+      player={myMultiPlayer}
+      multiPhase={multiPhase}
+      minBet={multiMinBet}
+      onRecharge={requestMultiRecharge}
+      phase={phase}
+      balance={bankroll}
+      onReset={resetBankroll}
+    />
+  );
 
   return (
     <main className="blackjack-page">
@@ -646,522 +943,46 @@ export default function BlackjackGame({
           </header>
           <div className="blackjack-table-column">
             {isSalonMulti ? (
-              <section
-                className={`blackjack-table blackjack-multi-table${
-                  displayPhase === "ready" ? " is-ready" : " is-active"
-                }`}
-                aria-label="Table de blackjack multijoueur"
-              >
-                <img
-                  className="blackjack-table-art"
-                  src="/assets/casino/blackjack-table.png"
-                  alt=""
-                  aria-hidden="true"
-                />
-                <div
-                  className="blackjack-dealer is-default"
-                  role="img"
-                  aria-label="Croupier Masson"
-                />
-                {multiState && (
-                  <>
-                    <div className="blackjack-seat blackjack-dealer-seat">
-                      <div
-                        className="blackjack-hand"
-                        aria-label="Main de la banque"
-                      >
-                        {(multiState.dealer?.cards || []).map((card, index) =>
-                          card.hidden ? (
-                            <Card
-                              key={`hidden-${index}`}
-                              card={{ suit: "", rank: "" }}
-                              hidden
-                            />
-                          ) : (
-                            <Card
-                              key={`${card.suit}-${card.rank}-${index}`}
-                              card={card}
-                            />
-                          ),
-                        )}
-                      </div>
-                      <h2>LA BANQUE : {multiState.dealer?.score ?? 0}</h2>
-                    </div>
-                    <div className="blackjack-multi-seats">
-                      {multiPlayers.map((entry) => {
-                        const isMe =
-                          String(entry.user_id) === multiCtx.myId;
-                        const classes = ["blackjack-multi-seat"];
-                        if (entry.is_current) classes.push("is-current");
-                        if (isMe) classes.push("is-me");
-                        if (!entry.connected) classes.push("is-offline");
-                        if (entry.status === "out") classes.push("is-out");
-                        classes.push(`is-${entry.status}`);
-                        return (
-                          <article
-                            key={entry.user_id}
-                            className={classes.join(" ")}
-                            aria-label={`Siège de ${entry.pseudo}`}
-                          >
-                            <header className="blackjack-multi-seat-header">
-                              <span className="blackjack-multi-seat-name">
-                                {entry.pseudo}
-                                {isMe ? " (vous)" : ""}
-                              </span>
-                              <span className="blackjack-multi-seat-score">
-                                {entry.cards?.length ? entry.score : "—"}
-                              </span>
-                            </header>
-                            <div
-                              className="blackjack-hand blackjack-multi-hand"
-                              aria-label={`Main de ${entry.pseudo}`}
-                            >
-                              {(entry.cards || []).map((card, index) => (
-                                <Card
-                                  key={`${card.suit}-${card.rank}-${index}`}
-                                  card={card}
-                                />
-                              ))}
-                            </div>
-                            <div className="blackjack-multi-seat-meta">
-                              {entry.bet > 0 && (
-                                <span className="blackjack-multi-bet">
-                                  {entry.bet} jetons
-                                </span>
-                              )}
-                              <span
-                                className={`blackjack-multi-status is-${entry.status}`}
-                              >
-                                {MULTI_STATUS_LABELS[entry.status] ||
-                                  entry.status}
-                              </span>
-                            </div>
-                            {entry.result && (
-                              <div
-                                className={`blackjack-multi-result is-${entry.result}`}
-                              >
-                                {MULTI_RESULT_LABELS[entry.result] ||
-                                  entry.result}
-                                {Number(entry.delta) !== 0 && (
-                                  <strong>
-                                    {Number(entry.delta) > 0
-                                      ? ` +${entry.delta}`
-                                      : ` ${entry.delta}`}
-                                  </strong>
-                                )}
-                              </div>
-                            )}
-                          </article>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
-              </section>
+              <MultiplayerBlackjackTable
+                multiState={multiState}
+                multiPlayers={multiPlayers}
+                myId={multiCtx.myId}
+                displayPhase={displayPhase}
+              />
             ) : (
-              <section
-                className={`blackjack-table${phase === "ready" ? " is-ready" : " is-active"}`}
-                aria-label="Table de blackjack"
-              >
-                <img
-                  className="blackjack-table-art"
-                  src="/assets/casino/blackjack-table.png"
-                  alt=""
-                  aria-hidden="true"
-                />
-                {roundBanner && (
-                  <div
-                    key={roundBanner.id}
-                    className={`blackjack-round-banner is-${roundBanner.result}`}
-                    role="img"
-                    aria-label={
-                      roundBanner.result === "win"
-                        ? "Manche gagnée"
-                        : roundBanner.result === "loss"
-                          ? "Manche perdue"
-                          : "Égalité"
-                    }
-                    onAnimationEnd={() => setRoundBanner(null)}
-                  />
-                )}
-                <div
-                  className={`blackjack-dealer is-${dealerMood}`}
-                  role="img"
-                  aria-label={
-                    dealerMood === "win"
-                      ? "Le croupier sourit : la banque gagne"
-                      : dealerMood === "lose"
-                        ? "Le croupier est triste : la banque perd"
-                        : dealerMood === "drawing"
-                          ? "Le croupier distribue une carte"
-                          : "Croupier Masson"
-                  }
-                />
-                {phase !== "ready" && (
-                  <>
-                    <div className="blackjack-seat blackjack-dealer-seat">
-                      <div
-                        className="blackjack-hand"
-                        aria-label="Main de la banque"
-                      >
-                        {dealer.map((card, index) => (
-                          <Card
-                            key={`${card.suit}-${card.rank}-${index}`}
-                            card={card}
-                            hidden={phase === "playing" && index === 1}
-                          />
-                        ))}
-                      </div>
-                      <h2>
-                        LA BANQUE :{" "}
-                        {phase === "playing"
-                          ? dealerVisibleScore
-                          : dealerScore.total}
-                      </h2>
-                    </div>
-                    <div className="blackjack-seat blackjack-player-seat">
-                      <h2>VOTRE MAIN : {playerScore.total}</h2>
-                      <div className="blackjack-hand" aria-label="Votre main">
-                        {player.map((card, index) => (
-                          <Card
-                            key={`${card.suit}-${card.rank}-${index}`}
-                            card={card}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  </>
-                )}
-              </section>
+              <SinglePlayerBlackjackTable
+                phase={phase}
+                roundBanner={roundBanner}
+                dealerMood={dealerMood}
+                dealer={dealer}
+                player={player}
+                dealerVisibleScore={dealerVisibleScore}
+                dealerScore={dealerScore}
+                playerScore={playerScore}
+                onBannerEnd={() => setRoundBanner(null)}
+              />
             )}
           </div>
         </div>
-        <aside
-          className="blackjack-side-panel"
-          aria-label="Commandes de la partie"
-        >
-          <div className="blackjack-panel-header">
-            <span>
-              <span className="blackjack-panel-mark" aria-hidden="true">
-                ◆
-              </span>{" "}
-              {isSalonMulti ? "TABLE MULTIJOUEUR" : "VOTRE PARTIE"}
-            </span>
-            <button
-              type="button"
-              className="blackjack-help-button"
-              aria-label="Afficher les règles du blackjack"
-              aria-haspopup="dialog"
-              aria-controls="blackjack-rules-dialog"
-              aria-expanded={rulesOpen}
-              onClick={() => setRulesOpen(true)}
-            >
-              ?
-            </button>
-          </div>
-          <p
-            className={`blackjack-status is-${displayPhase}`}
-            role="status"
-            aria-live="polite"
-          >
-            <span className="blackjack-status-icon" aria-hidden="true">
-              {displayPhase === "ready"
-                ? "i"
-                : displayPhase === "playing"
-                  ? "▶"
-                  : "!"}
-            </span>
-            <span className="blackjack-status-text">{displayMessage}</span>
-          </p>
-          {isSalonMulti
-            ? myMultiPlayer?.bet > 0 && (
-                <div className="blackjack-stake-display" aria-live="polite">
-                  <span>
-                    {multiPhase === "playing"
-                      ? "Mise jouée"
-                      : "Mise de la manche"}
-                  </span>
-                  <strong>{myMultiPlayer.bet} coins</strong>
-                </div>
-              )
-            : phase === "playing" && (
-                <div className="blackjack-stake-display" aria-live="polite">
-                  <span>Mise jouée</span>
-                  <strong>{roundWager} coins</strong>
-                </div>
-              )}
-          <div className="blackjack-balance">
-            <span className="blackjack-balance-label">
-              <span className="blackjack-coin-icon" aria-hidden="true">
-                ¢
-              </span>
-              {displayPhase === "playing" ? "Solde restant" : "Solde"}
-            </span>
-            <strong>{displayBankroll} coins</strong>
-          </div>
-          {isSalonMulti ? (
-            !multiState || !myMultiPlayer ? (
-              <div className="blackjack-controls blackjack-playing-controls">
-                <p className="blackjack-multi-waiting">
-                  {multiConnected
-                    ? "Synchronisation de la table…"
-                    : "Connexion à la table…"}
-                </p>
-              </div>
-            ) : isMyMultiTurn ? (
-              <div className="blackjack-controls blackjack-playing-controls">
-                <button
-                  className="blackjack-action-button"
-                  onClick={() => playMultiAction("hit")}
-                  disabled={myMultiPlayer.score >= 21}
-                >
-                  <span className="blackjack-action-icon" aria-hidden="true">
-                    ↑
-                  </span>
-                  <span>Tirer</span>
-                </button>
-                <button
-                  className="blackjack-action-button"
-                  onClick={() => playMultiAction("stand")}
-                >
-                  <span className="blackjack-action-icon" aria-hidden="true">
-                    ■
-                  </span>
-                  <span>Rester</span>
-                </button>
-                <button
-                  className="blackjack-action-button"
-                  onClick={() => playMultiAction("double")}
-                  disabled={!canMultiDouble}
-                >
-                  <span className="blackjack-action-icon" aria-hidden="true">
-                    ×2
-                  </span>
-                  <span>Doubler</span>
-                </button>
-              </div>
-            ) : multiPhase === "betting" ? (
-              myMultiPlayer.bet ? (
-                <div className="blackjack-controls blackjack-playing-controls">
-                  <p className="blackjack-multi-waiting">
-                    Mise placée. En attente des autres joueurs…
-                  </p>
-                </div>
-              ) : (
-                <div className="blackjack-controls blackjack-betting-controls">
-                  <label className="blackjack-bet">
-                    <span>Choisir la mise</span>
-                    <span className="blackjack-bet-field">
-                      <input
-                        type="number"
-                        min={multiMinBet}
-                        max={Math.max(multiMinBet, myMultiPlayer.balance)}
-                        step="2"
-                        value={wagerInput}
-                        onChange={(event) => setWagerInput(event.target.value)}
-                      />
-                      <span>coins</span>
-                    </span>
-                  </label>
-                  <div
-                    className="blackjack-bet-presets"
-                    aria-label="Mises rapides"
-                  >
-                    {[20, 50, 100].map((amount) => (
-                      <button
-                        type="button"
-                        key={amount}
-                        className={wager === amount ? "is-selected" : ""}
-                        aria-pressed={wager === amount}
-                        disabled={myMultiPlayer.balance < amount}
-                        onClick={() => setWagerInput(String(amount))}
-                      >
-                        {amount}
-                      </button>
-                    ))}
-                  </div>
-                  <button
-                    className="blackjack-play-button"
-                    onClick={placeMultiBet}
-                    disabled={!canPlaceMultiBet}
-                  >
-                    <span aria-hidden="true">▶</span> Miser
-                  </button>
-                </div>
-              )
-            ) : multiPhase === "finished" ? (
-              <div className="blackjack-controls blackjack-playing-controls">
-                {multiCtx.isHost ? (
-                  <button
-                    className="blackjack-play-button"
-                    onClick={requestNextBlackjackRound}
-                  >
-                    <span aria-hidden="true">▶</span> Manche suivante
-                  </button>
-                ) : (
-                  <p className="blackjack-multi-waiting">
-                    En attente de l'hôte pour la manche suivante…
-                  </p>
-                )}
-              </div>
-            ) : (
-              <div className="blackjack-controls blackjack-playing-controls">
-                <p className="blackjack-multi-waiting">
-                  En attente des autres joueurs…
-                </p>
-              </div>
-            )
-          ) : phase === "playing" ? (
-            <div className="blackjack-controls blackjack-playing-controls">
-              <button
-                className="blackjack-action-button"
-                onClick={hit}
-                disabled={playerScore.total >= 21}
-              >
-                <span className="blackjack-action-icon" aria-hidden="true">
-                  ↑
-                </span>
-                <span>Tirer</span>
-              </button>
-              <button className="blackjack-action-button" onClick={stand}>
-                <span className="blackjack-action-icon" aria-hidden="true">
-                  ■
-                </span>
-                <span>Rester</span>
-              </button>
-              <button
-                className="blackjack-action-button"
-                onClick={doubleDown}
-                disabled={!canDouble}
-              >
-                <span className="blackjack-action-icon" aria-hidden="true">
-                  ×2
-                </span>
-                <span>Doubler</span>
-              </button>
-            </div>
-          ) : (
-            <div className="blackjack-controls blackjack-betting-controls">
-              <label className="blackjack-bet">
-                <span>
-                  {phase === "ready" ? "Choisir la mise" : "Prochaine mise"}
-                </span>
-                <span className="blackjack-bet-field">
-                  <input
-                    type="number"
-                    min="2"
-                    max={bankroll}
-                    step="2"
-                    value={wagerInput}
-                    onChange={(event) => setWagerInput(event.target.value)}
-                  />
-                  <span>coins</span>
-                </span>
-              </label>
-              <div className="blackjack-bet-presets" aria-label="Mises rapides">
-                {[20, 50, 100].map((amount) => (
-                  <button
-                    type="button"
-                    key={amount}
-                    className={wager === amount ? "is-selected" : ""}
-                    aria-pressed={wager === amount}
-                    disabled={bankroll < amount}
-                    onClick={() => setWagerInput(String(amount))}
-                  >
-                    {amount}
-                  </button>
-                ))}
-              </div>
-              <button
-                className="blackjack-play-button"
-                onClick={deal}
-                disabled={
-                  !Number.isInteger(wager) ||
-                  wager < 2 ||
-                  wager % 2 !== 0 ||
-                  wager > bankroll ||
-                  bankroll <= 0
-                }
-              >
-                <span aria-hidden="true">▶</span> Jouer !
-              </button>
-            </div>
-          )}
-          {isSalonMulti &&
-            multiPhase !== "playing" &&
-            myMultiPlayer &&
-            Number(myMultiPlayer.balance) < multiMinBet &&
-            !myMultiPlayer.bet && (
-              <div className="blackjack-empty">
-                <p>Plus de jetons disponibles.</p>
-                <button onClick={requestMultiRecharge}>
-                  Recharger avec 500 jetons
-                </button>
-              </div>
-            )}
-          {!isSalonMulti && bankroll <= 0 && phase !== "playing" && (
-            <div className="blackjack-empty">
-              <p>Plus de jetons disponibles.</p>
-              <button onClick={resetBankroll}>
-                Recommencer avec 500 jetons
-              </button>
-            </div>
-          )}
-        </aside>
+        <BlackjackSidePanel
+          isMultiplayer={isSalonMulti}
+          rulesOpen={rulesOpen}
+          onOpenRules={() => setRulesOpen(true)}
+          displayPhase={displayPhase}
+          displayMessage={displayMessage}
+          player={myMultiPlayer}
+          multiPhase={multiPhase}
+          roundWager={roundWager}
+          displayBankroll={displayBankroll}
+          controls={controls}
+          lowBalancePrompt={lowBalancePrompt}
+        />
       </div>
-      <dialog
-        ref={rulesDialogRef}
-        id="blackjack-rules-dialog"
-        className="blackjack-rules-dialog"
-        aria-labelledby="blackjack-rules-title"
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.preventDefault();
-            event.stopPropagation();
-            setRulesOpen(false);
-          }
-        }}
+      <RulesDialog
+        dialogRef={rulesDialogRef}
+        isMultiplayer={isSalonMulti}
         onClose={() => setRulesOpen(false)}
-      >
-        <div className="blackjack-rules-content">
-          <header className="blackjack-rules-header">
-            <h2 id="blackjack-rules-title">RÈGLES DU BLACKJACK</h2>
-            <button
-              type="button"
-              className="blackjack-rules-close"
-              aria-label="Fermer les règles"
-              onClick={() => setRulesOpen(false)}
-            >
-              X
-            </button>
-          </header>
-          <ul className="blackjack-rules-list">
-            <li>Approchez-vous de 21 sans dépasser, et battez la banque.</li>
-            <li>
-              Les cartes 2 à 10 valent leur chiffre et les figures valent 10.
-              L’as vaut 11, sauf si cela vous fait dépasser 21 : il vaut alors
-              1.
-            </li>
-            <li>Tirer ajoute une carte ; Rester termine votre tour.</li>
-            <li>Doubler double la mise et vous fait tirer une seule carte.</li>
-            <li>
-              La banque tire sous 17 et reste à 17 ou plus. Dépasser 21 fait
-              perdre ; une égalité rend la mise.
-            </li>
-            <li>
-              Un blackjack naturel paie 3:2, sauf si la banque fait aussi
-              blackjack.
-            </li>
-            {isSalonMulti && (
-              <li>
-                En multijoueur, chaque joueur mise avant la distribution puis
-                joue son propre tour, de la gauche vers la droite du croupier.
-                Chaque main est réglée individuellement contre la banque.
-              </li>
-            )}
-          </ul>
-        </div>
-      </dialog>
+      />
     </main>
   );
 }

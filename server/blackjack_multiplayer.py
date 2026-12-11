@@ -300,6 +300,57 @@ def _collapse_duplicate_players(table: dict) -> None:
     table["players"] = collapsed
 
 
+def _new_synced_player(
+    user_id: int,
+    entry: dict,
+    phase: str,
+    balance_loader: BalanceLoader,
+) -> dict:
+    return {
+        "user_id": user_id,
+        "pseudo": str(entry.get("pseudo") or f"Joueur-{user_id}"),
+        "avatar": entry.get("avatar") or "Icon1",
+        "connected": bool(entry.get("connected", True)),
+        "balance": max(0, int(balance_loader(user_id))),
+        "bet": None,
+        "cards": [],
+        "status": STATUS_WAITING if phase == PHASE_PLAYING else STATUS_BETTING,
+        "result": None,
+        "payout": 0,
+        "delta": 0,
+    }
+
+
+def _update_synced_player(player: dict, entry: dict) -> None:
+    player["pseudo"] = str(entry.get("pseudo") or player["pseudo"])
+    player["avatar"] = entry.get("avatar") or player["avatar"]
+    player["connected"] = bool(entry.get("connected", True))
+
+
+def _remove_departed_players(table: dict, seen: set[int]) -> None:
+    table["players"] = [
+        player
+        for player in table["players"]
+        if int(player["user_id"]) in seen
+        or player.get("bet")
+        or player.get("cards")
+    ]
+    for player in table["players"]:
+        if int(player["user_id"]) not in seen:
+            player["connected"] = False
+
+
+def _sync_betting_status(table: dict) -> None:
+    for player in table["players"]:
+        if not player["connected"] or player.get("bet"):
+            continue
+        player["status"] = (
+            STATUS_OUT if int(player["balance"]) < MIN_BET else STATUS_BETTING
+        )
+    if _all_bets_in(table):
+        _start_round(table)
+
+
 def sync_blackjack_players(
     table: dict,
     entries: list[dict],
@@ -316,55 +367,16 @@ def sync_blackjack_players(
             seen.add(uid)
             player = existing.get(uid)
             if player is None:
-                if table["phase"] == PHASE_PLAYING:
-                    status = STATUS_WAITING
-                else:
-                    status = STATUS_BETTING
-                player = {
-                    "user_id": uid,
-                    "pseudo": str(entry.get("pseudo") or f"Joueur-{uid}"),
-                    "avatar": entry.get("avatar") or "Icon1",
-                    "connected": bool(entry.get("connected", True)),
-                    "balance": max(0, int(loader(uid))),
-                    "bet": None,
-                    "cards": [],
-                    "status": status,
-                    "result": None,
-                    "payout": 0,
-                    "delta": 0,
-                }
+                player = _new_synced_player(uid, entry, table["phase"], loader)
                 table["players"].append(player)
                 existing[uid] = player
             else:
-                player["pseudo"] = str(entry.get("pseudo") or player["pseudo"])
-                player["avatar"] = entry.get("avatar") or player["avatar"]
-                player["connected"] = bool(entry.get("connected", True))
+                _update_synced_player(player, entry)
 
-        # Un joueur qui a quitté le salon ne doit plus occuper un siège, sauf
-        # s'il a une mise en cours : sa main doit encore être réglée.
-        table["players"] = [
-            player
-            for player in table["players"]
-            if int(player["user_id"]) in seen
-            or player.get("bet")
-            or player.get("cards")
-        ]
-        for player in table["players"]:
-            if int(player["user_id"]) not in seen:
-                player["connected"] = False
+        _remove_departed_players(table, seen)
 
         if table["phase"] == PHASE_BETTING:
-            for player in table["players"]:
-                if (
-                    player["connected"]
-                    and not player["bet"]
-                    and int(player["balance"]) < MIN_BET
-                ):
-                    player["status"] = STATUS_OUT
-                elif player["connected"] and not player["bet"]:
-                    player["status"] = STATUS_BETTING
-            if _all_bets_in(table):
-                _start_round(table)
+            _sync_betting_status(table)
         elif table["phase"] == PHASE_PLAYING:
             _skip_disconnected_current(table)
 
@@ -380,11 +392,7 @@ def _draw(table: dict) -> dict:
     return table["shoe"].pop()
 
 
-def _start_round(table: dict) -> bool:
-    bettors = _bettors(table)
-    if not bettors:
-        return False
-
+def _prepare_round(table: dict) -> None:
     _ensure_shoe(table)
     table["round"] = int(table.get("round", 0)) + 1
     table["dealer"] = []
@@ -397,19 +405,19 @@ def _start_round(table: dict) -> bool:
         player["result"] = None
         player["payout"] = 0
         player["delta"] = 0
-        if player.get("bet"):
-            player["status"] = STATUS_PLAYING
-        elif player["connected"]:
-            player["status"] = STATUS_WAITING
-        else:
-            player["status"] = STATUS_WAITING
+        player["status"] = (
+            STATUS_PLAYING if player.get("bet") else STATUS_WAITING
+        )
 
-    # Distribution : une carte à chaque joueur, puis au croupier, deux fois.
+
+def _deal_initial_cards(table: dict, bettors: list[dict]) -> None:
     for _ in range(2):
         for player in bettors:
             player["cards"].append(_draw(table))
         table["dealer"].append(_draw(table))
 
+
+def _set_initial_player_statuses(bettors: list[dict]) -> None:
     for player in bettors:
         if is_natural_blackjack(player["cards"]):
             player["status"] = STATUS_BLACKJACK
@@ -418,10 +426,23 @@ def _start_round(table: dict) -> bool:
         else:
             player["status"] = STATUS_PLAYING
 
-    dealer_has_blackjack = is_natural_blackjack(table["dealer"])
-    if dealer_has_blackjack or not any(
+
+def _should_finish_initial_deal(table: dict, bettors: list[dict]) -> bool:
+    return is_natural_blackjack(table["dealer"]) or not any(
         player["status"] == STATUS_PLAYING for player in bettors
-    ):
+    )
+
+
+def _start_round(table: dict) -> bool:
+    bettors = _bettors(table)
+    if not bettors:
+        return False
+
+    _prepare_round(table)
+    _deal_initial_cards(table, bettors)
+    _set_initial_player_statuses(bettors)
+
+    if _should_finish_initial_deal(table, bettors):
         _finish_round(table)
         return True
 
@@ -507,47 +528,64 @@ def place_bet(table: dict, user_id: int, amount) -> tuple[bool, str | None]:
     return True, None
 
 
-@_locked
-def play_action(table: dict, user_id: int, action: str) -> tuple[bool, str | None]:
+def _validate_player_turn(table: dict, user_id: int) -> tuple[dict | None, str | None]:
     if table["phase"] != PHASE_PLAYING:
-        return False, "Aucune manche en cours."
+        return None, "Aucune manche en cours."
     if str(table.get("current_player_id")) != str(user_id):
-        return False, "Ce n'est pas ton tour."
+        return None, "Ce n'est pas ton tour."
     player = _find_player(table, user_id)
     if not player or player["status"] != STATUS_PLAYING:
-        return False, "Tu ne peux plus jouer cette main."
+        return None, "Tu ne peux plus jouer cette main."
+    return player, None
 
+
+def _play_hit(table: dict, player: dict) -> None:
+    player["cards"].append(_draw(table))
+    total = score_hand(player["cards"])["total"]
+    if total > 21:
+        player["status"] = STATUS_BUST
+    elif total == 21:
+        player["status"] = STATUS_STOOD
+    _move_to_next_turn(table)
+
+
+def _play_stand(table: dict, player: dict) -> None:
+    player["status"] = STATUS_STOOD
+    _move_to_next_turn(table)
+
+
+def _play_double(table: dict, player: dict) -> str | None:
+    if len(player["cards"]) != 2:
+        return "Tu ne peux doubler qu'avec deux cartes."
+    wager = int(player.get("bet") or 0)
+    balance = int(player["balance"])
+    if balance < wager:
+        return "Solde insuffisant pour doubler."
+    player["balance"] = balance - wager
+    player["bet"] = wager * 2
+    _queue_balance(table, player)
+    player["cards"].append(_draw(table))
+    total = score_hand(player["cards"])["total"]
+    player["status"] = STATUS_BUST if total > 21 else STATUS_STOOD
+    _move_to_next_turn(table)
+    return None
+
+
+@_locked
+def play_action(table: dict, user_id: int, action: str) -> tuple[bool, str | None]:
+    player, error = _validate_player_turn(table, user_id)
+    if error:
+        return False, error
     normalized = str(action or "").lower()
     if normalized == "hit":
-        player["cards"].append(_draw(table))
-        total = score_hand(player["cards"])["total"]
-        if total > 21:
-            player["status"] = STATUS_BUST
-        elif total == 21:
-            player["status"] = STATUS_STOOD
-        _move_to_next_turn(table)
+        _play_hit(table, player)
         return True, None
-
     if normalized == "stand":
-        player["status"] = STATUS_STOOD
-        _move_to_next_turn(table)
+        _play_stand(table, player)
         return True, None
-
     if normalized == "double":
-        if len(player["cards"]) != 2:
-            return False, "Tu ne peux doubler qu'avec deux cartes."
-        wager = int(player.get("bet") or 0)
-        if int(player["balance"]) < wager:
-            return False, "Solde insuffisant pour doubler."
-        player["balance"] = int(player["balance"]) - wager
-        player["bet"] = wager * 2
-        _queue_balance(table, player)
-        player["cards"].append(_draw(table))
-        total = score_hand(player["cards"])["total"]
-        player["status"] = STATUS_BUST if total > 21 else STATUS_STOOD
-        _move_to_next_turn(table)
-        return True, None
-
+        error = _play_double(table, player)
+        return (False, error) if error else (True, None)
     return False, "Action inconnue."
 
 
