@@ -230,6 +230,63 @@ class TestBlackjackMultiplayer(unittest.TestCase):
         self.assertEqual(table["players"][0]["status"], STATUS_BETTING)
         self.assertEqual(table["players"][0]["cards"], [])
 
+    def test_sync_ignores_duplicate_entries_for_the_same_player(self) -> None:
+        table = create_blackjack_table(13)
+        entries = _entries(1, 2) + _entries(1, 2)
+        sync_blackjack_players(table, entries, balance_loader=lambda _uid: 500)
+
+        self.assertEqual([p["user_id"] for p in table["players"]], [1, 2])
+        state = build_state_payload(table)
+        self.assertEqual([p["user_id"] for p in state["players"]], [1, 2])
+
+    def test_sync_removes_players_who_left_before_betting(self) -> None:
+        table = create_blackjack_table(14)
+        sync_blackjack_players(table, _entries(1, 2, 3), balance_loader=lambda _uid: 500)
+        self.assertEqual(len(table["players"]), 3)
+
+        # Seul le joueur 1 est encore dans le salon.
+        sync_blackjack_players(table, _entries(1), balance_loader=lambda _uid: 500)
+        self.assertEqual([p["user_id"] for p in table["players"]], [1])
+
+    def test_sync_keeps_a_player_who_left_after_betting(self) -> None:
+        table = create_blackjack_table(15)
+        sync_blackjack_players(table, _entries(1, 2), balance_loader=lambda _uid: 500)
+        ok, error = place_bet(table, 1, 10)
+        self.assertTrue(ok, error)
+
+        # Le joueur 1 quitte le salon : sa mise doit encore être réglée.
+        sync_blackjack_players(table, _entries(2), balance_loader=lambda _uid: 500)
+        by_id = {p["user_id"]: p for p in table["players"]}
+        self.assertIn(1, by_id)
+        self.assertFalse(by_id[1]["connected"])
+        self.assertEqual(by_id[1]["bet"], 10)
+
+    def test_sync_is_safe_when_called_concurrently(self) -> None:
+        import threading
+
+        table = create_blackjack_table(16)
+        barrier = threading.Barrier(4)
+        errors: list[BaseException] = []
+
+        def worker() -> None:
+            try:
+                barrier.wait(timeout=5)
+                for _ in range(25):
+                    sync_blackjack_players(
+                        table, _entries(1, 2), balance_loader=lambda _uid: 500
+                    )
+            except BaseException as exc:  # pragma: no cover - remonté ci-dessous
+                errors.append(exc)
+
+        workers = [threading.Thread(target=worker) for _ in range(4)]
+        for thread in workers:
+            thread.start()
+        for thread in workers:
+            thread.join(timeout=10)
+
+        self.assertFalse(errors)
+        self.assertEqual([p["user_id"] for p in table["players"]], [1, 2])
+
 
 if __name__ == "__main__":
     unittest.main()

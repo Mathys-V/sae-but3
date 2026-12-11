@@ -14,7 +14,14 @@ from __future__ import annotations
 
 import json
 import random
+import threading
 from typing import Callable
+
+# Les événements Socket.IO sont exécutés dans des threads (`asyncio.to_thread`)
+# et peuvent se chevaucher (deux joueurs qui rejoignent la table en même temps).
+# Ce verrou sérialise toutes les mutations d'une table pour éviter les doublons
+# de sièges et les courses sur les mises/manches.
+TABLE_LOCK = threading.RLock()
 
 STARTING_BANKROLL = 500
 MIN_BET = 2
@@ -218,6 +225,18 @@ def reset_blackjack_table(runtime_map: dict, session_id: int) -> None:
     runtime["blackjack_table"] = create_blackjack_table(session_id)
 
 
+def _locked(func):
+    """Exécute une opération de table en excluant les autres threads."""
+
+    def wrapper(*args, **kwargs):
+        with TABLE_LOCK:
+            return func(*args, **kwargs)
+
+    wrapper.__name__ = getattr(func, "__name__", "locked")
+    wrapper.__doc__ = getattr(func, "__doc__", None)
+    return wrapper
+
+
 def _find_player(table: dict, user_id: int) -> dict | None:
     uid = int(user_id)
     return next(
@@ -252,6 +271,35 @@ def _all_bets_in(table: dict) -> bool:
     return bool(_bettors(table)) and not _waiting_bettors(table)
 
 
+def _unique_entries(entries: list[dict]) -> list[tuple[int, dict]]:
+    """Ne conserve qu'une entrée par joueur, même si le snapshot en contient deux."""
+    unique: dict[int, dict] = {}
+    for entry in entries or ():
+        try:
+            uid = int(entry["user_id"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        unique.setdefault(uid, entry)
+    return list(unique.items())
+
+
+def _collapse_duplicate_players(table: dict) -> None:
+    """Nettoie d'éventuels sièges dupliqués hérités d'une ancienne course.
+
+    On conserve le premier siège rencontré (celui qui porte généralement la mise
+    déjà validée) et on ignore les doublons suivants.
+    """
+    by_uid: dict[int, dict] = {}
+    collapsed: list[dict] = []
+    for player in table["players"]:
+        uid = int(player["user_id"])
+        if uid in by_uid:
+            continue
+        by_uid[uid] = player
+        collapsed.append(player)
+    table["players"] = collapsed
+
+
 def sync_blackjack_players(
     table: dict,
     entries: list[dict],
@@ -259,58 +307,66 @@ def sync_blackjack_players(
 ) -> None:
     """Aligne les sièges sur les membres du salon sans casser une manche en cours."""
     loader = balance_loader or load_blackjack_balance
-    existing = {int(player["user_id"]): player for player in table["players"]}
-    seen: set[int] = set()
+    with TABLE_LOCK:
+        _collapse_duplicate_players(table)
+        existing = {int(player["user_id"]): player for player in table["players"]}
+        seen: set[int] = set()
 
-    for entry in entries:
-        try:
-            uid = int(entry["user_id"])
-        except (KeyError, TypeError, ValueError):
-            continue
-        seen.add(uid)
-        player = existing.get(uid)
-        if player is None:
-            if table["phase"] == PHASE_PLAYING:
-                status = STATUS_WAITING
+        for uid, entry in _unique_entries(entries):
+            seen.add(uid)
+            player = existing.get(uid)
+            if player is None:
+                if table["phase"] == PHASE_PLAYING:
+                    status = STATUS_WAITING
+                else:
+                    status = STATUS_BETTING
+                player = {
+                    "user_id": uid,
+                    "pseudo": str(entry.get("pseudo") or f"Joueur-{uid}"),
+                    "avatar": entry.get("avatar") or "Icon1",
+                    "connected": bool(entry.get("connected", True)),
+                    "balance": max(0, int(loader(uid))),
+                    "bet": None,
+                    "cards": [],
+                    "status": status,
+                    "result": None,
+                    "payout": 0,
+                    "delta": 0,
+                }
+                table["players"].append(player)
+                existing[uid] = player
             else:
-                status = STATUS_BETTING
-            player = {
-                "user_id": uid,
-                "pseudo": str(entry.get("pseudo") or f"Joueur-{uid}"),
-                "avatar": entry.get("avatar") or "Icon1",
-                "connected": bool(entry.get("connected", True)),
-                "balance": max(0, int(loader(uid))),
-                "bet": None,
-                "cards": [],
-                "status": status,
-                "result": None,
-                "payout": 0,
-                "delta": 0,
-            }
-            table["players"].append(player)
-        else:
-            player["pseudo"] = str(entry.get("pseudo") or player["pseudo"])
-            player["avatar"] = entry.get("avatar") or player["avatar"]
-            player["connected"] = bool(entry.get("connected", True))
+                player["pseudo"] = str(entry.get("pseudo") or player["pseudo"])
+                player["avatar"] = entry.get("avatar") or player["avatar"]
+                player["connected"] = bool(entry.get("connected", True))
 
-    for player in table["players"]:
-        if int(player["user_id"]) not in seen:
-            player["connected"] = False
-
-    if table["phase"] == PHASE_BETTING:
+        # Un joueur qui a quitté le salon ne doit plus occuper un siège, sauf
+        # s'il a une mise en cours : sa main doit encore être réglée.
+        table["players"] = [
+            player
+            for player in table["players"]
+            if int(player["user_id"]) in seen
+            or player.get("bet")
+            or player.get("cards")
+        ]
         for player in table["players"]:
-            if (
-                player["connected"]
-                and not player["bet"]
-                and int(player["balance"]) < MIN_BET
-            ):
-                player["status"] = STATUS_OUT
-            elif player["connected"] and not player["bet"]:
-                player["status"] = STATUS_BETTING
-        if _all_bets_in(table):
-            _start_round(table)
-    elif table["phase"] == PHASE_PLAYING:
-        _skip_disconnected_current(table)
+            if int(player["user_id"]) not in seen:
+                player["connected"] = False
+
+        if table["phase"] == PHASE_BETTING:
+            for player in table["players"]:
+                if (
+                    player["connected"]
+                    and not player["bet"]
+                    and int(player["balance"]) < MIN_BET
+                ):
+                    player["status"] = STATUS_OUT
+                elif player["connected"] and not player["bet"]:
+                    player["status"] = STATUS_BETTING
+            if _all_bets_in(table):
+                _start_round(table)
+        elif table["phase"] == PHASE_PLAYING:
+            _skip_disconnected_current(table)
 
 
 def _ensure_shoe(table: dict) -> None:
@@ -418,6 +474,7 @@ def _finish_round(table: dict) -> None:
     table["phase"] = PHASE_FINISHED
 
 
+@_locked
 def place_bet(table: dict, user_id: int, amount) -> tuple[bool, str | None]:
     if table["phase"] != PHASE_BETTING:
         return False, "Les mises sont closes pour cette manche."
@@ -450,6 +507,7 @@ def place_bet(table: dict, user_id: int, amount) -> tuple[bool, str | None]:
     return True, None
 
 
+@_locked
 def play_action(table: dict, user_id: int, action: str) -> tuple[bool, str | None]:
     if table["phase"] != PHASE_PLAYING:
         return False, "Aucune manche en cours."
@@ -493,6 +551,7 @@ def play_action(table: dict, user_id: int, action: str) -> tuple[bool, str | Non
     return False, "Action inconnue."
 
 
+@_locked
 def recharge_player(table: dict, user_id: int) -> tuple[bool, str | None]:
     player = _find_player(table, user_id)
     if not player:
@@ -509,6 +568,7 @@ def recharge_player(table: dict, user_id: int) -> tuple[bool, str | None]:
     return True, None
 
 
+@_locked
 def start_next_round(table: dict) -> tuple[bool, str | None]:
     if table["phase"] != PHASE_FINISHED:
         return False, "La manche en cours n'est pas terminée."
@@ -535,6 +595,7 @@ def start_next_round(table: dict) -> tuple[bool, str | None]:
     return True, None
 
 
+@_locked
 def handle_player_disconnect(table: dict, user_id: int) -> None:
     player = _find_player(table, user_id)
     if not player:
@@ -551,6 +612,7 @@ def handle_player_disconnect(table: dict, user_id: int) -> None:
         _start_round(table)
 
 
+@_locked
 def build_state_payload(table: dict) -> dict:
     """État public : toutes les mains des joueurs restent visibles."""
     dealer = list(table.get("dealer") or [])

@@ -294,6 +294,11 @@ def notify_session_from_rest(
             await _sio_server.emit("chat_message", sys_msg, room=room)
         if snapshot is not None:
             await _sio_server.emit("room_state", snapshot, room=room)
+            if _has_blackjack_table(session_id):
+                blackjack_state = await asyncio.to_thread(
+                    _sync_blackjack_table, session_id, snapshot
+                )
+                await _sio_server.emit("blackjack_state", blackjack_state, room=room)
         if session_finished:
             clear_room_chat_state(session_id)
 
@@ -339,13 +344,14 @@ def _has_blackjack_table(session_id: int) -> bool:
 
 def _sync_blackjack_table(session_id: int, snapshot: dict) -> dict:
     """Aligne la table sur le salon puis renvoie l'état public à diffuser."""
-    table = blackjack_multiplayer.get_or_create_blackjack_table(
-        ROOM_RUNTIME, session_id
-    )
-    blackjack_multiplayer.sync_blackjack_players(
-        table, _blackjack_entries_from_snapshot(snapshot)
-    )
-    payload = blackjack_multiplayer.build_state_payload(table)
+    with blackjack_multiplayer.TABLE_LOCK:
+        table = blackjack_multiplayer.get_or_create_blackjack_table(
+            ROOM_RUNTIME, session_id
+        )
+        blackjack_multiplayer.sync_blackjack_players(
+            table, _blackjack_entries_from_snapshot(snapshot)
+        )
+        payload = blackjack_multiplayer.build_state_payload(table)
     blackjack_multiplayer.flush_balance_writes(table)
     return payload
 
@@ -358,27 +364,28 @@ def _apply_blackjack_action(
     amount=None,
 ) -> tuple[bool, str | None, dict]:
     """Synchronise, applique une action puis persiste les bankrolls modifiées."""
-    table = blackjack_multiplayer.get_or_create_blackjack_table(
-        ROOM_RUNTIME, session_id
-    )
-    blackjack_multiplayer.sync_blackjack_players(
-        table, _blackjack_entries_from_snapshot(snapshot)
-    )
-
-    if action == "bet":
-        ok, error = blackjack_multiplayer.place_bet(table, user_id, amount)
-    elif action == "play":
-        ok, error = blackjack_multiplayer.play_action(
-            table, int(user_id), str(amount or "")
+    with blackjack_multiplayer.TABLE_LOCK:
+        table = blackjack_multiplayer.get_or_create_blackjack_table(
+            ROOM_RUNTIME, session_id
         )
-    elif action == "recharge":
-        ok, error = blackjack_multiplayer.recharge_player(table, int(user_id))
-    elif action == "next":
-        ok, error = blackjack_multiplayer.start_next_round(table)
-    else:
-        ok, error = False, "Action inconnue."
+        blackjack_multiplayer.sync_blackjack_players(
+            table, _blackjack_entries_from_snapshot(snapshot)
+        )
 
-    payload = blackjack_multiplayer.build_state_payload(table)
+        if action == "bet":
+            ok, error = blackjack_multiplayer.place_bet(table, user_id, amount)
+        elif action == "play":
+            ok, error = blackjack_multiplayer.play_action(
+                table, int(user_id), str(amount or "")
+            )
+        elif action == "recharge":
+            ok, error = blackjack_multiplayer.recharge_player(table, int(user_id))
+        elif action == "next":
+            ok, error = blackjack_multiplayer.start_next_round(table)
+        else:
+            ok, error = False, "Action inconnue."
+
+        payload = blackjack_multiplayer.build_state_payload(table)
     blackjack_multiplayer.flush_balance_writes(table)
     return ok, error, payload
 
