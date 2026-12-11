@@ -33,7 +33,7 @@ import {
 import { connectSocket, disconnectSocket, getSocket } from "../services/socket";
 import rouletteBackground from "../assets/backgrounds/roulettebg.png";
 import flamingoBackground from "../assets/backgrounds/flamingobg.png";
-import tableBackground from "../assets/backgrounds/tablebg.png";
+import tableBackground from "../assets/backgrounds/tablebg.webp";
 
 function getPageBackground(pathname) {
   if (pathname === "/casino") return flamingoBackground;
@@ -76,9 +76,7 @@ function UserProfileBadge({ user, isGuest, role, avatar, graduated }) {
           )}
         </div>
         {isGuest && (
-          <span className="text-[10px] text-slate-300 font-sans">
-            Invité
-          </span>
+          <span className="text-[10px] text-slate-300 font-sans">Invité</span>
         )}
         {role === "admin" && (
           <span className="text-[10px] text-rose-300 font-sans font-bold">
@@ -116,7 +114,8 @@ function getCastleBackgroundStyle(pathname) {
 }
 
 function getLayoutContentClass(isDiving, isSalon, isCasino, isBossRoute) {
-  if (isDiving) return "flex-1 w-full p-0 overflow-hidden flex flex-col min-h-0";
+  if (isDiving)
+    return "flex-1 w-full p-0 overflow-hidden flex flex-col min-h-0";
   if (isSalon) return "flex-1 w-full salon-layout-stage";
   if (isCasino) return "flex-1 w-full casino-page-stage";
   if (isBossRoute) return "flex-1 w-full max-w-7xl mx-auto px-3 sm:px-5 py-1";
@@ -127,10 +126,12 @@ const MULTIPLAYER_GAME_ROUTES = new Set([
   "/evil/jeux/plongee",
   "/evil/jeux/ihm-clash",
   "/evil/jeux/boss-final",
+  "/blackjack",
 ]);
 
 function LayoutContent({
   isCasino,
+  isBlackjack,
   isProfileQuestionnaireRoute,
   contentClassName,
   contentStyle,
@@ -140,7 +141,7 @@ function LayoutContent({
   let content = <Outlet />;
   if (isCasino) {
     content = (
-      <div className="max-w-7xl mx-auto p-6">
+      <div className={isBlackjack ? "w-full" : "max-w-7xl mx-auto p-6"}>
         <Outlet />
       </div>
     );
@@ -228,10 +229,7 @@ function EvilHeader({
           </Link>
 
           {/* Solde de Coins dynamique */}
-          <div
-            className="pixel-pill-rpg"
-            title="Pièces démoniaques récoltées"
-          >
+          <div className="pixel-pill-rpg" title="Pièces démoniaques récoltées">
             <img
               src="/assets/ui/Barre-de-Navigation/sprites/coin-32.png"
               alt="Coins"
@@ -307,7 +305,9 @@ function EvilHeader({
           onClick={toggleMute}
           className={`pixel-btn-rpg ${muted ? "opacity-60" : ""}`}
           title={muted ? "Réactiver le son du site" : "Couper le son du site"}
-          aria-label={muted ? "Réactiver le son du site" : "Couper le son du site"}
+          aria-label={
+            muted ? "Réactiver le son du site" : "Couper le son du site"
+          }
         >
           <span>{muted ? "🔇" : "🔊"}</span>
         </button>
@@ -337,10 +337,7 @@ function EvilHeader({
             <span>Quitter</span>
           </button>
         ) : (
-          <Link
-            to="/connexionMCJV"
-            className="pixel-btn-rpg-gold"
-          >
+          <Link to="/connexionMCJV" className="pixel-btn-rpg-gold">
             <span>Connexion</span>
           </Link>
         )}
@@ -361,10 +358,21 @@ function EvilLayout() {
   const isSalon = location.pathname === "/salon";
   const { muted, toggleMute } = useAudioSettingsStore();
   useSiteAudio(location.pathname);
-  const { user, userId, token, role, isGuest, guestSessionId, avatar, logout, setSessionNotice } =
-    useAuthStore();
+  const {
+    user,
+    userId,
+    token,
+    role,
+    isGuest,
+    guestSessionId,
+    avatar,
+    logout,
+    setSessionNotice,
+  } = useAuthStore();
   const { coins, reloadForCurrentAccount } = useEconomyStore();
-  const syncKeybindingsFromServer = useKeybindingsStore((s) => s.syncFromServer);
+  const syncKeybindingsFromServer = useKeybindingsStore(
+    (s) => s.syncFromServer,
+  );
   const [diplomaTick, setDiplomaTick] = useState(0);
   const [activeRoom, setActiveRoom] = useState(() => loadRoomSnapshot());
   const pathnameRef = useRef(location.pathname);
@@ -424,7 +432,10 @@ function EvilLayout() {
       socket.emit("join_room", { session_id: activeRoomSessionId });
     };
     const onRoomState = (snapshot) => {
-      if (!snapshot || Number(snapshot.session_id) !== Number(activeRoomSessionId)) {
+      if (
+        !snapshot ||
+        Number(snapshot.session_id) !== Number(activeRoomSessionId)
+      ) {
         return;
       }
       const stillMember =
@@ -441,7 +452,10 @@ function EvilLayout() {
       saveRoomSnapshot(snapshot);
     };
     const onGameStarted = (payload) => {
-      if (!payload || Number(payload.session_id) !== Number(activeRoomSessionId)) {
+      if (
+        !payload ||
+        Number(payload.session_id) !== Number(activeRoomSessionId)
+      ) {
         return;
       }
       if (!payload.route) return;
@@ -451,7 +465,10 @@ function EvilLayout() {
       }
     };
     const onReturnedSalon = (payload) => {
-      if (payload?.session_id && Number(payload.session_id) !== Number(activeRoomSessionId)) {
+      if (
+        payload?.session_id &&
+        Number(payload.session_id) !== Number(activeRoomSessionId)
+      ) {
         return;
       }
       clearActiveMultiplayerContext();
@@ -508,9 +525,19 @@ function EvilLayout() {
 
     return () => {
       socket?.off("force_logout", onForceLogoutSocket);
-      window.removeEventListener("evil-session-replaced", onSessionReplacedEvent);
+      window.removeEventListener(
+        "evil-session-replaced",
+        onSessionReplacedEvent,
+      );
     };
-  }, [token, isGuest, logout, setSessionNotice, reloadForCurrentAccount, navigate]);
+  }, [
+    token,
+    isGuest,
+    logout,
+    setSessionNotice,
+    reloadForCurrentAccount,
+    navigate,
+  ]);
 
   const diplomaData = useMemo(
     () => loadDiplomaData(),
@@ -525,7 +552,10 @@ function EvilLayout() {
     window.addEventListener("evil-account-changed", refreshDiploma);
     return () => {
       window.removeEventListener("evil-boss-diploma-updated", refreshDiploma);
-      window.removeEventListener("evil-account-progress-synced", refreshDiploma);
+      window.removeEventListener(
+        "evil-account-progress-synced",
+        refreshDiploma,
+      );
       window.removeEventListener("evil-account-changed", refreshDiploma);
     };
   }, []);
@@ -545,7 +575,14 @@ function EvilLayout() {
         }
       });
     }
-  }, [userId, token, isGuest, guestSessionId, syncKeybindingsFromServer, reloadForCurrentAccount]);
+  }, [
+    userId,
+    token,
+    isGuest,
+    guestSessionId,
+    syncKeybindingsFromServer,
+    reloadForCurrentAccount,
+  ]);
 
   const handleLogout = async () => {
     const confirmed = await confirmDialog({
@@ -576,7 +613,10 @@ function EvilLayout() {
     navigate("/connexionMCJV");
   };
 
-  const isCasino = ["/casino", "/machine", "/blackjack"].includes(location.pathname);
+  const isCasino = ["/casino", "/machine", "/blackjack"].includes(
+    location.pathname,
+  );
+  const isBlackjack = location.pathname === "/blackjack";
   const isProfileQuestionnaireRoute = [
     "/evil/profil",
     "/evil/profil/questionnaire",
@@ -587,7 +627,9 @@ function EvilLayout() {
   const casinoIntroBackground = location.pathname === "/casino";
   const contentClassName = isProfileQuestionnaireRoute
     ? "flex-1 w-full p-0"
-    : getLayoutContentClass(isDiving, isSalon, isCasino, isBossRoute);
+    : isBlackjack
+      ? "flex-1 w-full casino-page-stage blackjack-page-stage"
+      : getLayoutContentClass(isDiving, isSalon, isCasino, isBossRoute);
 
   let casinoBackgroundImage = `url("${pageBackground}")`;
   if (casinoIntroBackground) {
@@ -628,6 +670,7 @@ function EvilLayout() {
       {/* Contenu dynamique des pages */}
       <LayoutContent
         isCasino={isCasino}
+        isBlackjack={isBlackjack}
         isProfileQuestionnaireRoute={isProfileQuestionnaireRoute}
         contentClassName={contentClassName}
         contentStyle={contentStyle}

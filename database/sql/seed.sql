@@ -122,6 +122,16 @@ FROM (VALUES
         LOCALTIMESTAMP - INTERVAL '28 days', NULL::TIMESTAMPTZ
     ),
     (
+        'R1.06 : Mathématiques discrètes',
+        'Blackjack Multijoueur (R1.06)',
+        'Affrontez la banque à plusieurs : mises simultanées, tours individuels et mains visibles.',
+        '{"decks":6,"min_bet":2,"starting_bankroll":500,"max_players":4}',
+        'medium',
+        '{"dealer_stands_soft_17":true,"blackjack_payout":"3:2","max_possible":5000}',
+        TRUE, 2::SMALLINT, 4::SMALLINT, TRUE,
+        LOCALTIMESTAMP - INTERVAL '27 days', NULL::TIMESTAMPTZ
+    ),
+    (
         'R5.A.06 : Programmation multimédia',
         'L''Odyssée (R5.A.06)',
         'Exploration sous-marine périlleuse : collectez des perles, gérez votre oxygène et évitez les monstres marins.',

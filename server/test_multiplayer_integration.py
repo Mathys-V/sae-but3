@@ -350,6 +350,104 @@ class TestMultiplayerIntegration(unittest.IsolatedAsyncioTestCase):
         finally:
             await self._cleanup_room(sid, c_host, c_guest)
 
+    async def test_blackjack_betting_visible_hands_turns_and_next_round(self) -> None:
+        sid, _code, c_host, c_guest = await self._open_two_player_room()
+        try:
+            started = await self._select_and_launch(sid, "blackjack", c_host, c_guest)
+            self.assertEqual(started["slug"], "blackjack")
+            self.assertEqual(started["route"], "/blackjack")
+
+            requested = await c_host.call("blackjack_request_state", {"session_id": sid})
+            self.assertTrue(requested["success"], requested)
+            table = requested["state"]
+            self.assertEqual(table["phase"], "betting")
+            self.assertEqual(
+                [player["user_id"] for player in table["players"]],
+                [self.host_acc.user_id, self.guest_acc.user_id],
+            )
+
+            # La distribution attend la mise de chaque joueur connecté.
+            host_bet = await c_host.call("blackjack_place_bet", {"session_id": sid, "amount": 10})
+            self.assertTrue(host_bet["success"], host_bet)
+            self.assertEqual(host_bet["state"]["phase"], "betting")
+            host_view = next(
+                player
+                for player in host_bet["state"]["players"]
+                if player["user_id"] == self.host_acc.user_id
+            )
+            self.assertEqual(host_view["bet"], 10)
+            self.assertEqual(host_view["balance"], 490)
+
+            seen_by_guest = await c_guest.wait_event(
+                "blackjack_state",
+                predicate=lambda d: any(
+                    player.get("user_id") == self.host_acc.user_id
+                    and player.get("bet") == 10
+                    for player in d.get("players", [])
+                ),
+            )
+            self.assertEqual(seen_by_guest["phase"], "betting")
+
+            guest_bet = await c_guest.call("blackjack_place_bet", {"session_id": sid, "amount": 10})
+            self.assertTrue(guest_bet["success"], guest_bet)
+            table = guest_bet["state"]
+            self.assertEqual(table["round"], 1)
+            self.assertIn(table["phase"], ("playing", "finished"))
+
+            # Toutes les mains sont publiques ; seule la carte cachée du croupier est masquée.
+            if table["phase"] == "playing":
+                self.assertTrue(table["dealer"]["hidden"])
+                self.assertTrue(table["dealer"]["cards"][1].get("hidden"))
+                for player in table["players"]:
+                    self.assertGreaterEqual(len(player["cards"]), 2)
+                    self.assertFalse(any(card.get("hidden") for card in player["cards"]))
+                self.assertIn(
+                    table["current_player_id"],
+                    (self.host_acc.user_id, self.guest_acc.user_id),
+                )
+                if all(
+                    player["status"] == "playing" for player in table["players"]
+                ):
+                    # Aucun blackjack naturel : le premier siège (l'hôte) commence.
+                    self.assertEqual(table["current_player_id"], self.host_acc.user_id)
+
+            # Les joueurs agissent chacun leur tour (si la manche n'est pas déjà réglée).
+            guard = 0
+            while table["phase"] == "playing" and guard < 10:
+                guard += 1
+                current = table["current_player_id"]
+                self.assertIsNotNone(current)
+                actor = c_host if current == self.host_acc.user_id else c_guest
+                acted = await actor.call("blackjack_action", {"session_id": sid, "action": "stand"})
+                self.assertTrue(acted["success"], acted)
+                table = acted["state"]
+
+            self.assertEqual(table["phase"], "finished")
+            self.assertFalse(table["dealer"]["hidden"])
+            self.assertGreaterEqual(len(table["dealer"]["cards"]), 2)
+            for player in table["players"]:
+                self.assertIn(
+                    player["result"],
+                    ("win", "loss", "push", "bust", "blackjack", "dealer-blackjack"),
+                )
+                self.assertEqual(player["delta"], player["payout"] - player["bet"])
+
+            # Seul l'hôte peut relancer une manche, qui remet les mises à zéro.
+            refused = await c_guest.call("blackjack_next_round", {"session_id": sid})
+            self.assertFalse(refused["success"])
+            self.assertIn("hôte", refused["error"])
+
+            next_round = await c_host.call("blackjack_next_round", {"session_id": sid})
+            self.assertTrue(next_round["success"], next_round)
+            table = next_round["state"]
+            self.assertEqual(table["phase"], "betting")
+            self.assertEqual(table["round"], 1)
+            for player in table["players"]:
+                self.assertEqual(player["bet"], 0)
+                self.assertEqual(player["cards"], [])
+        finally:
+            await self._cleanup_room(sid, c_host, c_guest)
+
     async def test_boss_final_sync_spectator_adware_and_squad_defeat(self) -> None:
         sid, _code, c_host, c_guest = await self._open_two_player_room()
         try:

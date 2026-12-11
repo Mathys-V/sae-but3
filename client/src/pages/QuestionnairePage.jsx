@@ -173,8 +173,8 @@ function QuestionnaireCompletion({ onRestart }) {
       </span>
       <h2 className="font-alagard">La galaxie vous remercie.</h2>
       <p>
-        Votre patience est à toute épreuve ! Certaines réponses sont enregistrées
-        dans votre profil.
+        Votre patience est à toute épreuve ! Certaines réponses sont
+        enregistrées dans votre profil.
       </p>
       <div className="stellar-actions">
         <Link to="/evil/profil" className="pixel-btn-rpg-gold">
@@ -191,7 +191,7 @@ function QuestionnaireCompletion({ onRestart }) {
 function MysteryScene({ prompt, onContinue }) {
   return (
     <div className="stellar-mystery-scene">
-      <p className="stellar-mystery-label">VOIX INCONNUE</p>
+      <p className="stellar-mystery-label">???</p>
       <h2 className="font-alagard">{prompt}</h2>
       <div className="stellar-actions">
         <Link to="/evil/profil" className="pixel-btn-rpg">

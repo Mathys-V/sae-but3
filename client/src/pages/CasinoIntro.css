@@ -4,6 +4,9 @@
 .casino-kicker{margin:0 0 10px;color:#ffd779;font-size:clamp(16px,1.5vw,22px);font-weight:800;letter-spacing:.25em;text-shadow:0 2px 8px #000}
 .casino-intro-content h1{margin:0 0 34px;color:#fff1c5;font-size:clamp(64px,8vw,112px);font-weight:900;letter-spacing:.04em;line-height:.95;text-shadow:4px 5px 0 #a52b37,0 0 24px #ffb83d88}
 .casino-intro-content h1 span{color:#ff656b}
+.casino-quick-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 14px}
+.casino-quick-stats div{min-height:58px;padding:9px 10px;border:1px solid #a9873f;border-radius:8px;background:rgb(12 10 18 / 78%);box-shadow:0 8px 18px #0007;backdrop-filter:blur(8px)}
+.casino-quick-stats span,.casino-quick-stats b{display:block}.casino-quick-stats span{margin-bottom:3px;color:#cabd9e;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.12em}.casino-quick-stats b{color:#ffe58d;font-size:17px}.casino-quick-stats small{font-size:10px}
 .casino-prompt{margin:0 auto 18px;color:#fff0d0;font-size:clamp(16px,1.5vw,21px);font-weight:800;letter-spacing:.18em;text-shadow:0 2px 8px #000}
 .casino-games{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 .casino-game-link{position:relative;isolation:isolate;display:flex;min-height:230px;flex-direction:column;align-items:flex-start;justify-content:space-between;overflow:hidden;padding:24px;border:2px solid #e4b957;border-radius:3px;background:#18120d;color:#fff5df;text-align:left;text-decoration:none;box-shadow:0 10px 28px #0009;transition:transform .2s,border-color .2s,box-shadow .2s}
@@ -32,3 +35,82 @@ body:has(.casino-layout){background-color:#111827}
 .casino-layout{height:100vh;height:100dvh;min-height:100dvh;overflow-x:hidden}
 .casino-page-stage{padding-bottom:48px}
 html:has(.casino-layout),body:has(.casino-layout),#root:has(.casino-layout){height:100%;min-height:100%;background-color:#111827;overflow-x:hidden}
+
+.casino-intro {
+  font-family: "VCR_OSD", "Courier New", monospace;
+  image-rendering: pixelated;
+}
+
+.casino-intro-content h1,
+.casino-game-copy b {
+  font-family: "Alagard", "VCR_OSD", monospace;
+}
+
+.casino-intro-content h1 {
+  letter-spacing: 0.06em;
+  text-shadow: 4px 4px 0 #7d2438, 0 0 16px #ffd26066;
+}
+
+.casino-kicker,
+.casino-prompt,
+.casino-game-copy small,
+.casino-quick-stats {
+  font-family: "VCR_OSD", "Courier New", monospace;
+}
+
+.casino-quick-stats div {
+  border: 2px solid #a9873f;
+  border-radius: 0;
+  background: #0c0a12e8;
+  box-shadow: 4px 4px 0 #050408;
+  backdrop-filter: none;
+}
+
+.casino-game-link {
+  border: 3px solid #e4b957;
+  border-radius: 0;
+  background: #18120d;
+  box-shadow: 4px 5px 0 #050408;
+  transition: filter 120ms steps(2, end), border-color 120ms steps(2, end);
+}
+
+.casino-game-link::before {
+  image-rendering: pixelated;
+  transition: filter 120ms steps(2, end);
+}
+
+.casino-game-link:hover {
+  transform: none;
+  border-color: #fff0a1;
+  box-shadow: 4px 5px 0 #050408, 0 0 0 2px #ffc54d77;
+}
+
+.casino-game-link:hover::before {
+  transform: none;
+}
+
+.casino-game-icon,
+.casino-game-arrow {
+  font-family: "VCR_OSD", "Courier New", monospace;
+}
+
+.casino-atmosphere span {
+  animation-timing-function: steps(4, end);
+}
+
+@media(max-height:760px) and (min-width:651px) {
+  .casino-intro {
+    min-height: 0;
+    padding-top: 40px;
+    padding-bottom: 38px;
+  }
+
+  .casino-intro-content h1 {
+    margin-bottom: 20px;
+    font-size: clamp(52px, 7vw, 82px);
+  }
+
+  .casino-game-link {
+    min-height: 180px;
+  }
+}

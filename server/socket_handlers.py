@@ -8,6 +8,7 @@ import anyio
 import socketio
 from fastapi import HTTPException
 
+import blackjack_multiplayer
 from database import SessionLocal
 from models.sessions import SessionGame, SessionUser
 from models.user import User, UserProfile
@@ -396,6 +397,11 @@ def notify_session_from_rest(
             await _sio_server.emit("chat_message", sys_msg, room=room)
         if snapshot is not None:
             await _sio_server.emit("room_state", snapshot, room=room)
+            if _has_blackjack_table(session_id):
+                blackjack_state = await asyncio.to_thread(
+                    _sync_blackjack_table, session_id, snapshot
+                )
+                await _sio_server.emit("blackjack_state", blackjack_state, room=room)
         if session_finished:
             clear_room_chat_state(session_id)
 
@@ -437,6 +443,113 @@ def _parse_session_id(data) -> int | None:
     except (TypeError, ValueError):
         return None
     return session_id if session_id > 0 else None
+
+
+# ---------------------------------------------------------------------------
+# Blackjack multijoueur : synchronisation de l'état serveur autoritaire
+# ---------------------------------------------------------------------------
+
+
+def _blackjack_entries_from_snapshot(snapshot: dict) -> list[dict]:
+    """Transforme les membres du salon en entrées de table blackjack."""
+    return [
+        {
+            "user_id": player.get("user_id"),
+            "pseudo": player.get("pseudo"),
+            "avatar": player.get("avatar"),
+            "connected": bool(player.get("connected_flag")),
+        }
+        for player in snapshot.get("players", [])
+    ]
+
+
+def _has_blackjack_table(session_id: int) -> bool:
+    runtime = ROOM_RUNTIME.get(session_id)
+    return bool(runtime and isinstance(runtime.get("blackjack_table"), dict))
+
+
+def _sync_blackjack_table(session_id: int, snapshot: dict) -> dict:
+    """Aligne la table sur le salon puis renvoie l'état public à diffuser."""
+    with blackjack_multiplayer.TABLE_LOCK:
+        table = blackjack_multiplayer.get_or_create_blackjack_table(
+            ROOM_RUNTIME, session_id
+        )
+        blackjack_multiplayer.sync_blackjack_players(
+            table, _blackjack_entries_from_snapshot(snapshot)
+        )
+        payload = blackjack_multiplayer.build_state_payload(table)
+    blackjack_multiplayer.flush_balance_writes(table)
+    return payload
+
+
+def _apply_blackjack_action(
+    session_id: int,
+    snapshot: dict,
+    action: str,
+    user_id: int,
+    amount=None,
+) -> tuple[bool, str | None, dict]:
+    """Synchronise, applique une action puis persiste les bankrolls modifiées."""
+    with blackjack_multiplayer.TABLE_LOCK:
+        table = blackjack_multiplayer.get_or_create_blackjack_table(
+            ROOM_RUNTIME, session_id
+        )
+        blackjack_multiplayer.sync_blackjack_players(
+            table, _blackjack_entries_from_snapshot(snapshot)
+        )
+
+        if action == "bet":
+            ok, error = blackjack_multiplayer.place_bet(table, user_id, amount)
+        elif action == "play":
+            ok, error = blackjack_multiplayer.play_action(
+                table, int(user_id), str(amount or "")
+            )
+        elif action == "recharge":
+            ok, error = blackjack_multiplayer.recharge_player(table, int(user_id))
+        elif action == "next":
+            ok, error = blackjack_multiplayer.start_next_round(table)
+        else:
+            ok, error = False, "Action inconnue."
+
+        payload = blackjack_multiplayer.build_state_payload(table)
+    blackjack_multiplayer.flush_balance_writes(table)
+    return ok, error, payload
+
+
+async def _emit_blackjack_error(
+    sio: socketio.AsyncServer,
+    sid: str,
+    session_id: int | None,
+    error: str | None,
+) -> None:
+    await sio.emit(
+        "blackjack_error",
+        {"session_id": session_id, "error": error or "Action impossible."},
+        to=sid,
+    )
+
+
+async def _get_blackjack_context(
+    sio: socketio.AsyncServer,
+    sid: str,
+    data,
+) -> tuple[dict | None, int | None, dict | None, str | None]:
+    """Valide l'authentification, l'appartenance au salon et le jeu blackjack."""
+    identity = await _get_auth_identity(sio, sid)
+    session_id = resolve_target_session(identity or {}, data)
+    if not identity or not session_id:
+        return None, session_id, None, SALON_NOT_JOINED
+
+    snapshot = await asyncio.to_thread(
+        _get_room_snapshot,
+        session_id,
+        identity["user_id"],
+    )
+    if not snapshot:
+        return identity, session_id, None, "Tu ne peux plus jouer dans ce salon."
+    if snapshot.get("game_slug") != "blackjack":
+        return identity, session_id, None, "Ce salon ne joue pas au blackjack."
+    return identity, session_id, snapshot, None
 
 
 async def _get_auth_identity(sio: socketio.AsyncServer, sid: str) -> dict | None:
@@ -507,6 +620,13 @@ async def _detach_sid_from_room(
         ROOM_RUNTIME.pop(session_id, None)
         return True
     await sio.emit("room_state", snapshot, room=room)
+    if _has_blackjack_table(session_id):
+        blackjack_state = await asyncio.to_thread(
+            _sync_blackjack_table,
+            session_id,
+            snapshot,
+        )
+        await sio.emit("blackjack_state", blackjack_state, room=room)
     await _maybe_reveal_ihm_on_leave(sio, session_id, room, snapshot)
     if leave_sio_room:
         _cancel_pending_disconnect(session_id, user_id)
@@ -561,6 +681,15 @@ async def _handle_join_room(sio: socketio.AsyncServer, sid: str, data):
     history = get_room_chat_history(session_id)
     await sio.emit("room_state", snapshot, to=sid)
     await sio.emit("chat_history", {"session_id": session_id, "messages": history}, to=sid)
+
+    if _has_blackjack_table(session_id):
+        blackjack_state = await asyncio.to_thread(
+            _sync_blackjack_table,
+            session_id,
+            snapshot,
+        )
+        await sio.emit("blackjack_state", blackjack_state, room=room_name)
+
     return {"success": True, "session": snapshot, "chat_history": history}
 
 
@@ -875,6 +1004,110 @@ async def _handle_ihm_round_timeout(sio: socketio.AsyncServer, sid: str, data):
         await sio.emit("ihm_round_reveal", reveal_payload, room=_room_name(session_id))
 
 
+async def _handle_blackjack_request_state(sio: socketio.AsyncServer, sid: str, data):
+    identity, session_id, snapshot, error = await _get_blackjack_context(sio, sid, data)
+    if error:
+        await _emit_blackjack_error(sio, sid, session_id, error)
+        return {"success": False, "error": error}
+
+    payload = await asyncio.to_thread(_sync_blackjack_table, session_id, snapshot)
+    await sio.emit("blackjack_state", payload, room=_room_name(session_id))
+    return {"success": True, "state": payload}
+
+
+async def _handle_blackjack_place_bet(sio: socketio.AsyncServer, sid: str, data):
+    identity, session_id, snapshot, error = await _get_blackjack_context(sio, sid, data)
+    if error:
+        await _emit_blackjack_error(sio, sid, session_id, error)
+        return {"success": False, "error": error}
+
+    amount = data.get("amount") if isinstance(data, dict) else None
+    ok, action_error, payload = await asyncio.to_thread(
+        _apply_blackjack_action,
+        session_id,
+        snapshot,
+        "bet",
+        identity["user_id"],
+        amount,
+    )
+    if not ok:
+        await _emit_blackjack_error(sio, sid, session_id, action_error)
+        return {"success": False, "error": action_error}
+
+    await sio.emit("blackjack_state", payload, room=_room_name(session_id))
+    return {"success": True, "state": payload}
+
+
+async def _handle_blackjack_action(sio: socketio.AsyncServer, sid: str, data):
+    identity, session_id, snapshot, error = await _get_blackjack_context(sio, sid, data)
+    if error:
+        await _emit_blackjack_error(sio, sid, session_id, error)
+        return {"success": False, "error": error}
+
+    action = str(data.get("action") or "") if isinstance(data, dict) else ""
+    ok, action_error, payload = await asyncio.to_thread(
+        _apply_blackjack_action,
+        session_id,
+        snapshot,
+        "play",
+        identity["user_id"],
+        action,
+    )
+    if not ok:
+        await _emit_blackjack_error(sio, sid, session_id, action_error)
+        return {"success": False, "error": action_error}
+
+    await sio.emit("blackjack_state", payload, room=_room_name(session_id))
+    return {"success": True, "state": payload}
+
+
+async def _handle_blackjack_next_round(sio: socketio.AsyncServer, sid: str, data):
+    identity, session_id, snapshot, error = await _get_blackjack_context(sio, sid, data)
+    if error:
+        await _emit_blackjack_error(sio, sid, session_id, error)
+        return {"success": False, "error": error}
+
+    if int(snapshot.get("host_id") or 0) != int(identity["user_id"]):
+        message = "Seul l'hôte peut lancer la manche suivante."
+        await _emit_blackjack_error(sio, sid, session_id, message)
+        return {"success": False, "error": message}
+
+    ok, action_error, payload = await asyncio.to_thread(
+        _apply_blackjack_action,
+        session_id,
+        snapshot,
+        "next",
+        identity["user_id"],
+    )
+    if not ok:
+        await _emit_blackjack_error(sio, sid, session_id, action_error)
+        return {"success": False, "error": action_error}
+
+    await sio.emit("blackjack_state", payload, room=_room_name(session_id))
+    return {"success": True, "state": payload}
+
+
+async def _handle_blackjack_recharge(sio: socketio.AsyncServer, sid: str, data):
+    identity, session_id, snapshot, error = await _get_blackjack_context(sio, sid, data)
+    if error:
+        await _emit_blackjack_error(sio, sid, session_id, error)
+        return {"success": False, "error": error}
+
+    ok, action_error, payload = await asyncio.to_thread(
+        _apply_blackjack_action,
+        session_id,
+        snapshot,
+        "recharge",
+        identity["user_id"],
+    )
+    if not ok:
+        await _emit_blackjack_error(sio, sid, session_id, action_error)
+        return {"success": False, "error": action_error}
+
+    await sio.emit("blackjack_state", payload, room=_room_name(session_id))
+    return {"success": True, "state": payload}
+
+
 def _register_game_events(sio: socketio.AsyncServer) -> None:
     if hasattr(sio, "on"):
         for incoming_event, outgoing_event in _RELAY_EVENTS:
@@ -895,6 +1128,26 @@ def _register_game_events(sio: socketio.AsyncServer) -> None:
     @sio.event
     async def ihm_round_timeout(sid, data):
         await _handle_ihm_round_timeout(sio, sid, data)
+
+    @sio.event
+    async def blackjack_request_state(sid, data):
+        return await _handle_blackjack_request_state(sio, sid, data)
+
+    @sio.event
+    async def blackjack_place_bet(sid, data):
+        return await _handle_blackjack_place_bet(sio, sid, data)
+
+    @sio.event
+    async def blackjack_action(sid, data):
+        return await _handle_blackjack_action(sio, sid, data)
+
+    @sio.event
+    async def blackjack_next_round(sid, data):
+        return await _handle_blackjack_next_round(sio, sid, data)
+
+    @sio.event
+    async def blackjack_recharge(sid, data):
+        return await _handle_blackjack_recharge(sio, sid, data)
 
 
 def register_socket_handlers(sio: socketio.AsyncServer) -> None:
