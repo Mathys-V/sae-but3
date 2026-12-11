@@ -251,3 +251,16 @@ Index : `idx_notifications_user` sur `(user_id, created_at DESC)` — boîte de 
 | `user_id` | INTEGER | NOT NULL, FK → `users(user_id)` | Joueur propriétaire |
 | `item_id` | INTEGER | NOT NULL, FK → `shop_items(item_id)` | Objet possédé |
 | `acquired_at` | TIMESTAMPTZ | NOT NULL | Date d'acquisition |
+
+**## Table `user_game_progress`**
+
+| Champ | Type | Contraintes | Description |
+|---|---|---|---|
+| `progress_id` | SERIAL | PK, AUTO_INCREMENT, INDEX | Identifiant unique de la progression |
+| `user_id` | INTEGER | NOT NULL, FK → `users.user_id` ON DELETE CASCADE, INDEX | Identifiant du joueur auquel appartient la progression |
+| `game_key` | VARCHAR(50) | NOT NULL | Identifiant du mini-jeu concerné |
+| `data_json` | TEXT | NOT NULL | Données JSON contenant l'état sauvegardé de la progression du joueur dans le mini-jeu |
+| `updated_at` | TIMESTAMPTZ | NOT NULL, DEFAULT NOW() | Date de dernière mise à jour de la progression |
+
+**Contrainte supplémentaire :**
+- `UNIQUE (user_id, game_key)` : garantit qu'un joueur ne possède qu'une seule sauvegarde de progression par mini-jeu.
