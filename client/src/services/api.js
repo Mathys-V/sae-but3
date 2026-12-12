@@ -641,3 +641,21 @@ export const resetMultiplayerSession = (token, sessionId) =>
   sessionByIdRequest(sessionId, "/reset", token, {
     method: "POST",
   });
+
+/**
+ * description : envoie un mouvement de Coins au serveur
+ * entrée : token, amount (variation), reason
+ * sortie : { coins } = le nouveau solde
+ */
+export async function sendCoinMovement(token, amount, reason) {
+  const response = await fetch(`${API_URL}/games/economy/movements`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ amount, reason }),
+  });
+  if (!response.ok) throw new Error(`Mouvement refusé (${response.status})`);
+  return response.json();
+}

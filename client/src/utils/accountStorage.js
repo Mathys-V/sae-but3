@@ -3,6 +3,7 @@ import {
   deleteGameProgress,
   fetchAllGameProgress,
   saveGameProgress,
+  sendCoinMovement,
 } from "../services/api.js";
 
 const LEGACY_GLOBAL_KEYS = [
@@ -203,4 +204,35 @@ export async function syncAllProgressFromServer() {
     );
   }
   return true;
+}
+
+// File d'attente : les mouvements partent un par un, dans l'ordre
+let queue = Promise.resolve();
+let pending = 0;
+
+/**
+ * description : envoie un mouvement puis sauvegarde les tours
+ * entrée : amount, reason, payload (économie locale), onBalance (reçoit le solde serveur)
+ * sortie : aucune
+ */
+export function pushCoinMovement(amount, reason, payload, onBalance) {
+  const { isAuthenticated, token } = getAccountIdentity();
+  if (!isAuthenticated || !token) return; // les invités restent en local
+
+  pending += 1;
+  queue = queue.then(async () => {
+    let coins = null;
+    try {
+      if (amount !== 0) ({ coins } = await sendCoinMovement(token, amount, reason));
+      await saveGameProgress(token, "economy", payload);
+    } catch (error) {
+      console.warn(error);
+    } finally {
+      pending -= 1;
+    }
+    // On corrige l'affichage seulement quand tout est passé, sur le même compte
+    if (pending === 0 && coins !== null && getAccountIdentity().token === token) {
+      onBalance(coins);
+    }
+  });
 }
