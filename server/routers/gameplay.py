@@ -2,14 +2,16 @@ import json
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field, StrictInt
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from database import get_db
 from models.progression import UserGameProgress
+from models.shop import CoinTransaction, ShopItem, UserItem
 from models.stats import Game, Score, SessionGame, SessionUser, UserModule
 from models.user import User
 from schemas.gameplay import (
@@ -280,6 +282,257 @@ def record_game_session(
     )
 
 
+@router.get("/shop/avatars")
+def get_shop_avatars(
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+):
+    """Retourne les avatars disponibles et indique ceux déjà achetés."""
+
+    rows = (
+        db.query(ShopItem, UserItem.user_item_id)
+        .outerjoin(
+            UserItem,
+            (UserItem.item_id == ShopItem.item_id)
+            & (UserItem.user_id == current_user.user_id),
+        )
+        .filter(
+            ShopItem.type == "avatar",
+            ShopItem.active_flag.is_(True),
+        )
+        .order_by(ShopItem.item_id)
+        .all()
+    )
+
+    return [
+        {
+            "item_id": item.item_id,
+            "name": item.name,
+            "type": item.type,
+            "price": item.price,
+            "image_url": item.image_url,
+            "description": item.description,
+            "owned": user_item_id is not None,
+        }
+        for item, user_item_id in rows
+    ]
+
+
+@router.post("/shop/avatars/{item_id}/purchase")
+def purchase_shop_avatar(
+    item_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+):
+    """Achète un avatar avec les Coins du joueur."""
+
+    # Vérification de l'article
+    item = (
+        db.query(ShopItem)
+        .filter(
+            ShopItem.item_id == item_id,
+            ShopItem.type == "avatar",
+            ShopItem.active_flag.is_(True),
+        )
+        .first()
+    )
+
+    if item is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Avatar introuvable ou indisponible.",
+        )
+
+    # Vérification de la possession
+    already_owned = (
+        db.query(UserItem)
+        .filter(
+            UserItem.user_id == current_user.user_id,
+            UserItem.item_id == item.item_id,
+        )
+        .first()
+    )
+
+    if already_owned:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Tu possèdes déjà cet avatar.",
+        )
+
+    # Récupération et verrouillage de la sauvegarde économique
+    progress = (
+        db.query(UserGameProgress)
+        .filter(
+            UserGameProgress.user_id == current_user.user_id,
+            UserGameProgress.game_key == "economy",
+        )
+        .with_for_update()
+        .first()
+    )
+
+    if progress is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Aucune sauvegarde économique trouvée.",
+        )
+
+    economy = _safe_parse_json(progress.data_json)
+    coins = economy.get("coins", 0)
+
+    if (
+        isinstance(coins, bool)
+        or not isinstance(coins, (int, float))
+        or not float(coins).is_integer()
+        or coins < item.price
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Tu ne possèdes pas assez de Coins.",
+        )
+
+    # Mise à jour du solde
+    economy["coins"] = int(coins) - item.price
+    progress.data_json = json.dumps(economy, ensure_ascii=False)
+
+    # Enregistrement de la possession
+    db.add(
+        UserItem(
+            user_id=current_user.user_id,
+            item_id=item.item_id,
+        )
+    )
+
+    # Historique de la dépense
+    db.add(
+        CoinTransaction(
+            user_id=current_user.user_id,
+            amount=-item.price,
+            source="shop_purchase",
+            reference_id=item.item_id,
+            description=f"Achat avatar {item.name}",
+        )
+    )
+
+    # Une seule validation pour l'ensemble de l'achat
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    return {
+        "success": True,
+        "message": f"Avatar {item.name} acheté avec succès.",
+        "item_id": item.item_id,
+        "name": item.name,
+        "coins": economy["coins"],
+    }
+
+
+class CoinMovement(BaseModel):
+    # On reçoit une variation (+20, -10), jamais un solde
+    amount: StrictInt = Field(ge=-100000, le=100000)
+    reason: Literal["bet", "casino_win", "game_reward"]
+
+
+_MOVEMENT_LABELS = {
+    "bet": "Mise au casino",
+    "casino_win": "Gain au casino",
+    "game_reward": "Récompense de jeu",
+}
+
+
+def _lock_economy(db: Session, user_id: int) -> UserGameProgress:
+    """
+    description : récupère la sauvegarde économique et la verrouille (créée si absente)
+    entrée : db (session SQL), user_id (id du joueur)
+    sortie : la ligne UserGameProgress "economy"
+    """
+    row = (
+        db.query(UserGameProgress)
+        .filter(
+            UserGameProgress.user_id == user_id,
+            UserGameProgress.game_key == "economy",
+        )
+        .with_for_update()  # les autres requêtes attendent leur tour
+        .first()
+    )
+    if row is None:
+        # Nouveau joueur : mêmes valeurs de départ que le front
+        row = UserGameProgress(
+            user_id=user_id,
+            game_key="economy",
+            data_json=json.dumps({"coins": 0, "freeSpins": 10, "paidSpins": 0}),
+        )
+        db.add(row)
+        db.flush()
+    return row
+
+
+@router.post(
+    "/economy/movements",
+    responses={400: {"description": "Montant nul ou Coins insuffisants."}},
+)
+def add_coin_movement(
+    movement: CoinMovement,
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+):
+    """
+    description : applique un gain ou une dépense et l'inscrit dans l'historique
+    entrée : movement (montant et raison), db, current_user
+    sortie : le nouveau solde {"coins": ...}
+    """
+    if movement.amount == 0:
+        raise HTTPException(status_code=400, detail="Montant nul.")
+
+    row = _lock_economy(db, current_user.user_id)
+    economy = _safe_parse_json(row.data_json)
+    new_coins = int(economy.get("coins", 0)) + movement.amount
+
+    # Pas de solde négatif
+    if new_coins < 0:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="Pas assez de Coins.")
+
+    economy["coins"] = new_coins
+    row.data_json = json.dumps(economy, ensure_ascii=False)
+    db.add(
+        CoinTransaction(
+            user_id=current_user.user_id,
+            amount=movement.amount,
+            source="game_reward",
+            description=_MOVEMENT_LABELS[movement.reason],
+        )
+    )
+    db.commit()  # solde + historique validés ensemble
+    return {"coins": new_coins}
+
+
+def _save_economy_without_coins(db: Session, user_id: int, data: dict) -> GameProgressResponse:
+    """
+    description : sauvegarde le casino sans toucher au solde ni redonner de tours gratuits
+    entrée : db, user_id, data (sauvegarde envoyée par le front)
+    sortie : la sauvegarde réellement enregistrée
+    """
+    row = _lock_economy(db, user_id)
+    current = _safe_parse_json(row.data_json)
+    current_free = int(current.get("freeSpins", 10))
+    received_free = data.get("freeSpins", current_free)
+    if not isinstance(received_free, int):
+        received_free = current_free
+
+    saved = {
+        **data,
+        "coins": current.get("coins", 0),  # le solde du serveur gagne toujours
+        "freeSpins": max(0, min(current_free, received_free)),  # ne peut que baisser
+    }
+    row.data_json = json.dumps(saved, ensure_ascii=False)
+    db.commit()
+    db.refresh(row)
+    return GameProgressResponse(game_key="economy", data=saved, updated_at=row.updated_at)
+
+
 @router.get("/progress", response_model=AllGameProgressResponse)
 def get_all_game_progress(
     db: Annotated[Session, Depends(get_db)],
@@ -336,6 +589,9 @@ def save_game_progress(
             detail="Sauvegarde de progression trop volumineuse.",
         )
 
+    if clean_key == "economy":
+        return _save_economy_without_coins(db, current_user.user_id, payload.data)
+
     row = (
         db.query(UserGameProgress)
         .filter(
@@ -363,7 +619,10 @@ def save_game_progress(
     )
 
 
-@router.delete("/progress/{game_key}")
+@router.delete(
+    "/progress/{game_key}",
+    responses={403: {"description": "Le solde ne peut pas être supprimé."}},
+)
 def delete_game_progress(
     game_key: str,
     db: Annotated[Session, Depends(get_db)],
@@ -371,6 +630,8 @@ def delete_game_progress(
 ):
     """Supprime une sauvegarde de progression (ex: après victoire ou réinitialisation)."""
     clean_key = _validate_game_key(game_key)
+    if clean_key == "economy":
+        raise HTTPException(status_code=403, detail="Le solde ne peut pas être supprimé.")
     deleted_count = (
         db.query(UserGameProgress)
         .filter(

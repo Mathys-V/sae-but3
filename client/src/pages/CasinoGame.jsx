@@ -226,7 +226,7 @@ export default function CasinoGame() {
     if (spinLock.current) return;
     resetEconomy();
     setReels(["watermelon", "seven", "seven"]);
-    setMessage("Nouvelle partie : 10 tours gratuits !");
+    setMessage("Nouvelle partie !");
   }
 
   const cannotAfford = freeSpins <= 0 && coins < BET_AMOUNT;

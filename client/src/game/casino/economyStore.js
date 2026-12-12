@@ -3,6 +3,7 @@ import {
   pushProgressToServer,
   readAccountJson,
   writeAccountJson,
+  pushCoinMovement,
 } from "../../utils/accountStorage";
 
 const ECONOMY_KEY = "economy";
@@ -34,6 +35,18 @@ function persistEconomy(nextState) {
   pushProgressToServer(ECONOMY_KEY, payload);
 }
 
+/**
+ * description : enregistre en local et déclare le mouvement au serveur
+ * entrée : nextState (nouvelle économie), amount (variation), reason
+ * sortie : aucune
+ */
+function persistMovement(nextState, amount, reason) {
+  writeAccountJson(ECONOMY_KEY, nextState);
+  pushCoinMovement(amount, reason, nextState, (coins) =>
+    useEconomyStore.getState().setCoinsFromServer(coins)
+  );
+}
+
 const initialEconomy = loadEconomyForAccount();
 
 export const useEconomyStore = create((set) => ({
@@ -46,7 +59,7 @@ export const useEconomyStore = create((set) => ({
         freeSpins: state.freeSpins,
         paidSpins: state.paidSpins + 1,
       };
-      persistEconomy(next);
+      persistMovement(next, -Number(amount), "bet");
       return next;
     }),
 
@@ -57,7 +70,7 @@ export const useEconomyStore = create((set) => ({
         freeSpins: state.freeSpins,
         paidSpins: state.paidSpins,
       };
-      persistEconomy(next);
+      persistMovement(next, Number(amount) || 0, "casino_win");
       return next;
     }),
 
@@ -68,7 +81,7 @@ export const useEconomyStore = create((set) => ({
         freeSpins: state.freeSpins,
         paidSpins: state.paidSpins,
       };
-      persistEconomy(next);
+      persistMovement(next, Number(amount) || 0, "game_reward");
       return next;
     }),
 
@@ -80,6 +93,27 @@ export const useEconomyStore = create((set) => ({
         paidSpins: state.paidSpins,
       };
       persistEconomy(next);
+      return next;
+    }),
+  
+  setCoinsFromServer: (coins) =>
+    set((state) => {
+      const parsedCoins = Number(coins);
+
+      if (
+        !Number.isInteger(parsedCoins) ||
+        parsedCoins < 0
+      ) {
+        return state;
+      }
+
+      const next = {
+        coins: parsedCoins,
+        freeSpins: state.freeSpins,
+        paidSpins: state.paidSpins,
+      };
+
+      writeAccountJson(ECONOMY_KEY, next);
       return next;
     }),
 
@@ -95,8 +129,12 @@ export const useEconomyStore = create((set) => ({
     }),
 
   resetEconomy: () =>
-    set(() => {
-      const next = { ...DEFAULT_ECONOMY };
+    set((state) => {
+      const next = {
+        coins: state.coins, // on garde la banque
+        freeSpins: state.freeSpins, // les tours gratuits utilisés ne reviennent pas
+        paidSpins: 0,
+      };
       persistEconomy(next);
       return next;
     }),
