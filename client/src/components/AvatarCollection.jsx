@@ -1,8 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { alertDialog } from "../store/dialogStore";
 import { useAuthStore } from "../store/authStore";
 import { useEconomyStore } from "../game/casino/economyStore";
-import { updateUserAvatar } from "../services/api";
+import {
+  fetchShopAvatars,
+  purchaseShopAvatar,
+  updateUserAvatar,
+} from "../services/api";
 
 const AVATAR_COST = 50;
 const ALL_AVATARS = Array.from({ length: 48 }, (_, index) => `Icon${index + 1}`);
@@ -57,10 +61,49 @@ function AvatarCollection() {
     unlockedAvatars,
     unlockAvatar,
   } = useAuthStore();
-  const { coins, spendCoins } = useEconomyStore();
+  const { coins, spendCoins, setCoinsFromServer } = useEconomyStore();
   const [feedback, setFeedback] = useState("");
   const [avatarError, setAvatarError] = useState("");
   const [savingAvatar, setSavingAvatar] = useState(false);
+  const [shopItems, setShopItems] = useState([]);
+  const [loadingShop, setLoadingShop] = useState(false);
+
+  useEffect(() => {
+    if (isGuest || !token) {
+      setShopItems([]);
+      return;
+    }
+
+    let cancelled = false;
+
+    const loadShop = async () => {
+      setLoadingShop(true);
+
+      const result = await fetchShopAvatars(token);
+
+      if (cancelled) return;
+
+      if (result.success) {
+        setShopItems(result.data);
+      } else {
+        setAvatarError(result.error);
+      }
+
+      setLoadingShop(false);
+    };
+
+    loadShop();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token, isGuest]);
+
+  const serverOwnedAvatars = new Set(
+    shopItems
+      .filter((item) => item.owned)
+      .map((item) => item.name)
+  );
 
   const showFeedback = (message) => {
     setFeedback(message);
@@ -100,20 +143,89 @@ function AvatarCollection() {
     }
   };
 
+  
   const handleBuyAvatar = async (iconId) => {
-    if (coins < AVATAR_COST) {
-      void alertDialog({
-        title: "Fonds insuffisants",
-        message: `Vous avez ${coins} Coins sur les ${AVATAR_COST} requis pour débloquer cet avatar.`,
-        consequences: ["Gagnez des EvilCoins dans les mini-jeux ou en battant Le Doyen 404."],
-      });
+    setAvatarError("");
+
+    // Cas 1 : invité, achat uniquement local
+    if (isGuest) {
+      if (coins < AVATAR_COST) {
+        void alertDialog({
+          title: "Fonds insuffisants",
+          message: `Vous avez ${coins} Coins sur les ${AVATAR_COST} requis pour débloquer cet avatar.`,
+          consequences: [
+            "Gagnez des EvilCoins dans les mini-jeux ou en battant Le Doyen 404.",
+          ],
+        });
+        return;
+      }
+
+      if (!(await equipAvatar(iconId))) return;
+
+      spendCoins(AVATAR_COST);
+      unlockAvatar(iconId);
+      showFeedback(
+        `Avatar ${iconId} acheté et équipé pour ${item.price} Coins !`
+      );
       return;
     }
-    if (!(await equipAvatar(iconId))) return;
-    spendCoins(AVATAR_COST);
-    unlockAvatar(iconId);
-    showFeedback(`Avatar ${iconId} acheté et équipé pour ${AVATAR_COST} Coins !`);
+
+    // Cas 2 : compte connecté, achat sur le serveur
+    if (!token) {
+      setAvatarError("Reconnectez-vous pour acheter cet avatar.");
+      return;
+    }
+
+    const item = shopItems.find((shopItem) => shopItem.name === iconId);
+
+    if (!item) {
+      setAvatarError("Cet avatar est introuvable dans la boutique.");
+      return;
+    }
+
+    setSavingAvatar(true);
+
+    try {
+      const result = await purchaseShopAvatar(token, item.item_id);
+
+      if (!result.success) {
+        setAvatarError(result.error);
+        return;
+      }
+
+      // Le serveur a confirmé l'achat et effectué le débit.
+      setCoinsFromServer(result.data.coins);
+      unlockAvatar(iconId);
+
+      setShopItems((previousItems) =>
+        previousItems.map((shopItem) =>
+          shopItem.item_id === item.item_id
+            ? { ...shopItem, owned: true }
+            : shopItem
+        )
+      );
+
+      // On équipe l'avatar après confirmation de l'achat.
+      const equipped = await equipAvatar(iconId);
+
+      if (equipped) {
+        showFeedback(
+          `Avatar ${iconId} acheté et équipé pour ${AVATAR_COST} Coins !`
+        );
+      } else {
+        showFeedback(
+          `Avatar ${iconId} acheté pour ${item.price} Coins ! Vous pourrez l'équiper depuis la collection.`
+        );
+      }
+    } catch (error) {
+      setAvatarError(
+        error.message || "Une erreur est survenue pendant l'achat."
+      );
+    } finally {
+      setSavingAvatar(false);
+    }
   };
+
 
   return (
     <section id="avatar-catalogue" className="pixel-rpg-panel scroll-mt-24 space-y-4 p-5 sm:p-6">
@@ -139,7 +251,13 @@ function AvatarCollection() {
 
       <div className="grid max-h-96 grid-cols-4 gap-3 overflow-y-auto border-2 border-[#9e7b36] bg-[#182034]/95 p-3 sm:grid-cols-6 md:grid-cols-8">
         {ALL_AVATARS.map((iconId) => {
-          const isUnlocked = (unlockedAvatars || []).includes(iconId) || role === "admin";
+          const isFreeAvatar = Number(iconId.replace("Icon", "")) <= 6;
+          const isUnlocked =
+            role === "admin" ||
+            isFreeAvatar ||
+            (isGuest
+              ? (unlockedAvatars || []).includes(iconId)
+              : serverOwnedAvatars.has(iconId));
           const isCurrent = (avatar || "Icon1") === iconId;
           return (
             <div key={iconId} className={`pixel-slot-rpg ${isCurrent ? "active" : ""}`}>

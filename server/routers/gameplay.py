@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from models.progression import UserGameProgress
+from models.shop import CoinTransaction, ShopItem, UserItem
 from models.stats import Game, Score, SessionGame, SessionUser, UserModule
 from models.user import User
 from schemas.gameplay import (
@@ -278,6 +279,153 @@ def record_game_session(
         user_pseudo=player.pseudo,
         message=f"Partie enregistrée avec succès ({state_desc}).",
     )
+
+
+@router.get("/shop/avatars")
+def get_shop_avatars(
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+):
+    """Retourne les avatars disponibles et indique ceux déjà achetés."""
+
+    rows = (
+        db.query(ShopItem, UserItem.user_item_id)
+        .outerjoin(
+            UserItem,
+            (UserItem.item_id == ShopItem.item_id)
+            & (UserItem.user_id == current_user.user_id),
+        )
+        .filter(
+            ShopItem.type == "avatar",
+            ShopItem.active_flag.is_(True),
+        )
+        .order_by(ShopItem.item_id)
+        .all()
+    )
+
+    return [
+        {
+            "item_id": item.item_id,
+            "name": item.name,
+            "type": item.type,
+            "price": item.price,
+            "image_url": item.image_url,
+            "description": item.description,
+            "owned": user_item_id is not None,
+        }
+        for item, user_item_id in rows
+    ]
+
+
+@router.post("/shop/avatars/{item_id}/purchase")
+def purchase_shop_avatar(
+    item_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+):
+    """Achète un avatar avec les Coins du joueur."""
+
+    # Vérification de l'article
+    item = (
+        db.query(ShopItem)
+        .filter(
+            ShopItem.item_id == item_id,
+            ShopItem.type == "avatar",
+            ShopItem.active_flag.is_(True),
+        )
+        .first()
+    )
+
+    if item is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Avatar introuvable ou indisponible.",
+        )
+
+    # Vérification de la possession
+    already_owned = (
+        db.query(UserItem)
+        .filter(
+            UserItem.user_id == current_user.user_id,
+            UserItem.item_id == item.item_id,
+        )
+        .first()
+    )
+
+    if already_owned:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Tu possèdes déjà cet avatar.",
+        )
+
+    # Récupération et verrouillage de la sauvegarde économique
+    progress = (
+        db.query(UserGameProgress)
+        .filter(
+            UserGameProgress.user_id == current_user.user_id,
+            UserGameProgress.game_key == "economy",
+        )
+        .with_for_update()
+        .first()
+    )
+
+    if progress is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Aucune sauvegarde économique trouvée.",
+        )
+
+    economy = _safe_parse_json(progress.data_json)
+    coins = economy.get("coins", 0)
+
+    if (
+        isinstance(coins, bool)
+        or not isinstance(coins, (int, float))
+        or not float(coins).is_integer()
+        or coins < item.price
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Tu ne possèdes pas assez de Coins.",
+        )
+
+    # Mise à jour du solde
+    economy["coins"] = int(coins) - item.price
+    progress.data_json = json.dumps(economy, ensure_ascii=False)
+
+    # Enregistrement de la possession
+    db.add(
+        UserItem(
+            user_id=current_user.user_id,
+            item_id=item.item_id,
+        )
+    )
+
+    # Historique de la dépense
+    db.add(
+        CoinTransaction(
+            user_id=current_user.user_id,
+            amount=-item.price,
+            source="shop_purchase",
+            reference_id=item.item_id,
+            description=f"Achat avatar {item.name}",
+        )
+    )
+
+    # Une seule validation pour l'ensemble de l'achat
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    return {
+        "success": True,
+        "message": f"Avatar {item.name} acheté avec succès.",
+        "item_id": item.item_id,
+        "name": item.name,
+        "coins": economy["coins"],
+    }
 
 
 @router.get("/progress", response_model=AllGameProgressResponse)

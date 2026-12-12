@@ -82,6 +82,27 @@ export const useEconomyStore = create((set) => ({
       persistEconomy(next);
       return next;
     }),
+  
+  setCoinsFromServer: (coins) =>
+    set((state) => {
+      const parsedCoins = Number(coins);
+
+      if (
+        !Number.isInteger(parsedCoins) ||
+        parsedCoins < 0
+      ) {
+        return state;
+      }
+
+      const next = {
+        coins: parsedCoins,
+        freeSpins: state.freeSpins,
+        paidSpins: state.paidSpins,
+      };
+
+      writeAccountJson(ECONOMY_KEY, next);
+      return next;
+    }),
 
   useFreeSpin: () =>
     set((state) => {

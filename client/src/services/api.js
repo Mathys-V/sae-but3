@@ -178,6 +178,66 @@ export const updateUserAvatar = async (token, avatar) => {
   return { success: true, data };
 };
 
+
+export const fetchShopAvatars = async (token) => {
+  try {
+    const response = await fetch(`${API_URL}/games/shop/avatars`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      return {
+        success: false,
+        error: data.detail || "Impossible de récupérer la boutique.",
+      };
+    }
+
+    return { success: true, data };
+  } catch (error) {
+    console.warn("Erreur fetchShopAvatars :", error);
+    return {
+      success: false,
+      error: "Impossible de contacter le serveur.",
+    };
+  }
+};
+
+export const purchaseShopAvatar = async (token, itemId) => {
+  try {
+    const response = await fetch(
+      `${API_URL}/games/shop/avatars/${itemId}/purchase`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      },
+    );
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      return {
+        success: false,
+        error: data.detail || "Impossible d'acheter cet avatar.",
+      };
+    }
+
+    return { success: true, data };
+  } catch (error) {
+    console.warn("Erreur purchaseShopAvatar :", error);
+    return {
+      success: false,
+      error: "Impossible de contacter le serveur.",
+    };
+  }
+};
+
+
 // Administration : liste des utilisateurs (avec recherche et pagination)
 export const fetchAdminUsers = async (
   token,

@@ -9,6 +9,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from database import get_db
+from models.shop import ShopItem, UserItem
 from models.user import User, UserProfile, UserSetting
 from schemas.user import (
     AvatarUpdate,
@@ -214,14 +215,43 @@ def update_pseudo(
     return PseudoUpdate(pseudo=current_user.pseudo)
 
 
+
 @router.patch("/me/avatar", response_model=AvatarUpdate)
 def update_avatar(
     payload: AvatarUpdate,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Enregistre l'avatar choisi dans le profil du compte."""
-    profile = db.query(UserProfile).filter_by(user_id=current_user.user_id).first()
+    """Enregistre l'avatar choisi après vérification de sa possession."""
+
+    # Les six premiers avatars sont gratuits.
+    free_avatars = {f"Icon{i}" for i in range(1, 7)}
+
+    # Les administrateurs peuvent choisir tous les avatars.
+    if current_user.role != "admin" and payload.avatar not in free_avatars:
+        owned_avatar = (
+            db.query(UserItem)
+            .join(ShopItem, UserItem.item_id == ShopItem.item_id)
+            .filter(
+                UserItem.user_id == current_user.user_id,
+                ShopItem.name == payload.avatar,
+                ShopItem.type == "avatar",
+            )
+            .first()
+        )
+
+        if owned_avatar is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Tu dois acheter cet avatar avant de pouvoir l'utiliser.",
+            )
+
+    profile = (
+        db.query(UserProfile)
+        .filter_by(user_id=current_user.user_id)
+        .first()
+    )
+
     if profile is None:
         profile = UserProfile(user_id=current_user.user_id)
         db.add(profile)
@@ -229,6 +259,7 @@ def update_avatar(
     profile.avatar_url = (
         f"/assets/ui/Barre-de-Navigation/Icones_profil/{payload.avatar}.png"
     )
+
     db.commit()
     return payload
 
