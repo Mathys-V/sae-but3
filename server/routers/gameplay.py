@@ -28,11 +28,53 @@ router = APIRouter(prefix="/api/games", tags=["Gameplay & Sessions"])
 _GAME_KEY_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{1,50}$")
 _MAX_PROGRESS_JSON_BYTES = 65536
 
+# Débloque en une fois tous les succès que le joueur a mérités
+_UNLOCK_SQL = text("""
+    INSERT INTO users_achievements (user_id, achievement_id, unlocked_at)
+    SELECT :user_id, a.achievement_id, NOW()
+    FROM achievements a
+    WHERE CASE a.unlock_condition->>'type'
+        WHEN 'score' THEN EXISTS (
+            SELECT 1 FROM scores s
+            WHERE s.user_id = :user_id AND s.game_id = a.game_id
+              AND s.score >= (a.unlock_condition->>'min_score')::int)
+        WHEN 'tutorial_completed' THEN EXISTS (
+            SELECT 1 FROM scores s
+            WHERE s.user_id = :user_id AND s.game_id = a.game_id AND s.winner_flag)
+        WHEN 'stat' THEN (CASE a.unlock_condition->>'stat_key'
+            WHEN 'victories' THEN (
+                SELECT COUNT(*) FROM scores s
+                WHERE s.user_id = :user_id AND s.winner_flag)
+            WHEN 'multi_games' THEN (
+                SELECT COUNT(*) FROM sessions_users su
+                JOIN sessions se ON se.session_id = su.session_id
+                WHERE su.user_id = :user_id AND se.max_players > 1
+                  AND se.status = 'finished')
+            ELSE 0 END) >= (a.unlock_condition->>'value')::int
+        ELSE FALSE
+    END
+    ON CONFLICT (user_id, achievement_id) DO NOTHING
+""")
+
+
+def _unlock_achievements(db: Session, user_id: int) -> None:
+    """
+    description : inscrit les succès mérités par le joueur (jamais deux fois)
+    entrée : db (session SQL), user_id (id du joueur)
+    sortie : aucune
+    """
+    db.execute(_UNLOCK_SQL, {"user_id": user_id})
+    db.commit()
+
 @router.get("/achievements")
 def get_achievements(
     db: Annotated[Session, Depends(get_db)],
     current_user: Annotated[User | None, Depends(get_optional_current_user)] = None,
 ):
+        # Rattrape aussi les parties jouées avant (ou en multijoueur)
+    if current_user:
+        _unlock_achievements(db, current_user.user_id)
+
     """Retourne le catalogue des badges et ceux débloqués par le joueur connecté."""
     rows = db.execute(
         text("""
@@ -265,6 +307,9 @@ def record_game_session(
     _sync_user_module_progress(db, player, game, req, duration_sec, now)
 
     db.commit()
+    # La partie est enregistrée : on regarde si elle débloque un succès
+    if player.pseudo != "invite_guest":
+        _unlock_achievements(db, player.user_id)
     db.refresh(session_game)
     db.refresh(score_entry)
 
