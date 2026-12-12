@@ -469,7 +469,10 @@ def _lock_economy(db: Session, user_id: int) -> UserGameProgress:
     return row
 
 
-@router.post("/economy/movements")
+@router.post(
+    "/economy/movements",
+    responses={400: {"description": "Montant nul ou Coins insuffisants."}},
+)
 def add_coin_movement(
     movement: CoinMovement,
     db: Annotated[Session, Depends(get_db)],
@@ -616,7 +619,10 @@ def save_game_progress(
     )
 
 
-@router.delete("/progress/{game_key}")
+@router.delete(
+    "/progress/{game_key}",
+    responses={403: {"description": "Le solde ne peut pas être supprimé."}},
+)
 def delete_game_progress(
     game_key: str,
     db: Annotated[Session, Depends(get_db)],

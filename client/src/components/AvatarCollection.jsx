@@ -66,18 +66,12 @@ function AvatarCollection() {
   const [avatarError, setAvatarError] = useState("");
   const [savingAvatar, setSavingAvatar] = useState(false);
   const [shopItems, setShopItems] = useState([]);
-  const [loadingShop, setLoadingShop] = useState(false);
 
   useEffect(() => {
-    if (isGuest || !token) {
-      setShopItems([]);
-      return;
-    }
-
+    if (isGuest || !token) return; // pas de boutique serveur pour les invités
     let cancelled = false;
 
     const loadShop = async () => {
-      setLoadingShop(true);
 
       const result = await fetchShopAvatars(token);
 
@@ -89,18 +83,21 @@ function AvatarCollection() {
         setAvatarError(result.error);
       }
 
-      setLoadingShop(false);
     };
 
-    loadShop();
+        // Si le chargement échoue, on l'affiche au joueur
+    loadShop().catch(() => {
+      if (!cancelled) setAvatarError("Impossible de charger la boutique.");
+    });
 
     return () => {
       cancelled = true;
     };
   }, [token, isGuest]);
 
+    // Un invité ne doit pas voir les achats d'un compte déconnecté
   const serverOwnedAvatars = new Set(
-    shopItems
+    (isGuest || !token ? [] : shopItems)
       .filter((item) => item.owned)
       .map((item) => item.name)
   );
@@ -165,7 +162,7 @@ function AvatarCollection() {
       spendCoins(AVATAR_COST);
       unlockAvatar(iconId);
       showFeedback(
-        `Avatar ${iconId} acheté et équipé pour ${item.price} Coins !`
+        `Avatar ${iconId} acheté et équipé pour ${AVATAR_COST} Coins !`
       );
       return;
     }
