@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Outlet, Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useAuthStore } from "../store/authStore";
+import evilJVLogo from "../assets/icons/evilJVLogo.png";
 import { useEconomyStore } from "../game/casino/economyStore";
 import { useKeybindingsStore } from "../store/keybindingsStore";
 import { useIhmStore } from "../game/ihm/store/ihmStore";
@@ -39,15 +40,93 @@ function getPageBackground(pathname) {
   if (pathname === "/machine") return rouletteBackground;
 }
 
+const PIXEL_SPRITES = {
+  home: [
+    "...XX...",
+    "..XXXX..",
+    ".XXXXXX.",
+    "XXXXXXXX",
+    ".XXXXXX.",
+    ".XX..XX.",
+    ".XX..XX.",
+    "........",
+  ],
+  menu: [
+    "........",
+    "XXXXXXXX",
+    "........",
+    "XXXXXXXX",
+    "........",
+    "XXXXXXXX",
+    "........",
+    "........",
+  ],
+  sound: [
+    "...X....",
+    "..XX..X.",
+    "XXXX...X",
+    "XXXX...X",
+    "XXXX...X",
+    "..XX..X.",
+    "...X....",
+    "........",
+  ],
+  mute: [
+    "...X....",
+    "..XX.X.X",
+    "XXXX..X.",
+    "XXXX.X.X",
+    "XXXX....",
+    "..XX....",
+    "...X....",
+    "........",
+  ],
+  power: [
+    "...XX...",
+    "X..XX..X",
+    "X..XX..X",
+    "X......X",
+    "X......X",
+    ".X....X.",
+    "..XXXX..",
+    "........",
+  ],
+};
+
+function PixelIcon({ name, size = 18 }) {
+  const rows = PIXEL_SPRITES[name];
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 8 8"
+      fill="currentColor"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+      className="evh__sprite"
+    >
+      {rows.flatMap((row, y) =>
+        [...row].map((c, x) =>
+          c === "X" ? (
+            <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" />
+          ) : null,
+        ),
+      )}
+    </svg>
+  );
+}
+
 function UserProfileBadge({ user, isGuest, role, avatar, graduated }) {
   if (!user) return null;
   const fallbackSrc = resolveAvatarSrc(null, role);
   return (
     <Link
       to="/evil/profil"
-      className="pixel-profile-rpg flex max-w-[38vw] sm:max-w-none transition-colors hover:border-amber-200 hover:bg-[#303b59] focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
+      className="evh__profile"
       aria-label={`Ouvrir le profil de ${user}`}
-      title="Ouvrir mon profil"
+      title={
+        isGuest ? "Ouvrir mon profil (session invité)" : "Ouvrir mon profil"
+      }
     >
       <img
         src={resolveAvatarSrc(avatar, role)}
@@ -57,31 +136,20 @@ function UserProfileBadge({ user, isGuest, role, avatar, graduated }) {
           e.currentTarget.dataset.fallbackApplied = "1";
           e.currentTarget.src = fallbackSrc;
         }}
-        className="w-7 h-7 pixelated border border-[#d4a74a] bg-[#141a2b] shadow"
+        className="evh__avatar pixelated"
       />
-      <div className="flex flex-col leading-tight pr-1">
-        <div className="flex items-center gap-1.5">
-          <span className="font-vcr text-sm font-bold text-amber-100 tracking-wide truncate max-w-[22vw] sm:max-w-none">
-            {user}
-          </span>
-          {graduated && (
-            <span
-              className="text-[10px] font-vcr px-1.5 py-0.2 bg-amber-800/90 text-amber-100 border border-amber-400"
-              title="Diplômé du B.U.T. Informatique"
-            >
-              🎓 Diplômé
-            </span>
-          )}
-        </div>
-        {isGuest && (
-          <span className="text-[10px] text-slate-300 font-sans">Invité</span>
-        )}
-        {role === "admin" && (
-          <span className="text-[10px] text-rose-300 font-sans font-bold">
-            Admin
-          </span>
-        )}
-      </div>
+      <span className="evh__username">{user}</span>
+      {graduated && (
+        <span
+          className="evh__tag hidden md:inline"
+          title="Diplômé du B.U.T. Informatique"
+        >
+          🎓 Diplômé
+        </span>
+      )}
+      {role === "admin" && (
+        <span className="evh__tag evh__tag--admin hidden sm:inline">Admin</span>
+      )}
     </Link>
   );
 }
@@ -191,73 +259,83 @@ function EvilHeader({
   toggleMute,
   handleLogout,
 }) {
-  return (
-    <header className="navbar-rpg px-4 py-3 flex items-center justify-between sticky top-0 z-50">
-      <div className="flex items-center gap-4 sm:gap-6">
-        {/* Logo EvilJV sans crâne */}
-        <Link
-          to="/evil"
-          className="flex items-center transition-transform active:scale-95 shrink-0"
-          title="Accueil Evil MesCours"
-        >
-          <span className="font-redden text-xl sm:text-2xl text-amber-200 tracking-wider hover:text-amber-100 drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]">
-            EVIL JV
-          </span>
-        </Link>
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
 
-        {/* Navigation principale en Vraie Police Pixel lisible */}
-        <nav className="flex items-center gap-2 sm:gap-3 flex-wrap">
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onPointerDown = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
+
+  const isHome = location.pathname === "/evil";
+  const isGames = location.pathname.startsWith("/evil/jeux");
+  const isMulti =
+    location.pathname.startsWith("/multijoueur") ||
+    location.pathname === "/salon";
+  const isAdminRoute = location.pathname === "/evil/admin";
+  const isOptions = location.pathname === "/evil/parametres";
+
+  return (
+    <header className="evh font-vcr">
+      <div className="evh__left">
+        <nav className="evh__nav" aria-label="Navigation principale">
           <Link
             to="/evil"
-            className={`pixel-btn-rpg ${location.pathname === "/evil" ? "active" : ""}`}
+            className="flex items-center transition-transform active:scale-95 shrink-0"
+            title="Accueil Evil MesCours"
           >
-            <span>Accueil</span>
+            <img
+              src={evilJVLogo}
+              alt="Logo EvilJV"
+              className="evh__logo pixelated"
+            />
           </Link>
 
           <Link
             to="/evil/jeux"
-            className={`pixel-btn-rpg ${location.pathname.startsWith("/evil/jeux") ? "active" : ""}`}
+            className={`evh__link ${isGames ? "is-active" : ""}`}
+            aria-current={isGames ? "page" : undefined}
           >
             <img
               src="/assets/ui/Barre-de-Navigation/sprites/gamepad-32.png"
-              alt="Manette"
-              className="w-5 h-5 pixelated"
+              alt=""
+              className="evh__sprite pixelated"
             />
             <span className="hidden sm:inline">Mes jeux</span>
           </Link>
 
-          {/* Solde de Coins dynamique */}
-          <div className="pixel-pill-rpg" title="Pièces démoniaques récoltées">
-            <img
-              src="/assets/ui/Barre-de-Navigation/sprites/coin-32.png"
-              alt="Coins"
-              className="w-5 h-5 pixelated animate-pulse"
-            />
-            <span className="font-bold text-amber-200">{coins}</span>
-            <span className="hidden md:inline text-xs text-amber-300/90 uppercase tracking-wider">
-              Coins
-            </span>
-          </div>
-
-          {/* Multijoueur */}
           <Link
             to="/multijoueur"
-            className={`pixel-btn-rpg ${location.pathname.startsWith("/multijoueur") || location.pathname === "/salon" ? "active" : ""}`}
+            className={`evh__link ${isMulti ? "is-active" : ""}`}
+            aria-current={isMulti ? "page" : undefined}
             title="Ouvrir les salons multijoueurs"
           >
             <img
               src="/assets/ui/Barre-de-Navigation/sprites/multiplayer-32.png"
-              alt="Multijoueurs"
-              className="w-5 h-5 pixelated"
+              alt=""
+              className="evh__sprite pixelated"
             />
-            <span className="hidden lg:inline">Multijoueurs</span>
+            <span className="hidden lg:inline">Multijoueur</span>
           </Link>
 
           {activeRoom?.session_id && location.pathname !== "/salon" && (
             <Link
               to="/salon"
               state={{ room: activeRoom }}
-              className="pixel-btn-rpg-gold"
+              className="evh__cta"
               title={`Retourner dans le salon ${activeRoom.invite_code || activeRoom.code || ""}`}
             >
               <span>↩</span>
@@ -272,23 +350,36 @@ function EvilHeader({
           {role === "admin" && (
             <Link
               to="/evil/admin"
-              className={`pixel-btn-rpg pixel-btn-rpg-crimson ${location.pathname === "/evil/admin" ? "active" : ""}`}
+              className={`evh__link evh__link--admin ${isAdminRoute ? "is-active" : ""}`}
+              aria-current={isAdminRoute ? "page" : undefined}
               title="Panneau de modération et statistiques"
             >
               <img
                 src="/assets/ui/Barre-de-Navigation/sprites/shield-32.png"
-                alt="Bouclier"
-                className="w-5 h-5 pixelated drop-shadow-[0_0_6px_rgba(244,63,94,0.85)]"
+                alt=""
+                className="evh__sprite pixelated"
               />
-              <span>Modération</span>
+              <span className="hidden sm:inline">Modération</span>
             </Link>
           )}
         </nav>
       </div>
 
-      {/* Profil, Paramètres & Déconnexion tout à droite */}
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-        {/* Cadre Profil Utilisateur Pixel Art avec Avatar */}
+      <div className="evh__right">
+        {/* Solde de Coins dynamique */}
+        <div
+          className="evh__coins"
+          title="Pièces démoniaques récoltées"
+          aria-label={`${coins} coins`}
+        >
+          <img
+            src="/assets/ui/Barre-de-Navigation/sprites/coin-32.png"
+            alt=""
+            className="evh__coin pixelated"
+          />
+          <span>{coins}</span>
+        </div>
+
         <UserProfileBadge
           user={user}
           isGuest={isGuest}
@@ -297,48 +388,77 @@ function EvilHeader({
           graduated={graduated}
         />
 
-        {/* Bouton Son Global du Portail */}
-        <button
-          type="button"
-          onClick={toggleMute}
-          className={`pixel-btn-rpg ${muted ? "opacity-60" : ""}`}
-          title={muted ? "Réactiver le son du site" : "Couper le son du site"}
-          aria-label={
-            muted ? "Réactiver le son du site" : "Couper le son du site"
-          }
-        >
-          <span>{muted ? "🔇" : "🔊"}</span>
-        </button>
-
-        {/* Bouton Paramètres / Options */}
-        <Link
-          to="/evil/parametres"
-          className={`pixel-btn-rpg ${location.pathname === "/evil/parametres" ? "active" : ""}`}
-          title="Paramètres & Profil"
-        >
-          <img
-            src="/assets/ui/Barre-de-Navigation/sprites/gear-32.png"
-            alt="Engrenage"
-            className="w-5 h-5 pixelated"
-          />
-          <span className="hidden md:inline">Options</span>
-        </Link>
-
-        {/* Déconnexion ou Connexion */}
-        {user ? (
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="pixel-btn-rpg text-slate-200 hover:text-rose-200"
-            title="Se déconnecter"
-          >
-            <span>Quitter</span>
-          </button>
-        ) : (
-          <Link to="/connexionMCJV" className="pixel-btn-rpg-gold">
+        {!user && (
+          <Link to="/connexionMCJV" className="evh__cta">
             <span>Connexion</span>
           </Link>
         )}
+
+        {/* Menu : son, options, quitter */}
+        <div className="evh__menuwrap" ref={menuRef}>
+          <button
+            type="button"
+            className="evh__iconbtn"
+            onClick={() => setMenuOpen((o) => !o)}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-label="Menu : son, options, quitter"
+            title="Menu"
+          >
+            <PixelIcon name="menu" size={20} />
+          </button>
+
+          {menuOpen && (
+            <div className="evh__menu" role="menu">
+              <button
+                type="button"
+                role="menuitem"
+                className="evh__row"
+                onClick={toggleMute}
+                title={
+                  muted ? "Réactiver le son du site" : "Couper le son du site"
+                }
+              >
+                <PixelIcon name={muted ? "mute" : "sound"} />
+                <span>{muted ? "Son : coupé" : "Son : activé"}</span>
+              </button>
+
+              <Link
+                to="/evil/parametres"
+                role="menuitem"
+                className={`evh__row ${isOptions ? "is-active" : ""}`}
+                onClick={() => setMenuOpen(false)}
+                title="Paramètres & Profil"
+              >
+                <img
+                  src="/assets/ui/Barre-de-Navigation/sprites/gear-32.png"
+                  alt=""
+                  className="evh__sprite pixelated"
+                />
+                <span>Options</span>
+              </Link>
+
+              {user && (
+                <>
+                  <div className="evh__sep" role="separator" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="evh__row evh__row--danger"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      handleLogout();
+                    }}
+                    title="Se déconnecter"
+                  >
+                    <PixelIcon name="power" />
+                    <span>Quitter</span>
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );
