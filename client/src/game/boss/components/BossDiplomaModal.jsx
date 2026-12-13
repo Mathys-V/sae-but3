@@ -19,7 +19,7 @@ export default function BossDiplomaModal({
     <div className="pixel-rpg-panel p-6 sm:p-8 max-w-3xl mx-auto text-center space-y-6 animate-fade-in">
       <div className="space-y-2">
         <div className="inline-block px-4 py-1.5 bg-[#36270e] border-2 border-[#facc15] text-amber-200 font-vcr text-xs sm:text-sm font-bold animate-stamp">
-          🎓 DIPLÔMÉ DU B.U.T. INFORMATIQUE !
+          DIPLÔMÉ DU B.U.T. INFORMATIQUE !
         </div>
         <h2 className="font-alagard text-3xl sm:text-5xl text-amber-200 tracking-wide">
           Soutenance Validée !
@@ -37,7 +37,7 @@ export default function BossDiplomaModal({
 
       {isNewRecord && (
         <div className="inline-block px-3 py-1 bg-emerald-950/90 border border-emerald-400 text-emerald-200 font-vcr text-xs font-bold">
-          🏆 NOUVEAU RECORD PERSONNEL !
+          NOUVEAU RECORD PERSONNEL !
         </div>
       )}
 
@@ -64,11 +64,11 @@ export default function BossDiplomaModal({
       <div className="bg-[#2b2214] border-2 border-[#d4a74a] p-3 flex flex-wrap items-center justify-center gap-2 text-sm font-vcr text-amber-200">
         <span>
           {isFirstGraduation
-            ? "🎁 Récompense de Première Diplomation :"
-            : "🎁 Bonus de Réussite :"}
+            ? "Récompense de Première Diplomation :"
+            : "Bonus de Réussite :"}
         </span>
         <span className="font-bold text-white">+{evilCoinsReward} Coins</span>
-        <span>• Badge permanent 🎓 débloqué sur votre profil !</span>
+        <span>• Badge permanent débloqué sur votre profil !</span>
       </div>
 
       <div className="flex flex-wrap justify-center gap-3">
@@ -84,21 +84,21 @@ export default function BossDiplomaModal({
           }
           className="pixel-btn-rpg-gold px-5 py-2.5 text-sm"
         >
-          📜 Télécharger mon Diplôme (PNG)
+          Télécharger mon Diplôme (PNG)
         </button>
         <button
           type="button"
           onClick={onReplay}
           className="pixel-btn-rpg px-5 py-2.5 text-sm"
         >
-          🔄 Rejouer l&apos;examen
+          Rejouer l&apos;examen
         </button>
         <button
           type="button"
           onClick={onBackToGames}
           className="pixel-btn-rpg px-5 py-2.5 text-sm"
         >
-          🏠 Retour à Mes jeux
+          Retour à Mes jeux
         </button>
       </div>
 

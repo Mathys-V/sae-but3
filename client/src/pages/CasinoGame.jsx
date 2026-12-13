@@ -148,7 +148,7 @@ export default function CasinoGame() {
     });
     setLeaderboardRefreshKey((k) => k + 1);
 
-    const recordMsg = isNewRecord ? " 🏆 Nouveau record personnel !" : "";
+    const recordMsg = isNewRecord ? " Nouveau record personnel !" : "";
     await alertDialog({
       title: "Partie enregistrée !",
       message: `Score enregistré : ${finalScore} pts.${recordMsg}`,

@@ -729,7 +729,7 @@ function DivingGame({
               </h2>
               {victoryData.isNewRecord && (
                 <div className="inline-block px-3 py-1 rounded bg-emerald-950/90 border border-emerald-400 text-emerald-300 text-xs font-bold font-mono">
-                  🏆 NOUVEAU RECORD PERSONNEL !
+                  NOUVEAU RECORD PERSONNEL !
                 </div>
               )}
               <p className="text-amber-100/90 text-xs sm:text-sm pixel-font leading-relaxed">

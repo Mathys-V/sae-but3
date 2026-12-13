@@ -14,7 +14,7 @@ export default function BossDefeatModal({
     <div className="pixel-rpg-panel p-6 sm:p-8 max-w-2xl mx-auto text-center space-y-6 animate-fade-in">
       <div className="space-y-1">
         <span className="font-vcr text-xs text-rose-300 uppercase tracking-widest">
-          ❌ Échec à la Phase {failedPhase} / 4
+          Échec à la Phase {failedPhase} / 4
         </span>
         <h2 className="font-alagard text-3xl sm:text-4xl text-rose-300">
           Session Ajournée !
@@ -37,7 +37,7 @@ export default function BossDefeatModal({
       {canRetryPhase4 && (
         <div className="bg-[#1b2438] border-2 border-[#d4a74a] p-4 space-y-2">
           <p className="font-vcr text-xs text-amber-200">
-            🏁 CHECKPOINT PHASE 4 DÉBLOQUÉ
+            CHECKPOINT PHASE 4 DÉBLOQUÉ
           </p>
           <p className="text-xs text-slate-300">
             Vous pouvez reprendre directement le Combat 2D final avec +30s au chrono, ou recommencer tout le combat depuis la Phase 1 pour viser la Mention maximale.
@@ -52,7 +52,7 @@ export default function BossDefeatModal({
             onClick={onRetryPhase4}
             className="pixel-btn-rpg-gold px-6 py-3 text-sm"
           >
-            🔄 Retenter uniquement la Phase 4 (+30s)
+            Retenter uniquement la Phase 4 (+30s)
           </button>
         )}
         <button
@@ -60,7 +60,7 @@ export default function BossDefeatModal({
           onClick={onRestartFull}
           className={`${canRetryPhase4 ? "pixel-btn-rpg" : "pixel-btn-rpg-gold"} px-6 py-3 text-sm`}
         >
-          ⏮️ Recommencer tout le combat (Phase 1)
+          ⏮ Recommencer tout le combat (Phase 1)
         </button>
         <button
           type="button"

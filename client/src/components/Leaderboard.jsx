@@ -63,7 +63,7 @@ function PersonalBestCard({
     return (
       <div className="mt-3 border border-[#8e6f33]/70 bg-[#1a2234] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
         <span className="text-amber-100 font-semibold">
-          ⭐ Mon record personnel
+          Mon record personnel
         </span>
         <span className="text-slate-300 italic">
           Aucune partie terminée pour le moment
@@ -94,7 +94,7 @@ function PersonalBestCard({
     <div className="mt-3 border-2 border-[#c4973f] bg-[#362814]/85 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
       <div className="flex items-center gap-2.5 min-w-0">
         <span className="text-amber-200 font-bold text-xs uppercase tracking-wide shrink-0">
-          ⭐ Mon record
+          Mon record
         </span>
         {hasServerBest && personalBest.rank ? (
           <span className="text-[11px] font-mono font-bold px-2 py-0.5 bg-amber-900/80 text-amber-100 border border-amber-500">

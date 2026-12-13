@@ -62,7 +62,11 @@ export function generateSessionQuestions({
   rng = Math.random,
 } = {}) {
   const selectedEasy = sampleWithoutReplacement(QUESTIONS_EASY, easyCount, rng);
-  const selectedMedium = sampleWithoutReplacement(QUESTIONS_MEDIUM, mediumCount, rng);
+  const selectedMedium = sampleWithoutReplacement(
+    QUESTIONS_MEDIUM,
+    mediumCount,
+    rng,
+  );
   const selectedHard = sampleWithoutReplacement(QUESTIONS_HARD, hardCount, rng);
 
   const rawSession = [...selectedEasy, ...selectedMedium, ...selectedHard];
@@ -73,25 +77,25 @@ export function generateSessionQuestions({
 export const THEMATIC_AXES = [
   {
     id: "accessibility",
-    label: "♿ Accessibilité & Contrastes",
+    label: "Accessibilité & Contrastes",
     categories: ["accessibility"],
     desc: "WCAG AA, focus clavier, sémantique et lisibilité",
   },
   {
     id: "responsive",
-    label: "📱 Mobile & Responsive",
+    label: "Mobile & Responsive",
     categories: ["responsive"],
     desc: "Zones tactiles 44px, écrans 375px / 768px et grilles",
   },
   {
     id: "forms-feedback",
-    label: "📝 Formulaires & Feedback",
+    label: "Formulaires & Feedback",
     categories: ["forms", "feedback"],
     desc: "Validation, erreurs explicites et états système",
   },
   {
     id: "ergonomics",
-    label: "🎯 Hiérarchie & Micro-design",
+    label: "Hiérarchie & Micro-design",
     categories: ["ergonomics"],
     desc: "Gestalt, alignements optiques et typographie",
   },
@@ -113,7 +117,9 @@ export const ALL_QUESTIONS_POOL = [
 export function generateThematicQuestions(axisId, count = 10) {
   const axis = THEMATIC_AXES.find((a) => a.id === axisId);
   if (!axis) return [];
-  const pool = ALL_QUESTIONS_POOL.filter((q) => axis.categories.includes(q.category));
+  const pool = ALL_QUESTIONS_POOL.filter((q) =>
+    axis.categories.includes(q.category),
+  );
   const selected = sampleWithoutReplacement(pool, Math.min(count, pool.length));
   return selected.map((q, idx) => prepareQuestion(q, idx));
 }
