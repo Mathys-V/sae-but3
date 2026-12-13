@@ -32,13 +32,11 @@ import {
 } from "../services/multiplayerSession";
 import { connectSocket, disconnectSocket, getSocket } from "../services/socket";
 import rouletteBackground from "../assets/backgrounds/roulettebg.png";
-import flamingoBackground from "../assets/backgrounds/flamingobg.png";
 import tableBackground from "../assets/backgrounds/tablebg.webp";
 
 function getPageBackground(pathname) {
-  if (pathname === "/casino") return flamingoBackground;
   if (pathname === "/blackjack") return tableBackground;
-  return rouletteBackground;
+  if (pathname === "/machine") return rouletteBackground;
 }
 
 function UserProfileBadge({ user, isGuest, role, avatar, graduated }) {
