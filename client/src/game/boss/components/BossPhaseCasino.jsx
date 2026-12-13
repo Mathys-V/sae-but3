@@ -45,7 +45,7 @@ function buildOutcomeEffect(outcome, doubled, bossMaxHp, modifier, requiredSeals
       playerDmg: 0,
       scoreGain: 420,
       won: true,
-      banner: `⚡ BLACKJACK CRITIQUE ! ${seals} Sceaux Statistiques pulvérisés !`,
+      banner: `BLACKJACK CRITIQUE ! ${seals} Sceaux Statistiques pulvérisés !`,
     };
   }
   if (outcome.result === "win") {
@@ -57,8 +57,8 @@ function buildOutcomeEffect(outcome, doubled, bossMaxHp, modifier, requiredSeals
       scoreGain: doubled ? 360 : 250,
       won: true,
       banner: doubled
-        ? `🔥 DOUBLE ATTAQUE RÉUSSIE ! ${seals} Sceaux brisés d'un coup !`
-        : `✓ Main gagnante ! +${seals} Sceau brisé sur le bouclier !`,
+        ? `DOUBLE ATTAQUE RÉUSSIE ! ${seals} Sceaux brisés d'un coup !`
+        : `Main gagnante ! +${seals} Sceau brisé sur le bouclier !`,
     };
   }
   if (outcome.result === "push") {
@@ -68,7 +68,7 @@ function buildOutcomeEffect(outcome, doubled, bossMaxHp, modifier, requiredSeals
       playerDmg: 0,
       scoreGain: 90,
       won: true,
-      banner: "⚖️ Égalité : aucun dégât, mais le Sceau reste intact. Nouvelle donne !",
+      banner: "Égalité : aucun dégât, mais le Sceau reste intact. Nouvelle donne !",
     };
   }
   return {
@@ -330,7 +330,7 @@ export default function BossPhaseCasino({
                 : "bg-[#1a2236] border-[#d4a74a] text-amber-200"
             }`}
           >
-            ⏱️ {phaseState === "acting" ? `${timeLeft}s` : "RÉSOLU"}
+            ⏱ {phaseState === "acting" ? `${timeLeft}s` : "RÉSOLU"}
           </span>
         </div>
       </div>
@@ -338,8 +338,8 @@ export default function BossPhaseCasino({
       {modifier !== "none" && (
         <div className="bg-[#251836] border-2 border-purple-400 px-3 py-2 font-vcr text-xs text-purple-100 text-center">
           {modifier === "fog"
-            ? "🌫️ COUP BAS DU DOYEN : Carte Brouillée — sa carte visible n'indique que HAUTE ou BASSE !"
-            : "🔥 SABOT BRÛLANT : 9s pour jouer, mais chaque victoire brise +1 Sceau supplémentaire !"}
+            ? "COUP BAS DU DOYEN : Carte Brouillée — sa carte visible n'indique que HAUTE ou BASSE !"
+            : "SABOT BRÛLANT : 9s pour jouer, mais chaque victoire brise +1 Sceau supplémentaire !"}
         </div>
       )}
 
@@ -356,7 +356,7 @@ export default function BossPhaseCasino({
             <span className="text-amber-300">Co-op Promo :</span>
             {teammates.map((m) => (
               <span key={m.id || m.pseudo} className="px-2 py-0.5 bg-[#222c46] text-slate-100 border border-[#64748b]">
-                {m.pseudo} : {phaseState === "resolved" ? "✓ En jeu" : "🃏 Mise en cours"}
+                {m.pseudo} : {phaseState === "resolved" ? "✓ En jeu" : "Mise en cours"}
               </span>
             ))}
           </div>
@@ -415,14 +415,14 @@ export default function BossPhaseCasino({
             onClick={handleHit}
             className="pixel-btn-rpg px-5 py-2.5 text-sm"
           >
-            🃏 Tirer une carte
+            Tirer une carte
           </button>
           <button
             type="button"
             onClick={handleStand}
             className="pixel-btn-rpg-gold px-5 py-2.5 text-sm"
           >
-            ✋ Rester ({playerScoreInfo.total})
+            Rester ({playerScoreInfo.total})
           </button>
           <button
             type="button"
@@ -431,7 +431,7 @@ export default function BossPhaseCasino({
             className="pixel-btn-rpg-crimson px-5 py-2.5 text-sm disabled:opacity-45 disabled:cursor-not-allowed"
             title="Tire 1 seule carte et tente de briser 2 Sceaux d'un coup"
           >
-            ⚡ Doubler l&apos;attaque (x2 Sceaux)
+            Doubler l&apos;attaque (x2 Sceaux)
           </button>
         </div>
       ) : (
@@ -442,7 +442,7 @@ export default function BossPhaseCasino({
             className="pixel-btn-rpg-gold px-8 py-3 text-sm"
           >
             {sealsBroken >= requiredSeals
-              ? "⚔️ PASSER À L'ÉPREUVE SUIVANTE →"
+              ? "PASSER À L'ÉPREUVE SUIVANTE →"
               : `DONNE SUIVANTE (${sealsBroken}/${requiredSeals} Sceaux) →`}
           </button>
         </div>

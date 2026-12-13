@@ -99,7 +99,7 @@ function CompactBossHud({
             🔊
           </button>
           <div className="pixel-pill-rpg text-[11px] py-0.5 px-2">
-            <span>⏱️ {formatSpeedrunTime(elapsedSeconds)}</span>
+            <span>⏱ {formatSpeedrunTime(elapsedSeconds)}</span>
             <span className="text-amber-300/60">|</span>
             <span>🏆 {score}</span>
           </div>
