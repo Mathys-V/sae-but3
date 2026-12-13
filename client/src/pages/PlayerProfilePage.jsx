@@ -283,7 +283,16 @@ function PlayerActivitySection({ recentGames }) {
 }
 
 function PlayerProfilePage() {
-  const { user, token, role, avatar, setAvatar, updatePseudo } = useAuthStore();
+  const {
+    user,
+    userId,
+    token,
+    role,
+    isGuest,
+    avatar,
+    setAvatar,
+    updatePseudo,
+  } = useAuthStore();
   const [activeSection, setActiveSection] = useState("profil");
   const [isEditingPseudo, setIsEditingPseudo] = useState(false);
   const [pseudoDraft, setPseudoDraft] = useState(user || "");

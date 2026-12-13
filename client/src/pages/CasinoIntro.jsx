@@ -2,9 +2,8 @@ import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import CashMachineImage from "../assets/backgrounds/CashMachineVi.jpeg";
 import tableImage from "../assets/backgrounds/blackjackVi.jpeg";
-import { getPersonalRecord, markGamePlayed } from "../utils/personalRecords";
+import { markGamePlayed } from "../utils/personalRecords";
 import { useSyncedAudioElement } from "../utils/siteAudio.js";
-import { useEconomyStore } from "../game/casino/economyStore.js";
 import "./CasinoIntro.css";
 
 export default function CasinoIntro() {
