@@ -280,7 +280,6 @@ function EvilHeader({
     };
   }, [menuOpen]);
 
-  const isHome = location.pathname === "/evil";
   const isGames = location.pathname.startsWith("/evil/jeux");
   const isMulti =
     location.pathname.startsWith("/multijoueur") ||

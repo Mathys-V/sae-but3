@@ -214,9 +214,7 @@ function PlayerTraitsSection({ profileLoading, savedTraits, profileError }) {
     content = (
       <div className="player-profile-cat-message">
         <WaitingCat />
-        <h2 className="font-alagard text-3xl text-amber-200">
-          Psst... toi !
-        </h2>
+        <h2 className="font-alagard text-3xl text-amber-200">Psst... toi !</h2>
         <p className="max-w-[48ch] text-sm leading-6 text-slate-200 sm:text-base">
           Et si l'on apprenait à se connaître ?
         </p>
@@ -285,16 +283,7 @@ function PlayerActivitySection({ recentGames }) {
 }
 
 function PlayerProfilePage() {
-  const {
-    user,
-    userId,
-    token,
-    role,
-    isGuest,
-    avatar,
-    setAvatar,
-    updatePseudo,
-  } = useAuthStore();
+  const { user, token, role, avatar, setAvatar, updatePseudo } = useAuthStore();
   const [activeSection, setActiveSection] = useState("profil");
   const [isEditingPseudo, setIsEditingPseudo] = useState(false);
   const [pseudoDraft, setPseudoDraft] = useState(user || "");
@@ -306,9 +295,7 @@ function PlayerProfilePage() {
   const [playedGames, setPlayedGames] = useState(loadPlayedGames);
   const diploma = useMemo(() => loadDiplomaData(), [userId, isGuest]);
   const account =
-    token && !isGuest && accountLoad?.token === token
-      ? accountLoad.data
-      : null;
+    token && !isGuest && accountLoad?.token === token ? accountLoad.data : null;
   const currentProfileLoad =
     token && profileLoad?.token === token ? profileLoad : null;
   const profileLoading = Boolean(token && !isGuest && !currentProfileLoad);
@@ -327,25 +314,24 @@ function PlayerProfilePage() {
       fetchCurrentUser(token),
       fetchUserProfile(token),
     ]).then(([accountResult, profileResult]) => {
-        if (!active) return;
-        if (accountResult.status === "fulfilled") {
-          setAccountLoad({ token, data: accountResult.value });
-          if (accountResult.value?.avatar)
-            setAvatar(accountResult.value.avatar);
-        }
-        const profileData =
-          profileResult.status === "fulfilled" ? profileResult.value : null;
-        const profileError =
-          profileResult.status === "rejected"
-            ? profileResult.reason?.message ||
-              "Impossible de charger les traits du joueur."
-            : "";
-        setProfileLoad({
-          token,
-          data: profileData,
-          error: profileError,
-        });
+      if (!active) return;
+      if (accountResult.status === "fulfilled") {
+        setAccountLoad({ token, data: accountResult.value });
+        if (accountResult.value?.avatar) setAvatar(accountResult.value.avatar);
+      }
+      const profileData =
+        profileResult.status === "fulfilled" ? profileResult.value : null;
+      const profileError =
+        profileResult.status === "rejected"
+          ? profileResult.reason?.message ||
+            "Impossible de charger les traits du joueur."
+          : "";
+      setProfileLoad({
+        token,
+        data: profileData,
+        error: profileError,
       });
+    });
     return () => {
       active = false;
     };

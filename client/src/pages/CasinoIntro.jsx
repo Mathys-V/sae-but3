@@ -9,8 +9,6 @@ import "./CasinoIntro.css";
 
 export default function CasinoIntro() {
   const audioRef = useRef(null);
-  const economy = useEconomyStore();
-  const blackjackRecord = getPersonalRecord("blackjack");
   useSyncedAudioElement(audioRef, 0.35);
 
   useEffect(() => {
