@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { loginUser, registerUser } from "../services/api";
+import evilJVLogo from "../assets/icons/evilJVLogo.webp";
 
 const getStaffFaq = (onActivateEvil) => [
   {
@@ -559,9 +560,12 @@ function ConnexionMCJV() {
               <div
                 className="evil-login-emblem"
                 id="login-title"
-                aria-label="EvilJV"
               >
-                ?????
+                <img
+                  src={evilJVLogo}
+                  alt="EvilJV"
+                  className="evil-login-logo pixelated"
+                />
               </div>
 
               {/* Onglets Connexion / Inscription */}
