@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import CashMachineImage from "../assets/backgrounds/CashMachineVi.jpeg";
-import tableImage from "../assets/backgrounds/blackjackVi.jpeg";
+import CashMachineImage from "../assets/backgrounds/CashMachineVi.webp";
+import tableImage from "../assets/backgrounds/blackjackVi.webp";
 import { markGamePlayed } from "../utils/personalRecords";
 import { useSyncedAudioElement } from "../utils/siteAudio.js";
 import "./CasinoIntro.css";

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Outlet, Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useAuthStore } from "../store/authStore";
-import evilJVLogo from "../assets/icons/evilJVLogo.png";
+import evilJVLogo from "../assets/icons/evilJVLogo.webp";
 import { useEconomyStore } from "../game/casino/economyStore";
 import { useKeybindingsStore } from "../store/keybindingsStore";
 import { useIhmStore } from "../game/ihm/store/ihmStore";
