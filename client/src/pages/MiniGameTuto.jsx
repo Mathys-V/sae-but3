@@ -38,7 +38,7 @@ function TutoKeysModal({ onClose }) {
       <div className="pixel-rpg-panel w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-5 py-3 border-b border-[#b58c3c]/50">
           <h2 id="tuto-keys-title" className="font-alagard text-2xl text-amber-200">
-            ⌨️ Configuration des touches
+            ⌨ Configuration des touches
           </h2>
           <button
             type="button"
@@ -74,7 +74,7 @@ function TutoCompletedOverlay({ bonusResult, onReplay, onGoGames, onGoHome }) {
 
         {bonusResult?.granted ? (
           <div className="bg-emerald-950/85 border border-emerald-400 p-2.5 text-xs text-emerald-100 font-vcr">
-            🪙 Bourse de bienvenue : +{bonusResult.amount} EvilCoins crédités !
+            Bourse de bienvenue : +{bonusResult.amount} EvilCoins crédités !
           </div>
         ) : (
           <div className="bg-[#161e34] border border-[#9e7b36]/75 p-2 text-xs text-amber-200 font-vcr">
@@ -88,7 +88,7 @@ function TutoCompletedOverlay({ bonusResult, onReplay, onGoGames, onGoHome }) {
             onClick={onGoGames}
             className="pixel-btn-rpg-gold w-full justify-center text-sm py-2"
           >
-            🎮 Découvrir Mes jeux
+            Découvrir Mes jeux
           </button>
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -96,14 +96,14 @@ function TutoCompletedOverlay({ bonusResult, onReplay, onGoGames, onGoHome }) {
               onClick={onReplay}
               className="pixel-btn-rpg justify-center text-xs py-1.5"
             >
-              🔄 Rejouer
+              Rejouer
             </button>
             <button
               type="button"
               onClick={onGoHome}
               className="pixel-btn-rpg justify-center text-xs py-1.5"
             >
-              🏰 Accueil
+              Accueil
             </button>
           </div>
         </div>
@@ -161,7 +161,7 @@ function TutoSideHud({
             onClick={onOpenKeys}
             className="pixel-btn-rpg !px-2 !py-1 text-[11px] justify-center"
           >
-            ⌨️ Touches
+            ⌨ Touches
           </button>
         </div>
 

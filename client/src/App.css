@@ -626,7 +626,10 @@ html.evil-transformation body {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 180ms ease, color 180ms ease, border-color 180ms ease;
+  transition:
+    background 180ms ease,
+    color 180ms ease,
+    border-color 180ms ease;
 }
 .evil-auth-tab-btn:hover {
   background: #331f28;
@@ -670,7 +673,11 @@ html.evil-transformation body {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  transition: background 180ms ease, color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+  transition:
+    background 180ms ease,
+    color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
 }
 .evil-guest-button:hover {
   background: #252d42;
@@ -936,4 +943,274 @@ html.evil-transformation body {
   font-weight: normal;
   font-style: normal;
   font-display: swap;
+}
+
+/* ============================================================
+   Header Evil — style pixel allégé (EvilLayout.jsx → EvilHeader)
+   ============================================================ */
+.evh {
+  --evh-bg: #10131c;
+  --evh-line: #2a3047;
+  --evh-text: #c9d1e8;
+  --evh-dim: #8892b0;
+  --evh-accent: #ffcc4d;
+  --evh-danger: #ff7d8c;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 76px;
+  padding: 10px 24px;
+  background:
+    linear-gradient(125deg, transparent 0 68%, rgb(255 204 77 / 7%) 68.1% 68.3%, transparent 68.4%),
+    radial-gradient(ellipse at 14% 120%, rgb(19 136 158 / 28%), transparent 34rem),
+    radial-gradient(ellipse at 78% -120%, rgb(132 89 198 / 30%), transparent 34rem),
+    linear-gradient(110deg, #0b0e1a 0%, #171d32 52%, #111522 100%);
+  border-bottom: 3px solid #8e713d;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 38%);
+  color: var(--evh-text);
+}
+
+.evh .pixelated,
+.evh .evh__sprite {
+  image-rendering: pixelated;
+}
+
+.evh__left,
+.evh__right {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  min-width: 0;
+}
+
+.evh__left {
+  gap: 20px;
+}
+
+.evh__logo {
+  display: block;
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  filter: drop-shadow(0 0 8px rgb(255 204 77 / 22%));
+  transition: transform 160ms ease;
+}
+
+.evh__left > a:hover .evh__logo {
+  transform: scale(1.05);
+}
+
+.evh__right {
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.evh__nav {
+  display: flex;
+  align-items: stretch;
+  align-self: stretch;
+}
+
+.evh__link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  color: var(--evh-dim);
+  font-size: 15px;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -2px;
+  transition: color 0.12s;
+}
+
+.evh__link:hover {
+  color: #e6ebff;
+}
+
+.evh__link.is-active {
+  color: var(--evh-accent);
+  border-bottom-color: var(--evh-accent);
+}
+
+.evh__link--admin:not(.is-active) {
+  color: var(--evh-danger);
+}
+
+.evh__sprite {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.evh__coins {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--evh-accent);
+  font-size: 17px;
+}
+
+.evh__coin {
+  width: 22px;
+  height: 23px;
+  object-fit: contain;
+}
+
+.evh__profile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 38vw;
+  padding: 4px 6px;
+  color: var(--evh-text);
+  text-decoration: none;
+}
+
+.evh__profile:hover .evh__username {
+  color: var(--evh-accent);
+}
+
+.evh__avatar {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border: 1px solid #d4a74a;
+  background: #141a2b;
+}
+
+.evh__username {
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.evh__tag {
+  padding: 0 6px;
+  font-size: 10px;
+  color: #fde68a;
+  border: 1px solid #b8892f;
+  background: rgba(120, 70, 10, 0.55);
+}
+
+.evh__tag--admin {
+  color: #fecdd3;
+  border-color: #e0526a;
+  background: rgba(120, 20, 40, 0.55);
+}
+
+.evh__cta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  color: var(--evh-accent);
+  font-size: 14px;
+  text-decoration: none;
+  border: 2px solid var(--evh-accent);
+}
+
+.evh__cta:hover {
+  background: rgba(255, 204, 77, 0.12);
+}
+
+.evh__menuwrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.evh__iconbtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--evh-dim);
+  cursor: pointer;
+}
+
+.evh__iconbtn:hover,
+.evh__iconbtn[aria-expanded="true"] {
+  color: var(--evh-accent);
+}
+
+.evh__menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: 210px;
+  padding: 4px 0;
+  background: var(--evh-bg);
+  border: 2px dotted var(--evh-line);
+  z-index: 60;
+}
+
+.evh__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--evh-text);
+  font-size: 15px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.evh__row:hover,
+.evh__row.is-active {
+  color: var(--evh-accent);
+  background: #171b29;
+}
+
+.evh__row--danger {
+  color: var(--evh-danger);
+}
+
+.evh__row--danger:hover {
+  color: var(--evh-danger);
+}
+
+.evh__sep {
+  height: 0;
+  margin: 4px 0;
+  border-top: 2px dotted var(--evh-line);
+}
+
+@media (max-width: 700px) {
+  .evh {
+    min-height: 64px;
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .evh__left {
+    gap: 8px;
+  }
+
+  .evh__right {
+    gap: 6px;
+  }
+
+  .evh__link {
+    gap: 5px;
+    padding: 0 8px;
+  }
+}
+
+.evh a:focus-visible,
+.evh button:focus-visible {
+  outline: 2px solid var(--evh-accent);
+  outline-offset: -2px;
 }

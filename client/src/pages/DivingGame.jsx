@@ -729,7 +729,7 @@ function DivingGame({
               </h2>
               {victoryData.isNewRecord && (
                 <div className="inline-block px-3 py-1 rounded bg-emerald-950/90 border border-emerald-400 text-emerald-300 text-xs font-bold font-mono">
-                  🏆 NOUVEAU RECORD PERSONNEL !
+                  NOUVEAU RECORD PERSONNEL !
                 </div>
               )}
               <p className="text-amber-100/90 text-xs sm:text-sm pixel-font leading-relaxed">
@@ -741,26 +741,26 @@ function DivingGame({
               <div className="pixel-card-gold p-3 flex flex-col items-center justify-center">
                 <div className="text-[10px] sm:text-xs text-amber-200 pixel-font">Temps du Run</div>
                 <div className="text-base sm:text-lg font-bold text-yellow-300 pixel-font mt-1">
-                  ⏱️ {formatTime(victoryData.time)}
+                  {formatTime(victoryData.time)}
                 </div>
               </div>
               <div className="pixel-card-gold p-3 flex flex-col items-center justify-center">
                 <div className="text-[10px] sm:text-xs text-amber-200 pixel-font">Mon Record</div>
                 <div className="text-base sm:text-lg font-bold text-emerald-300 pixel-font mt-1">
-                  🏅 {formatSpeedrunTime(victoryData.bestTime)}
+                  {formatSpeedrunTime(victoryData.bestTime)}
                 </div>
               </div>
               <div className="pixel-card-amber p-3 flex flex-col items-center justify-center">
                 <div className="text-[10px] sm:text-xs text-amber-200 pixel-font">Or récolté</div>
                 <div className="text-base sm:text-lg font-bold text-amber-300 pixel-font mt-1">
-                  🪙 {victoryData.coins ?? 0}
+                  {victoryData.coins ?? 0}
                 </div>
               </div>
             </div>
 
             {victoryData.evilCoinsReward > 0 && (
               <div className="pixel-card-gold px-4 py-2 text-xs sm:text-sm font-bold text-amber-200 font-sans">
-                💰 Récompense du compte : <span className="text-yellow-300">+{victoryData.evilCoinsReward} Coins EvilJV</span> ajoutés au portefeuille !
+                Récompense du compte : <span className="text-yellow-300">+{victoryData.evilCoinsReward} Coins EvilJV</span> ajoutés au portefeuille !
               </div>
             )}
 
@@ -779,14 +779,14 @@ function DivingGame({
                 onClick={handleStartNewRun}
                 className="stone-plaque-btn btn-gold w-full justify-center py-3 text-xs sm:text-sm font-bold"
               >
-                🔄 Nouvelle partie
+                Nouvelle partie
               </button>
               <button
                 type="button"
                 onClick={handleReturnToMenu}
                 className="stone-plaque-btn w-full justify-center py-3 text-xs sm:text-sm font-bold"
               >
-                {multiCtx.fromSalon ? "🚪 Retour au salon" : "🏠 Retour au menu"}
+                {multiCtx.fromSalon ?  "Retour au salon" : "Retour au menu"}
               </button>
             </div>
           </div>

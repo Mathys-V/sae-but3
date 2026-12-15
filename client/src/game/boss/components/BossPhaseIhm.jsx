@@ -256,7 +256,7 @@ export default function BossPhaseIhm({
             ))}
           </div>
           <span className={`font-vcr text-sm px-3 py-1 border-2 ${getTimerBadgeClass(timeLeft, hasAnswered)}`}>
-            ⏱️ {hasAnswered ? "RÉSOLU" : `${timeLeft}s`}
+            ⏱ {hasAnswered ? "RÉSOLU" : `${timeLeft}s`}
           </span>
         </div>
       </div>

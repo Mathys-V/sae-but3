@@ -38,7 +38,7 @@ function getRankMedal(rank) {
 
 function formatPrimaryMetric(rankingMode, score, timeSeconds) {
   if (rankingMode === "time_asc") {
-    return `⏱️ ${formatSpeedrunTime(timeSeconds)}`;
+    return `⏱ ${formatSpeedrunTime(timeSeconds)}`;
   }
   return `${score} pts`;
 }
@@ -54,16 +54,16 @@ function PersonalBestCard({
   const hasServerBest = Boolean(personalBest);
   const hasLocalBest = Boolean(
     localRecord &&
-      (rankingMode === "time_asc"
-        ? typeof localRecord.bestTimeSeconds === "number"
-        : typeof localRecord.bestScore === "number"),
+    (rankingMode === "time_asc"
+      ? typeof localRecord.bestTimeSeconds === "number"
+      : typeof localRecord.bestScore === "number"),
   );
 
   if (!hasServerBest && !hasLocalBest) {
     return (
       <div className="mt-3 border border-[#8e6f33]/70 bg-[#1a2234] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
         <span className="text-amber-100 font-semibold">
-          ⭐ Mon record personnel
+          Mon record personnel
         </span>
         <span className="text-slate-300 italic">
           Aucune partie terminée pour le moment
@@ -86,7 +86,9 @@ function PersonalBestCard({
 
   let secondaryText = null;
   if (rankingMode === "time_asc") {
-    const scoreVal = hasServerBest ? personalBest.score : localRecord.bestScore || 0;
+    const scoreVal = hasServerBest
+      ? personalBest.score
+      : localRecord.bestScore || 0;
     secondaryText = `${scoreVal} pts`;
   }
 
@@ -94,7 +96,7 @@ function PersonalBestCard({
     <div className="mt-3 border-2 border-[#c4973f] bg-[#362814]/85 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
       <div className="flex items-center gap-2.5 min-w-0">
         <span className="text-amber-200 font-bold text-xs uppercase tracking-wide shrink-0">
-          ⭐ Mon record
+          Mon record
         </span>
         {hasServerBest && personalBest.rank ? (
           <span className="text-[11px] font-mono font-bold px-2 py-0.5 bg-amber-900/80 text-amber-100 border border-amber-500">
@@ -111,13 +113,16 @@ function PersonalBestCard({
       <div className="flex items-center gap-2 font-mono">
         <span className="text-sm font-bold text-amber-200">{metricText}</span>
         {secondaryText && (
-          <span className="text-[11px] text-amber-100/80">({secondaryText})</span>
+          <span className="text-[11px] text-amber-100/80">
+            ({secondaryText})
+          </span>
         )}
       </div>
 
       {isGuest && (
         <p className="w-full text-[11px] text-amber-100/75">
-          Connectez-vous avec un compte pour enregistrer votre record dans le classement mondial.
+          Connectez-vous avec un compte pour enregistrer votre record dans le
+          classement mondial.
         </p>
       )}
     </div>
@@ -238,7 +243,8 @@ export default function Leaderboard({
   const data = loading ? null : fetched.data;
 
   const rankingMode =
-    data?.ranking_mode || (canonicalKey === "plongee" ? "time_asc" : "score_desc");
+    data?.ranking_mode ||
+    (canonicalKey === "plongee" ? "time_asc" : "score_desc");
   const maxRows = compact ? 5 : 10;
   const rows = (data?.scores || []).slice(0, maxRows);
   const displayName = title || data?.game_name || gameId;
@@ -247,14 +253,10 @@ export default function Leaderboard({
     <div className="bg-[#21293e]/95 border-2 border-[#b58c3c] p-4 shadow-md">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2 border-b border-[#b58c3c]/40">
         <div className="flex items-center gap-2">
-          <span className="text-base" aria-hidden="true">🏆</span>
           <h3 className="text-sm sm:text-base font-bold text-amber-100">
             {displayName}
           </h3>
         </div>
-        <span className="text-[11px] font-mono px-2 py-0.5 bg-[#192032] text-amber-200 border border-[#9e7b36]">
-          {rankingMode === "time_asc" ? "⏱️ Plus rapide" : "🎯 Meilleur score"}
-        </span>
       </div>
 
       <LeaderboardContent

@@ -4,6 +4,7 @@ import {
   BET_AMOUNT,
   SYMBOLS,
   calculerGains,
+  calculerScoreCasino,
   tirerRouleaux,
 } from "../game/casino/logic.js";
 import slotSheet from "../assets/slot.png";
@@ -78,7 +79,8 @@ function PrizeLine({ symbol, count, prize }) {
 }
 
 export default function CasinoGame() {
-  const { coins, paidSpins, freeSpins, resetEconomy } = useEconomyStore();
+  const { coins, paidSpins, freeSpins, casinoWinnings, resetEconomy } =
+    useEconomyStore();
   const { token } = useAuthStore();
   const [reels, setReels] = useState(["watermelon", "seven", "seven"]);
   const [isSpinning, setIsSpinning] = useState(false);
@@ -86,6 +88,7 @@ export default function CasinoGame() {
   const [message, setMessage] = useState(
     "Choisis ton tour et tente le jackpot !",
   );
+  const [spinDisplay, setSpinDisplay] = useState(null);
   const [spinHistory, setSpinHistory] = useState([]);
   const spinLock = useRef(false);
   const animationRef = useRef(null);
@@ -107,7 +110,10 @@ export default function CasinoGame() {
         const start = startTimeRef.current || Date.now();
         const elapsed = Math.max(1, Math.floor((Date.now() - start) / 1000));
         const currentEconomy = useEconomyStore.getState();
-        const score = currentEconomy.paidSpins * 50 + currentEconomy.coins;
+        const score = calculerScoreCasino({
+          winnings: currentEconomy.casinoWinnings,
+          paidSpins: currentEconomy.paidSpins,
+        });
         void recordGameSession(token, {
           game: "casino",
           score,
@@ -123,7 +129,10 @@ export default function CasinoGame() {
     savedRef.current = true;
     const start = startTimeRef.current || Date.now();
     const elapsed = Math.max(1, Math.floor((Date.now() - start) / 1000));
-    const finalScore = paidSpins * 50 + coins;
+    const finalScore = calculerScoreCasino({
+      winnings: casinoWinnings,
+      paidSpins,
+    });
     const { isNewRecord } = recordPersonalBest("casino", {
       score: finalScore,
       timeSeconds: elapsed,
@@ -139,7 +148,7 @@ export default function CasinoGame() {
     });
     setLeaderboardRefreshKey((k) => k + 1);
 
-    const recordMsg = isNewRecord ? " 🏆 Nouveau record personnel !" : "";
+    const recordMsg = isNewRecord ? " Nouveau record personnel !" : "";
     await alertDialog({
       title: "Partie enregistrée !",
       message: `Score enregistré : ${finalScore} pts.${recordMsg}`,
@@ -161,6 +170,7 @@ export default function CasinoGame() {
 
     spinLock.current = true;
     setIsSpinning(true);
+    setSpinDisplay(economy.freeSpins > 0 ? "Tour gratuit" : `Mise : ${BET_AMOUNT} coins`);
     setMessage("Les rouleaux tournent…");
     stopTimersRef.current = [];
 
@@ -202,13 +212,15 @@ export default function CasinoGame() {
           const winnings = calculerGains(result);
           if (winnings > 0) {
             useEconomyStore.getState().addWinnings(winnings);
-            setMessage(`Gagné ! +${winnings} coins`);
+            setMessage(`Gagné +${winnings} coins`);
+            setSpinDisplay(`Gagné +${winnings} coins`);
             setSpinHistory((history) => [
               { reels: result, winnings, id: Date.now() },
               ...history,
             ].slice(0, 5));
           } else {
-            setMessage("Perdu… retente ta chance !");
+            setMessage("Perdu");
+            setSpinDisplay("Perdu");
             setSpinHistory((history) => [
               { reels: result, winnings: 0, id: Date.now() },
               ...history,
@@ -226,10 +238,16 @@ export default function CasinoGame() {
     if (spinLock.current) return;
     resetEconomy();
     setReels(["watermelon", "seven", "seven"]);
+    setSpinDisplay(null);
     setMessage("Nouvelle partie !");
   }
 
   const cannotAfford = freeSpins <= 0 && coins < BET_AMOUNT;
+  const spinPriceLabel =
+    spinDisplay ??
+    (freeSpins > 0
+      ? `Tour gratuit — ${freeSpins} restant${freeSpins === 1 ? "" : "s"}`
+      : `${BET_AMOUNT} coins par tour`);
 
   return (
     <main className="casino-slots mx-auto flex w-full max-w-7xl flex-col gap-8 p-4 text-white sm:p-6">
@@ -242,7 +260,7 @@ export default function CasinoGame() {
         aria-label="Musique de la machine à sous"
       />
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(260px,0.8fr)_minmax(360px,1.2fr)]">
+      <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-[minmax(260px,0.8fr)_minmax(360px,1.2fr)]">
         <section className="casino-slot-prizes order-2 rounded-xl border-2 border-gray-700 bg-gray-900 p-4 shadow-xl lg:order-1 sm:p-6">
           <h2 className="mb-4 border-b border-gray-700 pb-3 text-center text-xl font-black text-amber-200 sm:text-2xl">
             Tableau des gains
@@ -274,8 +292,37 @@ export default function CasinoGame() {
             ))}
           </ul>
           <p className="mt-5 border-t border-gray-800 pt-3 text-center text-xs text-gray-500">
-            Chaque tour coûte {BET_AMOUNT} coins après les tours gratuits.
+            {freeSpins > 0
+              ? `Il reste ${freeSpins} tour${freeSpins === 1 ? "" : "s"} gratuit${freeSpins === 1 ? "" : "s"}. Ensuite, chaque tour coûte ${BET_AMOUNT} coins.`
+              : `Chaque tour coûte ${BET_AMOUNT} coins.`}
           </p>
+          {spinHistory.length > 0 && (
+            <div className="slot-history" aria-label="Derniers résultats">
+              <span>Derniers tours</span>
+              <div className="slot-history-list">
+                {spinHistory.map((entry) => (
+                  <div
+                    className={entry.winnings > 0 ? "is-win" : ""}
+                    key={entry.id}
+                    title={
+                      entry.winnings > 0
+                        ? `Gain : ${entry.winnings} coins`
+                        : "Tour perdu"
+                    }
+                  >
+                    {entry.reels.map((symbol, index) => (
+                      <SlotSymbol
+                        key={`${entry.id}-${index}`}
+                        symbol={symbol}
+                        small
+                      />
+                    ))}
+                    <b>{entry.winnings > 0 ? `+${entry.winnings}` : "—"}</b>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
 
         <section className="casino-slot-panel order-1 flex flex-col items-center rounded-xl border border-gray-700 bg-gray-950 p-4 shadow-2xl lg:order-2 sm:p-6">
@@ -287,7 +334,10 @@ export default function CasinoGame() {
               Gratuits <span className="text-emerald-300">{freeSpins}</span>
             </div>
             <div className="rounded-lg border border-rose-900 bg-gray-900 px-3 py-2 text-sm font-bold sm:text-base">
-              Score <span className="text-rose-300">{paidSpins}</span>
+              Score{" "}
+              <span className="text-rose-300">
+                {calculerScoreCasino({ winnings: casinoWinnings, paidSpins })}
+              </span>
             </div>
             <button 
               type="button"
@@ -295,7 +345,7 @@ export default function CasinoGame() {
               className="bg-red-700 hover:bg-red-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition-colors shadow-lg"
               title="Enregistrer la partie"
             >
-              💾 Encaisser
+              Encaisser
             </button>
           </div>
 
@@ -310,7 +360,9 @@ export default function CasinoGame() {
               >
                 <image href={slotSheet} x="0" y="0" width="256" height="256" />
               </svg>
-              <div className="slot-price-sign">{BET_AMOUNT} coins par tour</div>
+              <div className="slot-price-sign" aria-live="polite" role="status">
+                {spinPriceLabel}
+              </div>
               <div className="slot-bank-display" aria-live="polite">
                 ${coins}
               </div>
@@ -356,31 +408,8 @@ export default function CasinoGame() {
             role="status"
             aria-live="polite"
           >
-            {message}
+            {spinDisplay && !isSpinning ? "" : message}
           </p>
-          {spinHistory.length > 0 && (
-            <div className="slot-history" aria-label="Derniers résultats">
-              <span>Derniers tours</span>
-              <div className="slot-history-list">
-                {spinHistory.map((entry) => (
-                  <div
-                    className={entry.winnings > 0 ? "is-win" : ""}
-                    key={entry.id}
-                    title={
-                      entry.winnings > 0
-                        ? `Gain : ${entry.winnings} coins`
-                        : "Tour perdu"
-                    }
-                  >
-                    {entry.reels.map((symbol, index) => (
-                      <SlotSymbol key={`${entry.id}-${index}`} symbol={symbol} small />
-                    ))}
-                    <b>{entry.winnings > 0 ? `+${entry.winnings}` : "—"}</b>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
           <button
             type="button"
             onClick={startNewGame}
@@ -392,7 +421,7 @@ export default function CasinoGame() {
         </section>
       </div>
 
-      <div className="mt-6 max-w-2xl mx-auto">
+      <div className="mt-6 w-full">
         <Leaderboard
           gameId="casino"
           title="Classement Mondial — Casino Mathématique"

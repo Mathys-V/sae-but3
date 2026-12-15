@@ -35,3 +35,7 @@ export function calculerGains(resultat) {
 
   return 0;
 }
+
+export function calculerScoreCasino({ winnings, paidSpins }) {
+  return winnings - paidSpins * BET_AMOUNT;
+}

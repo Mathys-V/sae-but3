@@ -107,7 +107,7 @@ function CourseCard({ cours, recordLabel, locked = false, lockReason = "" }) {
             </span>
           )}
         </div>
-        <h3 className="font-bold text-base text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] group-hover:text-amber-200 transition-colors">
+        <h3 className="font-alagard text-lg text-amber-100 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] group-hover:text-amber-200 transition-colors">
           {cours.nom}
         </h3>
       </div>
@@ -339,7 +339,7 @@ function EvilGames() {
   );
   const bossRecordLabel =
     bossBestScore !== null
-      ? `🏆 Record : ${bossBestScore} pts`
+      ? `Record : ${bossBestScore} pts`
       : "Aucun record";
 
   return (

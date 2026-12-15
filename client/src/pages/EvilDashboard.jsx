@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ressourcesBUT } from "../data/ressources.js";
 import { fetchMyRecordsSummary } from "../services/api.js";
@@ -20,12 +20,104 @@ import spaceBg from "../assets/spacebg.jpg";
 import treasureBg from "../assets/treasurebg.jpg";
 
 const LEADERBOARD_GAMES = [
-  { id: "plongee", label: "🌊 L'Odyssée", title: "L'Odyssée — Temps le plus rapide" },
-  { id: "ihm-clash", label: "👁️ L'Œil Critique", title: "L'Œil Critique — Meilleur score" },
-  { id: "casino", label: "🎰 Casino", title: "Casino Mathématique — Meilleur score" },
-  { id: "boss-final", label: "👑 Boss Final", title: "Le Doyen 404 — Meilleur score" },
-  { id: "tutoriel", label: "📖 Tutoriel", title: "Tutoriel EvilJV — Meilleur score" },
+  {
+    id: "plongee",
+    label: "L'Odyssée",
+    title: "L'Odyssée — Temps le plus rapide",
+  },
+  {
+    id: "ihm-clash",
+    label: "L'Œil Critique",
+    title: "L'Œil Critique — Meilleur score",
+  },
+  {
+    id: "casino",
+    label: "Casino",
+    title: "Casino Mathématique — Meilleur score",
+  },
+  {
+    id: "boss-final",
+    label: "Boss Final",
+    title: "Le Doyen 404 — Meilleur score",
+  },
+  {
+    id: "tutoriel",
+    label: "Tutoriel",
+    title: "Tutoriel EvilJV — Meilleur score",
+  },
 ];
+
+function GameSelect({ games, value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  const current = games.find((g) => g.id === value) ?? games[0];
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+    };
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative w-full sm:w-64 font-vcr">
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center justify-between gap-3 bg-[#1a2134] border-2 border-[#9e7b36] px-3 py-2 text-sm font-bold text-amber-100 hover:bg-[#232c45] cursor-pointer"
+      >
+        <span className="flex items-center gap-2 truncate">
+          {current?.label}
+        </span>
+        <span
+          aria-hidden="true"
+          className={`text-amber-300 transition-transform ${open ? "rotate-180" : ""}`}
+        >
+          ▾
+        </span>
+      </button>
+
+      {open && (
+        <ul
+          role="listbox"
+          className="absolute left-0 right-0 top-full z-30 mt-1 bg-[#1a2134] border-2 border-[#9e7b36] shadow-[4px_4px_0_rgba(0,0,0,0.5)]"
+        >
+          {games.map((g) => (
+            <li key={g.id} role="presentation">
+              <button
+                type="button"
+                role="option"
+                aria-selected={g.id === value}
+                onClick={() => {
+                  onChange(g.id);
+                  setOpen(false);
+                }}
+                className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-bold cursor-pointer ${
+                  g.id === value
+                    ? "bg-amber-700 text-amber-50"
+                    : "text-slate-200 hover:bg-[#2a3450] hover:text-white"
+                }`}
+              >
+                {g.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 const R106 = ressourcesBUT.BUT1.find((c) => c.id === "R1.06");
 const R301 = ressourcesBUT.BUT2.find((c) => c.id === "R3.01");
@@ -87,8 +179,13 @@ function resolveNumericMetric(serverVal, localVal) {
 
 function formatResumeBadge(game, srv, locRec) {
   if (game.rankingMode === "time_asc") {
-    const t = resolveNumericMetric(srv?.best_time_seconds, locRec?.bestTimeSeconds);
-    return t !== null ? `⏱️ Record : ${formatSpeedrunTime(t)}` : "Partie en cours";
+    const t = resolveNumericMetric(
+      srv?.best_time_seconds,
+      locRec?.bestTimeSeconds,
+    );
+    return t !== null
+      ? `⏱️ Record : ${formatSpeedrunTime(t)}`
+      : "Partie en cours";
   }
 
   const sc = resolveNumericMetric(srv?.best_score, locRec?.bestScore);
@@ -209,7 +306,8 @@ function EvilDashboard() {
         (game.gameKey === "casino" ? localRecords?.blackjack : null) ||
         null;
 
-      const isPlayed = Boolean(srv?.played) || Boolean(locPlayed) || Boolean(locRec);
+      const isPlayed =
+        Boolean(srv?.played) || Boolean(locPlayed) || Boolean(locRec);
       const lastPlayedAt = Math.max(
         srv?.last_played_ts ? srv.last_played_ts * 1000 : 0,
         locPlayed?.lastPlayedAt || 0,
@@ -279,7 +377,7 @@ function EvilDashboard() {
       <section className="pixel-rpg-panel p-6 space-y-5">
         <div className="text-center space-y-1">
           <h2 className="font-alagard text-3xl text-amber-200 tracking-wider">
-            ⚔️ REPRENDRE
+            REPRENDRE
           </h2>
           <p className="text-xs text-slate-200/85 font-vcr">
             Tes jeux commencés récemment sur ce compte
@@ -346,28 +444,18 @@ function EvilDashboard() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="font-alagard text-2xl sm:text-3xl text-amber-200 tracking-wide">
-              🏆 Classement Mondial & Records
+              Classement Mondial & Records
             </h2>
             <p className="text-xs text-slate-200/80 mt-0.5">
-              Comparez vos meilleurs temps et scores sur tous les jeux du portail.
+              Comparez vos meilleurs temps et scores sur tous les jeux du
+              portail.
             </p>
           </div>
-          <div className="flex flex-wrap gap-1.5 bg-[#1a2134] p-1 border-2 border-[#9e7b36]">
-            {LEADERBOARD_GAMES.map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                onClick={() => setSelectedLeaderboard(g.id)}
-                className={`px-3 py-1.5 text-xs font-vcr font-bold transition cursor-pointer ${
-                  selectedLeaderboard === g.id
-                    ? "bg-amber-700 text-amber-50 border border-amber-400"
-                    : "text-slate-200 hover:bg-[#2a3450] hover:text-white"
-                }`}
-              >
-                {g.label}
-              </button>
-            ))}
-          </div>
+          <GameSelect
+            games={LEADERBOARD_GAMES}
+            value={selectedLeaderboard}
+            onChange={setSelectedLeaderboard}
+          />
         </div>
 
         <Leaderboard
