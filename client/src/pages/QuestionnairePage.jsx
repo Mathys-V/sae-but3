@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { getEffectiveSfxVolume } from "../store/audioSettingsStore";
+import { useAuthStore } from "../store/authStore";
+import { saveUserProfile } from "../services/api";
+import { writeAccountJson } from "../utils/accountStorage";
 import { useSyncedAudioElement } from "../utils/siteAudio";
 import "./QuestionnairePage.css";
 
@@ -135,6 +138,22 @@ const MYSTERY_PROMPTS = [
 const MYSTERY_DIALOGUE_AFTER_INDEX = 10;
 const EMPTY_ANSWERS = Object.fromEntries(QUESTIONS.map(({ key }) => [key, ""]));
 const PROGRESS_SETBACKS = new Set([5, 11, 18]);
+const PROFILE_TRAIT_KEYS = [
+  "totem_animal",
+  "totem_object",
+  "totem_city",
+  "totem_dish",
+  "totem_monument",
+];
+
+function extractProfileTraits(answers) {
+  return Object.fromEntries(
+    PROFILE_TRAIT_KEYS.map((key) => {
+      const value = typeof answers[key] === "string" ? answers[key].trim() : "";
+      return [key, value || null];
+    }),
+  );
+}
 
 function getQuestionnaireProgress(questionIndex) {
   if (questionIndex === QUESTIONS.length - 1) return 100;
@@ -165,7 +184,7 @@ function playQuestionnaireClick(event, audio) {
   if (playback) playback.catch(() => {});
 }
 
-function QuestionnaireCompletion({ onRestart }) {
+function QuestionnaireCompletion({ onRestart, isGuest, saveError }) {
   return (
     <div className="stellar-complete">
       <span className="stellar-complete-icon" aria-hidden="true">
@@ -173,9 +192,20 @@ function QuestionnaireCompletion({ onRestart }) {
       </span>
       <h2 className="font-alagard">La galaxie vous remercie.</h2>
       <p>
-        Votre patience est à toute épreuve ! Certaines réponses sont
-        enregistrées dans votre profil.
+        Votre patience est à toute épreuve ! Certaines réponses sont affichées
+        dans votre profil.
       </p>
+      {isGuest && (
+        <p className="stellar-special-message" role="status">
+          Mode invité : ces réponses sont temporaires sur cet appareil et ne
+          seront pas enregistrées sur un compte.
+        </p>
+      )}
+      {saveError && (
+        <p className="stellar-special-message" role="alert">
+          {saveError}
+        </p>
+      )}
       <div className="stellar-actions">
         <Link to="/evil/profil" className="pixel-btn-rpg-gold">
           VOIR MON PROFIL
@@ -215,6 +245,7 @@ function QuestionnaireQuestion({
   currentAnswer,
   progress,
   specialMessage,
+  saving,
   onSubmit,
   onAnswerChange,
   onPrevious,
@@ -313,9 +344,9 @@ function QuestionnaireQuestion({
             <button
               type="submit"
               className="pixel-btn-rpg-gold"
-              disabled={!currentAnswer.trim()}
+              disabled={!currentAnswer.trim() || saving}
             >
-              CONTINUER →
+              {saving ? "ENREGISTREMENT..." : "CONTINUER →"}
             </button>
           </div>
         </div>
@@ -332,13 +363,23 @@ function QuestionnaireCardContent({
   currentAnswer,
   progress,
   specialMessage,
+  isGuest,
+  saveError,
+  saving,
   onRestart,
   onMysteryContinue,
   onSubmit,
   onAnswerChange,
   onPrevious,
 }) {
-  if (complete) return <QuestionnaireCompletion onRestart={onRestart} />;
+  if (complete)
+    return (
+      <QuestionnaireCompletion
+        onRestart={onRestart}
+        isGuest={isGuest}
+        saveError={saveError}
+      />
+    );
 
   if (mysteryPromptIndex !== null) {
     return (
@@ -356,6 +397,7 @@ function QuestionnaireCardContent({
       currentAnswer={currentAnswer}
       progress={progress}
       specialMessage={specialMessage}
+      saving={saving}
       onSubmit={onSubmit}
       onAnswerChange={onAnswerChange}
       onPrevious={onPrevious}
@@ -364,6 +406,7 @@ function QuestionnaireCardContent({
 }
 
 function QuestionnairePage() {
+  const { token, isGuest } = useAuthStore();
   const backgroundAudioRef = useRef(null);
   const clickAudioRef = useRef(null);
   const [answers, setAnswers] = useState(EMPTY_ANSWERS);
@@ -371,6 +414,8 @@ function QuestionnairePage() {
   const [mysteryPromptIndex, setMysteryPromptIndex] = useState(null);
   const [specialMessage, setSpecialMessage] = useState("");
   const [complete, setComplete] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   useSyncedAudioElement(backgroundAudioRef, 0.25);
 
@@ -393,9 +438,9 @@ function QuestionnairePage() {
   const isLastQuestion = questionIndex === QUESTIONS.length - 1;
   const progress = getQuestionnaireProgress(questionIndex);
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
-    if (!currentAnswer.trim()) return;
+    if (!currentAnswer.trim() || saving) return;
 
     if (question.key === "q24" && Number(currentAnswer) === 67) {
       setAnswers(EMPTY_ANSWERS);
@@ -416,6 +461,29 @@ function QuestionnairePage() {
       return;
     }
 
+    const profileTraits = extractProfileTraits(answers);
+    writeAccountJson("profileTraits", profileTraits);
+    setSaveError("");
+
+    if (token && !isGuest) {
+      setSaving(true);
+      try {
+        const result = await saveUserProfile(token, profileTraits);
+        if (!result.success) {
+          setSaveError(
+            result.error ||
+              "Réponses affichées localement, mais l'enregistrement du compte a échoué.",
+          );
+        }
+      } catch {
+        setSaveError(
+          "Réponses affichées localement, mais l'enregistrement du compte a échoué.",
+        );
+      } finally {
+        setSaving(false);
+      }
+    }
+
     setComplete(true);
   };
 
@@ -424,6 +492,7 @@ function QuestionnairePage() {
     setQuestionIndex(0);
     setMysteryPromptIndex(null);
     setSpecialMessage("");
+    setSaveError("");
     setComplete(false);
   };
 
@@ -466,6 +535,12 @@ function QuestionnairePage() {
         <header className="stellar-heading">
           <h1 className="font-alagard">Le grand questionnaire stellaire</h1>
           <p>Les astres veulent tout savoir de vous. Absolument tout.</p>
+          {isGuest && !complete && (
+            <p className="stellar-special-message" role="status">
+              Mode invité : tes réponses seront affichées, mais pas enregistrées
+              sur un compte (temporaires sur cet appareil).
+            </p>
+          )}
         </header>
 
         <section className="stellar-card" aria-live="polite">
@@ -477,6 +552,9 @@ function QuestionnairePage() {
             currentAnswer={currentAnswer}
             progress={progress}
             specialMessage={specialMessage}
+            isGuest={isGuest}
+            saveError={saveError}
+            saving={saving}
             onRestart={handleRestart}
             onMysteryContinue={handleMysteryContinue}
             onSubmit={handleSubmit}
