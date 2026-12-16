@@ -377,7 +377,7 @@ class TestMultiplayerIntegration(unittest.IsolatedAsyncioTestCase):
                     http_json,
                     self.base_url,
                     "POST",
-                    "/api/economy/movements",
+                    "/api/games/economy/movements",
                     {"amount": 500, "reason": "game_reward"},
                     account.token,
                 )
