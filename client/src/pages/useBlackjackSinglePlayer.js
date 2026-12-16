@@ -5,8 +5,8 @@ import {
   playDealer,
   scoreHand,
   settleHand,
-  STARTING_BANKROLL,
 } from "../game/casino/blackjackLogic.js";
+import { useEconomyStore } from "../game/casino/economyStore.js";
 import { recordGameSession } from "../services/api.js";
 import {
   pushProgressToServer,
@@ -17,18 +17,6 @@ import {
   markGamePlayed,
   recordPersonalBest,
 } from "../utils/personalRecords.js";
-
-function readBankroll() {
-  const stored = readAccountJson("blackjack", null);
-  if (
-    stored &&
-    Number.isFinite(Number(stored.bankroll)) &&
-    Number(stored.bankroll) >= 0
-  ) {
-    return Number(stored.bankroll);
-  }
-  return STARTING_BANKROLL;
-}
 
 function readRoundStats() {
   const stored = readAccountJson("blackjackStats", null);
@@ -81,7 +69,9 @@ export default function useBlackjackSinglePlayer({
   isGuest,
   guestSessionId,
 }) {
-  const [bankroll, setBankroll] = useState(readBankroll);
+  const coins = useEconomyStore((state) => state.coins);
+  const deductBet = useEconomyStore((state) => state.deductBet);
+  const addWinnings = useEconomyStore((state) => state.addWinnings);
   const [wagerInput, setWagerInput] = useState("20");
   const [roundWager, setRoundWager] = useState(0);
   const [roundStats, setRoundStats] = useState(readRoundStats);
@@ -105,13 +95,12 @@ export default function useBlackjackSinglePlayer({
   const canDouble =
     phase === "playing" &&
     player.length === 2 &&
-    bankroll >= roundWager &&
+    coins >= roundWager &&
     playerScore.total < 21;
 
   useEffect(() => {
     markGamePlayed("casino");
     const reload = () => {
-      setBankroll(readBankroll());
       setRoundStats(readRoundStats());
     };
     reload();
@@ -130,30 +119,13 @@ export default function useBlackjackSinglePlayer({
     pushProgressToServer("blackjackStats", next);
   }
 
-  function updateBankroll(amount) {
-    setBankroll(amount);
-    const payload = { bankroll: amount };
-    writeAccountJson("blackjack", payload);
-    pushProgressToServer("blackjack", payload);
-    recordPersonalBest("blackjack", {
-      score: amount,
-      mode: "score_desc",
-    });
-  }
-
-  function finishRound(
-    playerHand,
-    dealerHand,
-    remainingShoe,
-    handWager,
-    balanceBeforePayout = bankroll,
-  ) {
+  function finishRound(playerHand, dealerHand, remainingShoe, handWager) {
     const outcome = settleHand(playerHand, dealerHand, handWager);
     const messages = {
-      blackjack: `Blackjack ! Paiement 3:2 : +${handWager * 1.5} jetons.`,
+      blackjack: `Blackjack ! Paiement 3:2 : +${handWager * 1.5} pièces.`,
       "dealer-blackjack": "Blackjack de la banque. Vous perdez la mise.",
       bust: "Plus de 21 : mise perdue.",
-      win: `Gagné ! Vous recevez ${handWager * 2} jetons.`,
+      win: `Gagné ! Vous recevez ${handWager * 2} pièces.`,
       push: "Égalité : votre mise est rendue.",
       loss: "La banque gagne. Mise perdue.",
     };
@@ -169,8 +141,14 @@ export default function useBlackjackSinglePlayer({
     setDealerMood(getDealerMood(outcome.result));
     setMessage(messages[outcome.result]);
     updateRoundStats(outcome.result);
-    const newBalance = balanceBeforePayout + outcome.payout;
-    updateBankroll(newBalance);
+
+    const payout = Number(outcome.payout) || 0;
+    const balanceBeforePayout = useEconomyStore.getState().coins;
+    if (payout > 0) {
+      addWinnings(payout);
+    }
+
+    const newBalance = Math.max(0, balanceBeforePayout + payout);
     if (outcome.result === "win" || outcome.result === "blackjack") {
       recordPersonalBest("casino", {
         score: newBalance,
@@ -187,21 +165,20 @@ export default function useBlackjackSinglePlayer({
   }
 
   function deal() {
-    if (phase === "playing" || !isValidWager(wager, bankroll)) return;
+    if (phase === "playing" || !isValidWager(wager, coins)) return;
     const deck = createDeck();
     const playerHand = [deck[0], deck[2]];
     const dealerHand = [deck[1], deck[3]];
     const remaining = deck.slice(4);
-    const nextBankroll = bankroll - wager;
+    deductBet(wager);
     setDealerMood("default");
     setPlayer(playerHand);
     setDealer(dealerHand);
     setShoe(remaining);
     setRoundWager(wager);
-    updateBankroll(nextBankroll);
 
     if (isNaturalBlackjack(playerHand) || isNaturalBlackjack(dealerHand)) {
-      finishRound(playerHand, dealerHand, remaining, wager, nextBankroll);
+      finishRound(playerHand, dealerHand, remaining, wager);
       return;
     }
     setPhase("playing");
@@ -237,22 +214,21 @@ export default function useBlackjackSinglePlayer({
     if (
       phase !== "playing" ||
       player.length !== 2 ||
-      bankroll < roundWager ||
+      coins < roundWager ||
       playerScore.total >= 21 ||
       shoe.length === 0
     ) {
       return;
     }
-    const nextBankroll = bankroll - roundWager;
     const hand = [...player, shoe[0]];
     const remaining = shoe.slice(1);
     const doubledWager = roundWager * 2;
-    updateBankroll(nextBankroll);
+    deductBet(roundWager);
     setRoundWager(doubledWager);
     setDealerMood("drawing");
     if (scoreHand(hand).total > 21) {
       dealerActionTimerRef.current = window.setTimeout(() => {
-        finishRound(hand, dealer, remaining, doubledWager, nextBankroll);
+        finishRound(hand, dealer, remaining, doubledWager);
       }, 520);
       return;
     }
@@ -263,21 +239,12 @@ export default function useBlackjackSinglePlayer({
         finalDealer.hand,
         finalDealer.shoe,
         doubledWager,
-        nextBankroll,
       );
     }, 520);
   }
 
-  function resetBankroll() {
-    if (phase === "playing") return;
-    setDealerMood("default");
-    setWagerInput("20");
-    updateBankroll(STARTING_BANKROLL);
-    setMessage("Nouvelle bankroll virtuelle : 500 jetons.");
-  }
-
   return {
-    bankroll,
+    bankroll: coins,
     wagerInput,
     setWagerInput,
     wager,
@@ -298,6 +265,5 @@ export default function useBlackjackSinglePlayer({
     hit,
     stand,
     doubleDown,
-    resetBankroll,
   };
 }

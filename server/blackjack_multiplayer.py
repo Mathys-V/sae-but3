@@ -6,8 +6,8 @@ individuellement contre la même main de banque. Toutes les mains restent
 visibles dans l'état public diffusé aux clients.
 
 Le module ne dépend d'aucun framework temps réel : il manipule un dictionnaire
-d'état afin d'être facilement testable. La persistance des bankrolls est
-déléguée à `flush_balance_writes`.
+d'état afin d'être facilement testable. Les soldes utilisent l'économie
+globale du compte (coins) et sont persistés de façon atomique.
 """
 
 from __future__ import annotations
@@ -23,7 +23,6 @@ from typing import Callable
 # de sièges et les courses sur les mises/manches.
 TABLE_LOCK = threading.RLock()
 
-STARTING_BANKROLL = 500
 MIN_BET = 2
 MAX_PLAYERS = 4
 SHOE_DECKS = 6
@@ -46,6 +45,7 @@ STATUS_WAITING = "waiting"
 STATUS_OUT = "out"
 
 BalanceLoader = Callable[[int], int]
+BalanceApplier = Callable[[int, int, str], int]
 
 
 def build_shoe(decks: int = SHOE_DECKS, rng: random.Random | None = None) -> list[dict]:
@@ -104,12 +104,25 @@ def settle_hand(player_cards: list[dict], dealer_cards: list[dict], wager: int) 
 
 
 # ---------------------------------------------------------------------------
-# Persistance des bankrolls (une sauvegarde par compte authentifié)
+# Persistance des soldes (économie globale du compte)
 # ---------------------------------------------------------------------------
 
 
-def load_blackjack_balance(user_id: int) -> int:
-    """Lit la bankroll blackjack persistée, avec 500 jetons par défaut."""
+def _economy_payload(row) -> dict:
+    try:
+        payload = json.loads(row.data_json or "{}")
+    except (TypeError, ValueError):
+        payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+    payload.setdefault("coins", 0)
+    payload.setdefault("freeSpins", 10)
+    payload.setdefault("paidSpins", 0)
+    return payload
+
+
+def load_player_coins(user_id: int) -> int:
+    """Lit le solde global de pièces du compte (économie)."""
     from database import SessionLocal
     from models.progression import UserGameProgress
 
@@ -119,60 +132,71 @@ def load_blackjack_balance(user_id: int) -> int:
             db.query(UserGameProgress)
             .filter(
                 UserGameProgress.user_id == int(user_id),
-                UserGameProgress.game_key == "blackjack",
+                UserGameProgress.game_key == "economy",
             )
             .first()
         )
         if not row:
-            return STARTING_BANKROLL
+            return 0
+        economy = _economy_payload(row)
         try:
-            payload = json.loads(row.data_json or "{}")
+            coins = int(economy.get("coins", 0))
         except (TypeError, ValueError):
-            return STARTING_BANKROLL
-        raw_balance = payload.get("bankroll") if isinstance(payload, dict) else None
-        try:
-            balance = int(raw_balance)
-        except (TypeError, ValueError):
-            return STARTING_BANKROLL
-        return balance if balance >= 0 else STARTING_BANKROLL
+            return 0
+        return max(0, coins)
     finally:
         db.close()
 
 
-def save_blackjack_balance(user_id: int, balance: int) -> None:
-    """Écrit la bankroll blackjack dans la progression du compte."""
+def apply_coin_delta(user_id: int, delta: int, reason: str) -> int:
+    """Applique un delta de pièces à l'économie globale et retourne le nouveau solde."""
     from database import SessionLocal
     from models.progression import UserGameProgress
+    from models.shop import CoinTransaction
 
-    safe_balance = max(0, int(balance))
+    amount = int(delta)
+    if amount == 0:
+        return load_player_coins(user_id)
+
     db = SessionLocal()
     try:
         row = (
             db.query(UserGameProgress)
             .filter(
                 UserGameProgress.user_id == int(user_id),
-                UserGameProgress.game_key == "blackjack",
+                UserGameProgress.game_key == "economy",
             )
+            .with_for_update()
             .first()
         )
-        if row:
-            try:
-                payload = json.loads(row.data_json or "{}")
-            except (TypeError, ValueError):
-                payload = {}
-            if not isinstance(payload, dict):
-                payload = {}
-            payload["bankroll"] = safe_balance
-            row.data_json = json.dumps(payload)
-        else:
-            db.add(
-                UserGameProgress(
-                    user_id=int(user_id),
-                    game_key="blackjack",
-                    data_json=json.dumps({"bankroll": safe_balance}),
-                )
+        if row is None:
+            row = UserGameProgress(
+                user_id=int(user_id),
+                game_key="economy",
+                data_json=json.dumps({"coins": 0, "freeSpins": 10, "paidSpins": 0}),
             )
+            db.add(row)
+            db.flush()
+
+        economy = _economy_payload(row)
+        current = int(economy.get("coins", 0))
+        new_coins = current + amount
+        if new_coins < 0:
+            db.rollback()
+            raise ValueError("insufficient_coins")
+
+        economy["coins"] = new_coins
+        row.data_json = json.dumps(economy, ensure_ascii=False)
+        db.add(
+            CoinTransaction(
+                user_id=int(user_id),
+                amount=amount,
+                source="game_reward",
+                description=reason,
+            )
+        )
         db.commit()
+        return new_coins
     except Exception:
         db.rollback()
         raise
@@ -181,15 +205,8 @@ def save_blackjack_balance(user_id: int, balance: int) -> None:
 
 
 def flush_balance_writes(table: dict) -> None:
-    """Persiste puis purge les bankrolls modifiées depuis le dernier flush."""
-    writes = table.pop("balance_writes", {})
-    if not isinstance(writes, dict):
-        return
-    for user_id, balance in writes.items():
-        try:
-            save_blackjack_balance(int(user_id), int(balance))
-        except Exception as exc:  # pragma: no cover - dépend de la base
-            print(f"[Blackjack] Sauvegarde bankroll impossible ({user_id}) : {exc}")
+    """Compatibilité : les soldes sont désormais persistés à chaque action."""
+    table.pop("balance_writes", None)
 
 
 # ---------------------------------------------------------------------------
@@ -245,10 +262,17 @@ def _find_player(table: dict, user_id: int) -> dict | None:
     )
 
 
-def _queue_balance(table: dict, player: dict) -> None:
-    table.setdefault("balance_writes", {})[str(player["user_id"])] = int(
-        player["balance"]
-    )
+def _coin_applier(table: dict) -> BalanceApplier:
+    applier = table.get("coin_applier")
+    return applier if callable(applier) else apply_coin_delta
+
+
+def _apply_delta(table: dict, player: dict, delta: int, reason: str) -> None:
+    amount = int(delta)
+    if amount == 0:
+        return
+    new_balance = _coin_applier(table)(int(player["user_id"]), amount, reason)
+    player["balance"] = max(0, int(new_balance))
 
 
 def _connected_players(table: dict) -> list[dict]:
@@ -355,10 +379,13 @@ def sync_blackjack_players(
     table: dict,
     entries: list[dict],
     balance_loader: BalanceLoader | None = None,
+    coin_applier: BalanceApplier | None = None,
 ) -> None:
     """Aligne les sièges sur les membres du salon sans casser une manche en cours."""
-    loader = balance_loader or load_blackjack_balance
+    loader = balance_loader or load_player_coins
     with TABLE_LOCK:
+        if coin_applier is not None:
+            table["coin_applier"] = coin_applier
         _collapse_duplicate_players(table)
         existing = {int(player["user_id"]): player for player in table["players"]}
         seen: set[int] = set()
@@ -375,7 +402,11 @@ def sync_blackjack_players(
 
         _remove_departed_players(table, seen)
 
+        # Hors manche en cours, on resynchronise le solde avec l'économie globale.
         if table["phase"] == PHASE_BETTING:
+            for player in table["players"]:
+                if not player.get("bet"):
+                    player["balance"] = max(0, int(loader(int(player["user_id"]))))
             _sync_betting_status(table)
         elif table["phase"] == PHASE_PLAYING:
             _skip_disconnected_current(table)
@@ -486,11 +517,16 @@ def _finish_round(table: dict) -> None:
         if wager <= 0:
             continue
         outcome = settle_hand(player["cards"], dealer, wager)
+        payout = int(outcome["payout"])
         player["result"] = outcome["result"]
-        player["payout"] = int(outcome["payout"])
-        player["balance"] = max(0, int(player["balance"]) + player["payout"])
-        player["delta"] = player["payout"] - wager
-        _queue_balance(table, player)
+        player["payout"] = payout
+        player["delta"] = payout - wager
+        if payout > 0:
+            try:
+                _apply_delta(table, player, payout, "Gain blackjack")
+            except Exception as exc:  # pragma: no cover - dépend de la base
+                print(f"[Blackjack] Crédit gain impossible ({player['user_id']}) : {exc}")
+                player["balance"] = max(0, int(player["balance"]) + payout)
 
     table["phase"] = PHASE_FINISHED
 
@@ -511,17 +547,25 @@ def place_bet(table: dict, user_id: int, amount) -> tuple[bool, str | None]:
     except (TypeError, ValueError):
         return False, "Mise invalide."
     if bet < MIN_BET:
-        return False, f"La mise minimale est de {MIN_BET} jetons."
+        return False, f"La mise minimale est de {MIN_BET} pièces."
     if bet % 2 != 0:
-        return False, "La mise doit être un nombre pair de jetons."
+        return False, "La mise doit être un nombre pair de pièces."
     balance = int(player["balance"])
     if bet > balance:
         return False, "Solde insuffisant pour cette mise."
 
-    player["balance"] = balance - bet
+    try:
+        _apply_delta(table, player, -bet, "Mise blackjack")
+    except ValueError as exc:
+        if str(exc) == "insufficient_coins":
+            player["balance"] = max(0, int(load_player_coins(int(player["user_id"]))))
+            return False, "Solde insuffisant pour cette mise."
+        return False, "Impossible de débiter ta mise."
+    except Exception:
+        return False, "Impossible de débiter ta mise."
+
     player["bet"] = bet
     player["status"] = STATUS_READY
-    _queue_balance(table, player)
 
     if _all_bets_in(table):
         _start_round(table)
@@ -561,9 +605,16 @@ def _play_double(table: dict, player: dict) -> str | None:
     balance = int(player["balance"])
     if balance < wager:
         return "Solde insuffisant pour doubler."
-    player["balance"] = balance - wager
+    try:
+        _apply_delta(table, player, -wager, "Double blackjack")
+    except ValueError as exc:
+        if str(exc) == "insufficient_coins":
+            player["balance"] = max(0, int(load_player_coins(int(player["user_id"]))))
+            return "Solde insuffisant pour doubler."
+        return "Impossible de débiter le double."
+    except Exception:
+        return "Impossible de débiter le double."
     player["bet"] = wager * 2
-    _queue_balance(table, player)
     player["cards"].append(_draw(table))
     total = score_hand(player["cards"])["total"]
     player["status"] = STATUS_BUST if total > 21 else STATUS_STOOD
@@ -594,16 +645,7 @@ def recharge_player(table: dict, user_id: int) -> tuple[bool, str | None]:
     player = _find_player(table, user_id)
     if not player:
         return False, "Joueur absent de la table."
-    if table["phase"] == PHASE_PLAYING:
-        return False, "Impossible de recharger en pleine manche."
-    if player.get("bet"):
-        return False, "Retire d'abord ta mise en attente."
-    if int(player["balance"]) >= MIN_BET:
-        return False, "Tu possèdes encore assez de jetons pour miser."
-    player["balance"] = STARTING_BANKROLL
-    player["status"] = STATUS_BETTING
-    _queue_balance(table, player)
-    return True, None
+    return False, "La recharge gratuite n'est plus disponible : utilise tes pièces du jeu."
 
 
 @_locked
@@ -702,5 +744,5 @@ def build_state_payload(table: dict) -> dict:
         ),
         "min_bet": MIN_BET,
         "max_players": MAX_PLAYERS,
-        "starting_bankroll": STARTING_BANKROLL,
+        "starting_bankroll": 0,
     }

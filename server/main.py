@@ -53,7 +53,7 @@ _CORE_PLAYABLE_GAMES = [
         "difficulty": "medium",
         "multiplayer_flag": True,
         "max_players": 4,
-        "data": {"decks": 6, "min_bet": 2, "starting_bankroll": 500, "max_players": 4},
+        "data": {"decks": 6, "min_bet": 2, "max_players": 4},
         "config": {"dealer_stands_soft_17": True, "blackjack_payout": "3:2", "max_possible": 5000},
     },
     {

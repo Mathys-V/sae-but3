@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { clearActiveMultiplayerContext } from "../services/multiplayerSession.js";
 import { connectSocket } from "../services/socket.js";
+import { useEconomyStore } from "../game/casino/economyStore.js";
 import {
   pushProgressToServer,
   writeAccountJson,
@@ -180,7 +181,7 @@ export default function useBlackjackMultiplayer({
     const nextBalance = Number(me.balance) || 0;
     if (lastMultiBalanceRef.current === nextBalance) return;
     lastMultiBalanceRef.current = nextBalance;
-    writeAccountJson("blackjack", { bankroll: nextBalance });
+    useEconomyStore.getState().setCoinsFromServer(nextBalance);
   }, [isMultiplayer, multiState, myId]);
 
   return {
