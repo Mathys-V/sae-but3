@@ -49,12 +49,37 @@ def _entries(*user_ids: int) -> list[dict]:
     ]
 
 
+def _fake_coin_applier(wallets: dict[int, int]):
+    def _apply(user_id: int, delta: int, reason: str) -> int:
+        uid = int(user_id)
+        current = int(wallets.get(uid, 0))
+        new_balance = current + int(delta)
+        if new_balance < 0:
+            raise ValueError("insufficient_coins")
+        wallets[uid] = new_balance
+        return new_balance
+
+    return _apply
+
+
+def _setup_table(session_id: int, *user_ids: int, balance: int = 500) -> dict:
+    table = create_blackjack_table(session_id)
+    wallets = {uid: balance for uid in user_ids}
+    table["coin_applier"] = _fake_coin_applier(wallets)
+    sync_blackjack_players(
+        table,
+        _entries(*user_ids),
+        balance_loader=lambda uid: wallets.get(int(uid), balance),
+        coin_applier=table["coin_applier"],
+    )
+    return table
+
+
 def _seed_started_table(
     draws: list[dict],
     user_ids: tuple[int, int] = (1, 2),
 ) -> dict:
-    table = create_blackjack_table(11)
-    sync_blackjack_players(table, _entries(*user_ids), balance_loader=lambda _uid: 500)
+    table = _setup_table(11, *user_ids, balance=500)
     table["shoe"] = _rigged_shoe(draws)
     for uid in user_ids:
         ok, error = place_bet(table, uid, 10)
@@ -64,8 +89,7 @@ def _seed_started_table(
 
 class TestBlackjackMultiplayer(unittest.TestCase):
     def test_bets_are_required_before_dealing(self) -> None:
-        table = create_blackjack_table(7)
-        sync_blackjack_players(table, _entries(1, 2), balance_loader=lambda _uid: 500)
+        table = _setup_table(7, 1, 2, balance=500)
         # Distribution : J1 19, J2 18, banque 17 (aucun blackjack naturel).
         table["shoe"] = _rigged_shoe(
             [_card("10"), _card("10"), _card("10"), _card("9"), _card("8"), _card("7")]
@@ -198,20 +222,15 @@ class TestBlackjackMultiplayer(unittest.TestCase):
         self.assertEqual(first["status"], STATUS_STOOD)
         self.assertEqual(table["current_player_id"], 2)
 
-    def test_recharge_only_when_out_of_chips(self) -> None:
-        table = create_blackjack_table(12)
-        sync_blackjack_players(table, _entries(1), balance_loader=lambda _uid: 0)
+    def test_recharge_is_disabled(self) -> None:
+        table = _setup_table(12, 1, balance=0)
         player = table["players"][0]
         self.assertEqual(player["status"], STATUS_OUT)
 
         ok, error = recharge_player(table, 1)
-        self.assertTrue(ok, error)
-        self.assertEqual(player["balance"], 500)
-        self.assertEqual(player["status"], STATUS_BETTING)
-
-        ok, error = recharge_player(table, 1)
         self.assertFalse(ok)
-        self.assertIn("assez", error or "")
+        self.assertIn("recharge", (error or "").lower())
+        self.assertEqual(player["balance"], 0)
 
     def test_next_round_resets_bets_and_keeps_connected_players(self) -> None:
         table = _seed_started_table(
@@ -231,31 +250,45 @@ class TestBlackjackMultiplayer(unittest.TestCase):
         self.assertEqual(table["players"][0]["cards"], [])
 
     def test_sync_ignores_duplicate_entries_for_the_same_player(self) -> None:
-        table = create_blackjack_table(13)
-        entries = _entries(1, 2) + _entries(1, 2)
-        sync_blackjack_players(table, entries, balance_loader=lambda _uid: 500)
+        table = _setup_table(13, 1, 2, balance=500)
+        # Simuler un snapshot dupliqué.
+        table["players"] = []
+        sync_blackjack_players(
+            table,
+            _entries(1, 2) + _entries(1, 2),
+            balance_loader=lambda _uid: 500,
+            coin_applier=table["coin_applier"],
+        )
 
         self.assertEqual([p["user_id"] for p in table["players"]], [1, 2])
         state = build_state_payload(table)
         self.assertEqual([p["user_id"] for p in state["players"]], [1, 2])
 
     def test_sync_removes_players_who_left_before_betting(self) -> None:
-        table = create_blackjack_table(14)
-        sync_blackjack_players(table, _entries(1, 2, 3), balance_loader=lambda _uid: 500)
+        table = _setup_table(14, 1, 2, 3, balance=500)
         self.assertEqual(len(table["players"]), 3)
 
         # Seul le joueur 1 est encore dans le salon.
-        sync_blackjack_players(table, _entries(1), balance_loader=lambda _uid: 500)
+        sync_blackjack_players(
+            table,
+            _entries(1),
+            balance_loader=lambda _uid: 500,
+            coin_applier=table["coin_applier"],
+        )
         self.assertEqual([p["user_id"] for p in table["players"]], [1])
 
     def test_sync_keeps_a_player_who_left_after_betting(self) -> None:
-        table = create_blackjack_table(15)
-        sync_blackjack_players(table, _entries(1, 2), balance_loader=lambda _uid: 500)
+        table = _setup_table(15, 1, 2, balance=500)
         ok, error = place_bet(table, 1, 10)
         self.assertTrue(ok, error)
 
         # Le joueur 1 quitte le salon : sa mise doit encore être réglée.
-        sync_blackjack_players(table, _entries(2), balance_loader=lambda _uid: 500)
+        sync_blackjack_players(
+            table,
+            _entries(2),
+            balance_loader=lambda _uid: 500,
+            coin_applier=table["coin_applier"],
+        )
         by_id = {p["user_id"]: p for p in table["players"]}
         self.assertIn(1, by_id)
         self.assertFalse(by_id[1]["connected"])
@@ -264,7 +297,7 @@ class TestBlackjackMultiplayer(unittest.TestCase):
     def test_sync_is_safe_when_called_concurrently(self) -> None:
         import threading
 
-        table = create_blackjack_table(16)
+        table = _setup_table(16, 1, 2, balance=500)
         barrier = threading.Barrier(4)
         errors: list[BaseException] = []
 
@@ -273,7 +306,10 @@ class TestBlackjackMultiplayer(unittest.TestCase):
                 barrier.wait(timeout=5)
                 for _ in range(25):
                     sync_blackjack_players(
-                        table, _entries(1, 2), balance_loader=lambda _uid: 500
+                        table,
+                        _entries(1, 2),
+                        balance_loader=lambda _uid: 500,
+                        coin_applier=table["coin_applier"],
                     )
             except BaseException as exc:  # pragma: no cover - remonté ci-dessous
                 errors.append(exc)

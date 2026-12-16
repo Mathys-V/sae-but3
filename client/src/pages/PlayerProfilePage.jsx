@@ -7,6 +7,7 @@ import {
   updateUserPseudo,
 } from "../services/api";
 import { loadDiplomaData } from "../game/boss/bossPersistence";
+import { readAccountJson } from "../utils/accountStorage";
 import { loadPlayedGames } from "../utils/personalRecords";
 import AvatarCollection from "../components/AvatarCollection";
 import "./PlayerProfilePage.css";
@@ -308,10 +309,23 @@ function PlayerProfilePage() {
   const currentProfileLoad =
     token && profileLoad?.token === token ? profileLoad : null;
   const profileLoading = Boolean(token && !isGuest && !currentProfileLoad);
+  const localProfileTraits = readAccountJson("profileTraits", null);
+  const hasTraitValues = (source) =>
+    PLAYER_TRAITS.some(
+      ({ key }) => typeof source?.[key] === "string" && source[key].trim(),
+    );
+  const serverProfile = currentProfileLoad?.data || null;
+  const profileSource =
+    token && !isGuest
+      ? hasTraitValues(serverProfile)
+        ? serverProfile
+        : localProfileTraits
+      : localProfileTraits;
   const savedTraits = PLAYER_TRAITS.map(({ key, label }) => ({
     label,
     key,
-    value: currentProfileLoad?.data?.[key]?.trim() || "",
+    value:
+      typeof profileSource?.[key] === "string" ? profileSource[key].trim() : "",
   })).filter(({ value }) => value);
 
   useEffect(() => {

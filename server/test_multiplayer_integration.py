@@ -7,6 +7,7 @@ valider l'authentification, les salons et les 3 jeux multijoueurs.
 
 from __future__ import annotations
 
+import asyncio
 import os
 import socket
 import sys
@@ -364,6 +365,30 @@ class TestMultiplayerIntegration(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 [player["user_id"] for player in table["players"]],
                 [self.host_acc.user_id, self.guest_acc.user_id],
+            )
+            self.assertTrue(
+                all(int(player.get("balance", 0)) == 0 for player in table["players"]),
+                table["players"],
+            )
+
+            # Les comptes démarrent à 0 pièce : on crédite via l'API économie réelle.
+            for account in (self.host_acc, self.guest_acc):
+                status, payload = await asyncio.to_thread(
+                    http_json,
+                    self.base_url,
+                    "POST",
+                    "/api/games/economy/movements",
+                    {"amount": 500, "reason": "game_reward"},
+                    account.token,
+                )
+                self.assertEqual(status, 200, payload)
+
+            requested = await c_host.call("blackjack_request_state", {"session_id": sid})
+            self.assertTrue(requested["success"], requested)
+            table = requested["state"]
+            self.assertTrue(
+                all(int(player.get("balance", 0)) == 500 for player in table["players"]),
+                table["players"],
             )
 
             # La distribution attend la mise de chaque joueur connecté.

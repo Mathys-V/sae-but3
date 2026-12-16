@@ -18,7 +18,7 @@ const MULTI_STATUS_LABELS = {
   bust: "Perdu (>21)",
   blackjack: "Blackjack !",
   waiting: "Spectateur",
-  out: "Sans jetons",
+  out: "Sans pièces",
 };
 
 const MULTI_RESULT_LABELS = {
@@ -79,10 +79,10 @@ function getMultiStatusMessage({
 
 function getBettingStatusMessage(player, minimumBet) {
   if (player.status === "out" || Number(player.balance) < minimumBet) {
-    return "Plus assez de jetons : rechargez votre bankroll pour rejoindre la manche.";
+    return "Plus assez de pièces pour miser.";
   }
   if (player.bet) return "Mise placée. En attente des autres joueurs…";
-  return `Placez votre mise (minimum ${minimumBet} jetons, montant pair).`;
+  return `Placez votre mise (minimum ${minimumBet} pièces, montant pair).`;
 }
 
 function getPlayingStatusMessage(player, players) {
@@ -97,9 +97,9 @@ function getFinishedStatusMessage(player) {
   const delta = Number(player.delta) || 0;
   const suffix =
     delta > 0
-      ? ` (+${delta} jetons)`
+      ? ` (+${delta} pièces)`
       : delta < 0
-        ? ` (${delta} jetons)`
+        ? ` (${delta} pièces)`
         : " (mise rendue)";
   return `Manche terminée : ${label}${suffix}.`;
 }
@@ -188,7 +188,7 @@ function MultiplayerSeat({ entry, myId }) {
       </div>
       <div className="blackjack-multi-seat-meta">
         {entry.bet > 0 && (
-          <span className="blackjack-multi-bet">{entry.bet} jetons</span>
+          <span className="blackjack-multi-bet">{entry.bet} pièces</span>
         )}
         <span className={`blackjack-multi-status is-${entry.status}`}>
           {MULTI_STATUS_LABELS[entry.status] || entry.status}
@@ -606,7 +606,7 @@ function BalanceDisplay({ phase, balance }) {
         </span>
         {phase === "playing" ? "Solde restant" : "Solde"}
       </span>
-      <strong>{balance} coins</strong>
+      <strong>{balance} pièces</strong>
     </div>
   );
 }
@@ -616,27 +616,21 @@ function LowBalancePrompt({
   player,
   multiPhase,
   minBet,
-  onRecharge,
   phase,
   balance,
-  onReset,
 }) {
-  const shouldRecharge =
+  const isOutInMulti =
     isMultiplayer &&
     multiPhase !== "playing" &&
     player &&
     Number(player.balance) < minBet &&
     !player.bet;
-  const shouldReset = !isMultiplayer && balance <= 0 && phase !== "playing";
-  if (!shouldRecharge && !shouldReset) return null;
+  const isOutSolo = !isMultiplayer && balance < minBet && phase !== "playing";
+  if (!isOutInMulti && !isOutSolo) return null;
   return (
     <div className="blackjack-empty">
-      <p>Plus de jetons disponibles.</p>
-      {shouldRecharge ? (
-        <button onClick={onRecharge}>Recharger avec 500 jetons</button>
-      ) : (
-        <button onClick={onReset}>Recommencer avec 500 jetons</button>
-      )}
+      <p>Tu n&apos;as pas assez de pièces pour miser.</p>
+      <p>Gagne des pièces dans les autres jeux pour continuer.</p>
     </div>
   );
 }
@@ -743,7 +737,6 @@ export default function BlackjackGame({
     hit,
     stand,
     doubleDown,
-    resetBankroll,
   } = useBlackjackSinglePlayer({
     token,
     userId,
@@ -833,7 +826,7 @@ export default function BlackjackGame({
   function placeMultiBet() {
     if (!canPlaceMultiBet) {
       setMultiError(
-        `Mise invalide : minimum ${multiMinBet} jetons, montant pair et solde suffisant.`,
+        `Mise invalide : minimum ${multiMinBet} pièces, montant pair et solde suffisant.`,
       );
       return;
     }
@@ -849,11 +842,6 @@ export default function BlackjackGame({
   function requestNextBlackjackRound() {
     setMultiError(null);
     emitBlackjack("blackjack_next_round");
-  }
-
-  function requestMultiRecharge() {
-    setMultiError(null);
-    emitBlackjack("blackjack_recharge");
   }
 
   function leaveMultiplayerTable(event) {
@@ -907,10 +895,8 @@ export default function BlackjackGame({
       player={myMultiPlayer}
       multiPhase={multiPhase}
       minBet={multiMinBet}
-      onRecharge={requestMultiRecharge}
       phase={phase}
       balance={bankroll}
-      onReset={resetBankroll}
     />
   );
 
