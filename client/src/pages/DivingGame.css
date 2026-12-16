@@ -1,0 +1,526 @@
+/* client/src/pages/DivingGame.css */
+
+/* Police pixel art embarquée localement (zéro dépendance réseau, 100 % hors-ligne) */
+@font-face {
+  font-family: "Silkscreen";
+  src: url("/assets/plongee/fonts/Silkscreen-Regular.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ============================================================
+   1. CONTENEUR GLOBAL (FOND GÉRÉ PAR EVILLAYOUT : ODYSSEE.PNG)
+   ============================================================ */
+.diving-page-wrapper {
+  background: transparent;
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  width: 100%;
+  padding: 0.45rem 0.75rem;
+}
+
+/* ============================================================
+   2. SCÈNE PRINCIPALE : CADRE 4:3 + PANNEAU LATÉRAL PIXEL SOBRE
+   ============================================================ */
+.diving-stage {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: center;
+  gap: 10px;
+  position: relative;
+  z-index: 10;
+  margin: auto;
+  max-width: 97vw;
+}
+
+.diving-stage.is-fullscreen {
+  width: 100vw;
+  height: 100vh;
+  max-width: 100vw;
+  gap: 0;
+}
+
+.diving-shell {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  position: relative;
+  width: min(calc((100dvh - 10.8rem) * 4 / 3), calc(96vw - 220px), 900px);
+  border-radius: 0;
+  overflow: hidden;
+  border: 3px solid #000000;
+  background: #07131f;
+  box-shadow:
+    inset 2px 2px 0 #1d4f68,
+    inset -2px -2px 0 #03090f,
+    0 6px 0 rgba(0, 0, 0, 0.7);
+}
+
+/* ============================================================
+   3. BARRE D'OUTILS SUPÉRIEURE — PIXEL ART ÉPURÉ (1 LIGNE STRICTE)
+   ============================================================ */
+.diving-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  background: #091826;
+  border-bottom: 2px solid #000000;
+  box-shadow: inset 0 -1px 0 #163b50;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+.diving-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.diving-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 0;
+  background: #0e2438;
+  border: 2px solid #000000;
+  box-shadow:
+    inset 1px 1px 0 #265f7c,
+    inset -1px -1px 0 #06111c,
+    0 2px 0 #000000;
+  color: #e2f1fc;
+  font-family: "Silkscreen", "VCR_OSD", monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
+  text-shadow: 1px 1px 0 #000000;
+  cursor: pointer;
+  transition: background-color 0.08s steps(2);
+  white-space: nowrap;
+}
+
+.diving-tool-btn:hover {
+  background: #173a57;
+  box-shadow:
+    inset 1px 1px 0 #3c8ab0,
+    inset -1px -1px 0 #081826,
+    0 2px 0 #000000;
+  color: #ffffff;
+}
+
+.diving-tool-btn:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset -1px -1px 0 #265f7c,
+    inset 1px 1px 0 #06111c,
+    0 1px 0 #000000;
+}
+
+.diving-tool-btn:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 1px;
+}
+
+.diving-tool-btn-accent {
+  background: #6b420b;
+  box-shadow:
+    inset 1px 1px 0 #eab308,
+    inset -1px -1px 0 #331e03,
+    0 2px 0 #000000;
+  color: #fef9c3;
+}
+
+.diving-tool-btn-accent:hover {
+  background: #875510;
+  box-shadow:
+    inset 1px 1px 0 #fde047,
+    inset -1px -1px 0 #3d2404,
+    0 2px 0 #000000;
+  color: #ffffff;
+}
+
+.diving-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 0;
+  background: #0b1d2e;
+  border: 2px solid #000000;
+  box-shadow:
+    inset 1px 1px 0 #21526b,
+    inset -1px -1px 0 #050d15,
+    0 2px 0 #000000;
+  color: #cfe8f7;
+  font-family: "Silkscreen", "VCR_OSD", monospace;
+  font-size: 0.72rem;
+  text-shadow: 1px 1px 0 #000000;
+  cursor: pointer;
+  transition: background-color 0.08s steps(2);
+}
+
+.diving-icon-btn:hover {
+  background: #153550;
+  box-shadow:
+    inset 1px 1px 0 #38bdf8,
+    inset -1px -1px 0 #07131f,
+    0 2px 0 #000000;
+  color: #ffffff;
+}
+
+.diving-icon-btn:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset 1px 1px 0 #050d15,
+    0 1px 0 #000000;
+}
+
+.diving-icon-btn.is-muted {
+  opacity: 0.55;
+  color: #7c95ab;
+}
+
+/* Mini touche mécanique pixel art */
+.diving-kbd-pill {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 0;
+  background: #040b12;
+  border: 1px solid #2b6280;
+  box-shadow: 0 2px 0 #000000;
+  color: #7dd3fc;
+  font-family: "Silkscreen", "VCR_OSD", monospace;
+  font-size: 0.64rem;
+  line-height: 1.2;
+}
+
+/* ============================================================
+   4. VIEWPORT DU JEU 4:3 STRICT (ZÉRO COMPRESSION, ZÉRO BANDE NOIRE)
+   ============================================================ */
+.diving-viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  flex-shrink: 0;
+  background: #04101d;
+  overflow: hidden;
+}
+
+.diving-canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  image-rendering: auto !important;
+  background-color: #04101d;
+}
+
+/* ============================================================
+   5. PANNEAU LATÉRAL DROIT — PIXEL ART SOBRE & LISIBLE
+   ============================================================ */
+.diving-side-panel {
+  width: 204px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px;
+  background: #07131f;
+  border: 3px solid #000000;
+  border-radius: 0;
+  box-shadow:
+    inset 2px 2px 0 #1d4f68,
+    inset -2px -2px 0 #03090f,
+    0 6px 0 rgba(0, 0, 0, 0.7);
+  font-family: "Silkscreen", "VCR_OSD", monospace;
+  color: #e2f1fc;
+  text-shadow: 1px 1px 0 #000000;
+}
+
+.diving-side-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.diving-side-title {
+  font-size: 0.68rem;
+  color: #7dd3fc;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding-bottom: 4px;
+  border-bottom: 2px solid #000000;
+  box-shadow: 0 1px 0 #163b50;
+}
+
+.diving-side-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.diving-stat-row,
+.diving-cmd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  background: #040c14;
+  border: 1px solid #163b50;
+  font-size: 0.66rem;
+}
+
+.diving-stat-name {
+  color: #cbd5e1;
+}
+
+.diving-stat-val {
+  color: #38bdf8;
+  white-space: nowrap;
+}
+
+.diving-stat-sub {
+  color: #94aec4;
+  font-size: 0.6rem;
+}
+
+.diving-cmd-row {
+  color: #94aec4;
+}
+
+@media (max-width: 1024px) {
+  .diving-stage {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .diving-shell {
+    width: min(calc((100dvh - 15rem) * 4 / 3), 95vw, 820px);
+  }
+
+  .diving-side-panel {
+    width: min(calc((100dvh - 15rem) * 4 / 3), 95vw, 820px);
+    flex-direction: row;
+    align-items: flex-start;
+    padding: 8px;
+  }
+
+  .diving-side-section {
+    flex: 1;
+  }
+
+  .diving-side-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+}
+
+/* ============================================================
+   6. MODE PLEIN ÉCRAN
+   ============================================================ */
+.diving-shell.is-fullscreen {
+  width: 100vw;
+  height: 100vh;
+  max-width: 100vw;
+  max-height: 100vh;
+  border: none;
+  background: #000000;
+  box-shadow: none;
+}
+
+.diving-shell.is-fullscreen .diving-toolbar,
+.diving-shell.is-fullscreen .diving-status-bar {
+  display: none;
+}
+
+.diving-shell.is-fullscreen .diving-viewport {
+  width: 100vw;
+  height: 100vh;
+  aspect-ratio: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.diving-shell.is-fullscreen .diving-canvas {
+  width: auto !important;
+  height: 100vh !important;
+  max-width: 100vw !important;
+  aspect-ratio: 4 / 3;
+}
+
+.floating-fullscreen-btn {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 50;
+  opacity: 0.78;
+}
+
+.floating-fullscreen-btn:hover {
+  opacity: 1;
+}
+
+/* ============================================================
+   7. MODALES & BOUTONS INTERNES — DA PIXEL ART 16-BIT UNIFIÉE
+   ============================================================ */
+.stone-plaque-btn {
+  position: relative;
+  background: #0f273d;
+  border: 2px solid #000000;
+  border-radius: 0;
+  color: #f1f5f9;
+  font-family: "Silkscreen", "VCR_OSD", monospace;
+  font-size: 0.78rem;
+  letter-spacing: 0.03em;
+  text-shadow: 1px 1px 0 #000000;
+  padding: 6px 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow:
+    inset 2px 2px 0 #26607d,
+    inset -2px -2px 0 #06111c,
+    0 2px 0 #000000;
+  user-select: none;
+}
+
+.stone-plaque-btn:hover {
+  background: #183d5e;
+  box-shadow:
+    inset 2px 2px 0 #38bdf8,
+    inset -2px -2px 0 #081826,
+    0 2px 0 #000000;
+}
+
+.stone-plaque-btn:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset -2px -2px 0 #26607d,
+    inset 2px 2px 0 #06111c,
+    0 1px 0 #000000;
+}
+
+.stone-plaque-btn:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 1px;
+}
+
+.stone-plaque-btn.btn-gold {
+  background: #784a0c;
+  color: #fffbeb;
+  box-shadow:
+    inset 2px 2px 0 #eab308,
+    inset -2px -2px 0 #362003,
+    0 2px 0 #000000;
+}
+
+.stone-plaque-btn.btn-gold:hover {
+  background: #945d10;
+  box-shadow:
+    inset 2px 2px 0 #fde047,
+    inset -2px -2px 0 #452904,
+    0 2px 0 #000000;
+}
+
+.pixel-font {
+  font-family: "Silkscreen", "VCR_OSD", monospace;
+}
+
+.pixel-font-title {
+  font-family: "Silkscreen", "VCR_OSD", monospace;
+  letter-spacing: 0.06em;
+}
+
+.pixel-modal-frame {
+  background: #071521;
+  border: 3px solid #000000;
+  border-radius: 0;
+  box-shadow:
+    inset 2px 2px 0 #1f546e,
+    inset -2px -2px 0 #03080e,
+    0 12px 0 rgba(0, 0, 0, 0.78);
+  position: relative;
+}
+
+.pixel-gold-frame {
+  background: #0c1726;
+  border: 3px solid #000000;
+  border-radius: 0;
+  box-shadow:
+    inset 2px 2px 0 #facc15,
+    inset -2px -2px 0 #664207,
+    0 12px 0 rgba(0, 0, 0, 0.85);
+  position: relative;
+}
+
+.pixel-card {
+  background: #0a1d2e;
+  border: 2px solid #000000;
+  border-radius: 0;
+  box-shadow:
+    inset 1px 1px 0 #1c4a63,
+    inset -1px -1px 0 #040d14;
+}
+
+.pixel-card-gold {
+  background: #1e1b09;
+  border: 2px solid #000000;
+  border-radius: 0;
+  box-shadow:
+    inset 1px 1px 0 #a16207,
+    inset -1px -1px 0 #422006;
+}
+
+.pixel-card-amber {
+  background: #241407;
+  border: 2px solid #000000;
+  border-radius: 0;
+  box-shadow:
+    inset 1px 1px 0 #b45309,
+    inset -1px -1px 0 #451a03;
+}
+
+.pixel-card-emerald {
+  background: #062016;
+  border: 2px solid #000000;
+  border-radius: 0;
+  box-shadow:
+    inset 1px 1px 0 #059669,
+    inset -1px -1px 0 #022c22;
+}
+
+.pixel-modal-frame ::-webkit-scrollbar,
+.pixel-gold-frame ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.pixel-modal-frame ::-webkit-scrollbar-track,
+.pixel-gold-frame ::-webkit-scrollbar-track {
+  background: #03080e;
+  border-left: 2px solid #000000;
+}
+
+.pixel-modal-frame ::-webkit-scrollbar-thumb,
+.pixel-gold-frame ::-webkit-scrollbar-thumb {
+  background: #1b4b5c;
+  border: 2px solid #000000;
+  box-shadow: inset 1px 1px 0 #3b8296;
+}
+
+.pixel-modal-frame ::-webkit-scrollbar-thumb:hover,
+.pixel-gold-frame ::-webkit-scrollbar-thumb:hover {
+  background: #286e85;
+}
